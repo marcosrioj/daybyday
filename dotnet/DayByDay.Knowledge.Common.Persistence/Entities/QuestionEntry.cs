@@ -6,6 +6,9 @@ public sealed class QuestionEntry
     public Guid UserId { get; set; }
     public required string Question { get; set; }
     public string? Answer { get; set; }
+
+    // Finds a question that is already there without reading any, see QuestionCipher. Null while the user has no key.
+    public string? Digest { get; set; }
     public ICollection<QuestionTag> QuestionTags { get; init; } = [];
     public int Version { get; set; }
     public DateTimeOffset CreatedUtc { get; init; }

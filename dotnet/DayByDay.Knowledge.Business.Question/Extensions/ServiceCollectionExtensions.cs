@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IVariables>(EnvironmentVariables.Default);
         services.TryAddSingleton(provider => new UserLimits(provider.GetRequiredService<IVariables>()));
         services.AddSingleton<IUserDataEraser, KnowledgeEraser>();
+        services.AddSingleton<IUserDataSealer, KnowledgeSealer>();
         // Every request reads and writes only the signed-in user's rows.
         services.AddScoped(provider =>
         {

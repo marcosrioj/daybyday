@@ -16,7 +16,7 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223195923_CentralMemory";
+    public override string LastMigrationId => "20261224075424_Encryption";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -97,8 +97,7 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Detail")
                     .IsRequired()
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)")
+                    .HasColumnType("text")
                     .HasColumnName("detail");
 
                 b.Property<DateTimeOffset?>("FinishedUtc")
@@ -553,6 +552,14 @@ partial class SecurityDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(320)
                     .HasColumnType("character varying(320)")
                     .HasColumnName("email");
+
+                b.Property<byte[]>("EncryptionKey")
+                    .HasColumnType("bytea")
+                    .HasColumnName("encryption_key");
+
+                b.Property<DateTimeOffset?>("KeyChangedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("key_changed_utc");
 
                 b.Property<DateTimeOffset?>("LastSeenUtc")
                     .HasColumnType("timestamp with time zone")

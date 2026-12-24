@@ -49,6 +49,7 @@ A create of a task, an event or a question that is already there returns the ID 
 | `/api/backups`                                                                             | Create, upload, download and restore                                                                 |
 | `/api/mcp-access`, `/api/oauth/requests`, `/api/oauth/connections`, `/api/oauth/audit`     | The person's MCP address, approvals and connected assistants                                         |
 | `/api/mcp-access/settings`, `/api/oauth/connections/{id}/central-memory`                   | The rules for assistants with the days until a no is asked again, and the answer of one connection   |
+| `/api/encryption`                                                                          | The state of the person's [key](../security/encryption.md). `POST key` creates or changes it         |
 | `/api/openai`                                                                              | Whether sorting is ready                                                                             |
 | `/api/users`, `/api/admin`                                                                 | Admin only. People, variables, overview and storage                                                  |
 | `POST /{user ID}`, `/.well-known/…`, `/api/oauth/register`, `authorize`, `token`, `revoke` | Machines. [MCP and OAuth](../integrations/mcp.md#oauth-reference)                                    |
@@ -60,4 +61,4 @@ A create of a task, an event or a question that is already there returns the ID 
 
 ## Persistence
 
-[Security](../../dotnet/DayByDay.Security.Common.Persistence), [Knowledge](../../dotnet/DayByDay.Knowledge.Common.Persistence) and [Planning](../../dotnet/DayByDay.Planning.Common.Persistence) each own an EF Core context, a schema and its [migrations](tools/migration-tool.md). Files are in the [object store](object-storage.md). The [grants](../../devops/local/docker/permissions.sql) decide which columns the running app may change.
+[Security](../../dotnet/DayByDay.Security.Common.Persistence), [Knowledge](../../dotnet/DayByDay.Knowledge.Common.Persistence) and [Planning](../../dotnet/DayByDay.Planning.Common.Persistence) each own an EF Core context, a schema and its [migrations](tools/migration-tool.md). Files are in the [object store](object-storage.md). The [grants](../../devops/local/docker/permissions.sql) decide which columns the running app may change. Questions, answers and activity texts are stored [encrypted](../security/encryption.md), so SQL cannot search them.

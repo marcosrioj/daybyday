@@ -50,6 +50,7 @@ The [handler tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationT
 - **Users.** Get the user from `ICurrentUser`. Never compare with a fixed ID and never add behaviour that depends on who the user is. Use `[AdminOnly]` for an administrative route.
 - **Providers.** Reach an account through [IAccountProvider, IPlanningProvider or IMailProvider](../integrations/README.md#add-a-provider). Store a provider ID and an external ID, never a name such as Google in a column, route or code.
 - **Database.** Use the owning EF Core context. Read with `AsNoTracking`, bounded pages and a stable order. Write once in a transaction with the history entry.
+- **Encrypted text.** Questions, answers, their history and the detail and changes of the activity are ciphertext in the database. Read and write them only through their cipher, and search or sort them in memory. A new column of this kind [has four steps](../security/encryption.md#protect-another-text).
 - **Results.** A command returns an ID, an etag, a flag or nothing. One that does several things returns a `…Result` or `…Report` that says what it did, such as the outcome of each item of a batch. It never returns the record, which the caller reads with a query.
 - **Batches.** Use [Batch](../../dotnet/DayByDay.Common.Infrastructure.ApiErrorHandling/Batch.cs), which runs up to 100 items in order and keeps each failure to its own item. The writes share one operation, so one undo reverses them all.
 - **Outside calls.** Never assume success after a timeout, and never repeat a send that may have happened.

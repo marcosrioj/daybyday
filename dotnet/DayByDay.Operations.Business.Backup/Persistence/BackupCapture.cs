@@ -1,9 +1,12 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
+using DayByDay.Knowledge.Common.Persistence.Encryption;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
+using DayByDay.Security.Common.Domain;
+using DayByDay.Security.Common.Persistence.Activity;
 using DayByDay.Security.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -11,10 +14,13 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace DayByDay.Operations.Business.Backup.Persistence;
 
 // Reads what a backup holds of one user, in the caller's transaction. A backup and the safety copy of a restore share it.
+// The rows are opened with the key of the user, so an archive can be restored after that key changed and on another
+// installation. The archive itself is encrypted before it is stored.
 internal sealed class BackupCapture(KnowledgeDbContext knowledge, IObjectStore store, TimeProvider clock)
 {
     public async Task<BackupSnapshot> Read(
         IDbContextTransaction tx,
+        UserKey? key,
         BackupSettings? settings,
         bool strict,
         CancellationToken ct
@@ -27,11 +33,11 @@ internal sealed class BackupCapture(KnowledgeDbContext knowledge, IObjectStore s
         var reader = new SnapshotReader();
         return new BackupSnapshot(
             clock.GetUtcNow(),
-            await reader.Read(security.Activity, ct),
-            await reader.Read(knowledge.Questions, ct),
+            await reader.Read(security.Activity, ct, row => key.Open(row)),
+            await reader.Read(knowledge.Questions, ct, row => key.Open(row)),
             await reader.Read(knowledge.Tags, ct),
             await reader.Read(knowledge.QuestionTags, ct),
-            await reader.Read(knowledge.QuestionVersions, ct),
+            await reader.Read(knowledge.QuestionVersions, ct, row => key.Open(row)),
             new PlanningBackup(
                 await planning
                     .SyncCursors.AsNoTracking()

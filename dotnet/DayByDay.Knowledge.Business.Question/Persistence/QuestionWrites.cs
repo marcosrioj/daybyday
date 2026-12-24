@@ -9,6 +9,9 @@ namespace DayByDay.Knowledge.Business.Question.Persistence;
 
 internal static class QuestionWrites
 {
+    // Every write to the questions of a user holds it, and so do a restore and a new key.
+    internal const long Lock = 7443003;
+
     public static async Task<IDbContextTransaction> Begin(KnowledgeDbContext db, CancellationToken ct)
     {
         var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -16,7 +19,7 @@ internal static class QuestionWrites
         {
             // Coordinate concurrent first use and last removal of shared names across clients. Tag names belong to one
             // user, so the lock is that user's, and a restore of another user never holds this one back.
-            await db.AcquireLock(7443003, db.UserScope, ct);
+            await db.AcquireLock(Lock, db.UserScope, ct);
             return transaction;
         }
         catch

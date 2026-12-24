@@ -740,8 +740,8 @@ def prepare_storage(home):
 
 
 def prepare_secrets(home):
-    # The database passwords and the key that encrypts the access every user gives to their accounts. They are generated
-    # once and never replaced.
+    # The database passwords, and the installation key that encrypts the key of every user, the saved backups and the
+    # access to connected accounts. They are generated once and never replaced. Without that key none of it opens again.
     for name, value in (
         ("database-app-password", lambda: secrets.token_hex(24)),
         ("database-migrator-password", lambda: secrets.token_hex(24)),
@@ -1082,6 +1082,10 @@ def backup():
         (folder / name).hardlink_to(output)
         (folder / store.name).hardlink_to(store)
     print("Private database and file export created in ENV_HOME/exports.", name, store.name)
+    print(
+        "Keep a copy of app/vault-key in another place. Without it nobody can open the encrypted"
+        " questions, answers, activity and backups of this export."
+    )
 
 
 def restore(dump, store=None):
@@ -1143,6 +1147,10 @@ def restore(dump, store=None):
             compose("down", "--volumes")
             raise
     print("Restored a separate, stopped installation without credentials or a tunnel.")
+    print(
+        "Before the first up, replace app/vault-key in it with the one of the exported installation."
+        " Without it nobody can open the encrypted questions, answers, activity and backups."
+    )
     if not store:
         print("No file export was given, so attachments and backups were not restored.")
     show_certificate()

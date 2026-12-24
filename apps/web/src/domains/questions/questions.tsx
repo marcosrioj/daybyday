@@ -11,6 +11,7 @@ import { ListLayout } from "../../shared/layout/page-layouts";
 import { IconButton, State } from "../../shared/ui/controls";
 import { SelectionBar, useRowSelection } from "../../shared/ui/selection";
 import type { Question } from "../../shared/types/contracts";
+import { EncryptionNote } from "../settings/encryption-notice";
 import { QuestionRows } from "./question-rows";
 import { TagPanel } from "./tag-panel";
 import { questionSearch, useSearchTerm } from "./filters";
@@ -235,6 +236,7 @@ export function QuestionsPage({
               {total} {total === 1 ? "question" : "questions"}
             </small>
             <div className="actions overview-actions">
+              <EncryptionNote />
               <IconButton
                 label="Refresh questions"
                 disabled={query.isFetching}

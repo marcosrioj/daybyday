@@ -1,4 +1,5 @@
 using System.Data.Common;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Knowledge.Business.Question.Extensions;
@@ -29,6 +30,7 @@ public sealed class QuestionHistoryRetentionTests(PlanningDatabase database) : I
             .AddSingleton(database.Source!)
             .AddSingleton<TimeProvider>(clock)
             .AddSingleton<ICurrentUser>(user)
+            .AddSingleton<IUserKeys>(TestKeys.Encrypted)
             .AddSingleton<DayByDay.Common.Infrastructure.Telemetry.IChangeLog, Log>()
             .AddQuestionBusiness()
             .BuildServiceProvider();

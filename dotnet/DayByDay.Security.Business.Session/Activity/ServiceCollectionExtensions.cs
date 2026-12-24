@@ -5,6 +5,9 @@ using DayByDay.Security.Business.Session.Activity.Service;
 using DayByDay.Security.Business.Session.Admin;
 using DayByDay.Security.Business.Session.Admin.Abstractions;
 using DayByDay.Security.Business.Session.Admin.Service;
+using DayByDay.Security.Business.Session.Encryption;
+using DayByDay.Security.Business.Session.Encryption.Abstractions;
+using DayByDay.Security.Business.Session.Encryption.Service;
 using DayByDay.Security.Business.Session.Integrations;
 using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.Integrations.Service;
@@ -44,6 +47,13 @@ public static class ServiceCollectionExtensions
         );
         services.TryAddSingleton(provider => new UserOptions(provider.GetRequiredService<IVariables>()));
         services.AddSingleton<IUserDataEraser, UserEraser>();
+        // The installation key opens the keys of the users, their files and the access to their connected accounts.
+        services.TryAddSingleton(GrantCipher.FromEnvironment());
+        services.AddSingleton<UserKeys>();
+        services.AddSingleton<IUserKeys>(provider => provider.GetRequiredService<UserKeys>());
+        services.AddSingleton<IFileVault, FileVault>();
+        services.AddSingleton<IUserDataSealer, ActivitySealer>();
+        services.AddScoped<IEncryptionService, EncryptionService>();
         // A request sees only its own user's activity.
         services.AddScoped(provider =>
         {
@@ -55,7 +65,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IIntegrationVault>(provider => new IntegrationVault(
             provider.GetRequiredService<IDbContextFactory<SecurityDbContext>>(),
             provider.GetRequiredService<TimeProvider>(),
-            GrantCipher.FromEnvironment()
+            provider.GetRequiredService<GrantCipher>()
         ));
         services.AddSingleton<AccountProviders>();
         services.AddSingleton<ProviderTokens>();

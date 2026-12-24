@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using DayByDay.Api.Mcp;
+using DayByDay.Models.Security.Dtos.Encryption;
 using DayByDay.Models.Security.Dtos.McpAccess;
 using DayByDay.Models.Security.Dtos.OAuth;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.Encryption.Abstractions;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
 using DayByDay.Security.Common.Domain;
@@ -114,6 +116,16 @@ internal sealed class FakeMcpAccess : IMcpAccessService
         throw new NotSupportedException();
 
     public Task<bool> HasReadMemory(CancellationToken ct) => Task.FromResult(Read);
+}
+
+// Whether the user has a key, without a database.
+internal sealed class FakeEncryption : IEncryptionService
+{
+    public bool Encrypted { get; set; } = true;
+
+    public Task<EncryptionDto> Status(CancellationToken ct) => Task.FromResult(new EncryptionDto(Encrypted));
+
+    public Task<bool> ChangeKey(CancellationToken ct) => throw new NotSupportedException();
 }
 
 internal static class McpHost

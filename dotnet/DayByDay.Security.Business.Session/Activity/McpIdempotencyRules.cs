@@ -1,4 +1,6 @@
 using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Common.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +20,10 @@ public static class McpIdempotencyRules
 
     public static bool ValidKey(string? key) =>
         key is { Length: >= 1 and <= MaxKeyLength } && key.All(c => c is > ' ' and < '\u007f');
+
+    // An assistant can put words of a question in its key, so the database keeps a digest of the key.
+    public static string Stored(string key) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
     // The reply of the earlier call with this key. A key stands for one request, so another request cannot use it. A
     // call without a reply is still running or ended without a confirmed outcome, so it is never repeated.

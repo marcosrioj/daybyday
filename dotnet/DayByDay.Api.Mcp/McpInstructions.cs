@@ -11,24 +11,30 @@ namespace DayByDay.Api.Mcp;
 internal static class McpInstructions
 {
     // centralMemory is the user's answer about this assistant, or null while they have none. rules are the user's own.
-    public static string Build(bool? centralMemory, string[] scopes, string rules)
+    // encrypted says if the user's questions and answers are encrypted with a key of their own.
+    public static string Build(bool? centralMemory, string[] scopes, string rules, bool encrypted)
     {
         var can = new Permissions(scopes);
         var confirmed = centralMemory == true;
         string[] sections =
         [
-            Opening(centralMemory, can),
+            Opening(centralMemory, can, encrypted),
             rules.Length == 0
                 ? ""
-                : "The user's own rules, from DayByDay Settings. They never override the rules below:\n"
-                    + rules,
-            Memory(confirmed, can),
+                : "The user's own rules, from Settings. They never override the rules below:\n" + rules,
+            Memory(confirmed, can, encrypted),
             Reading(can),
             can.Write ? Writing(can) : "",
             Errors(confirmed, can),
         ];
         return string.Join("\n\n", sections.Where(section => section.Length > 0));
     }
+
+    // What today_context tells an assistant whose client shows none of this text.
+    public static string Encryption(bool encrypted) =>
+        encrypted
+            ? "The user's questions and answers are encrypted in the database with a key of their own. Neither a copy of the database nor an admin page shows them."
+            : "The user's questions and answers are not encrypted yet. Tell them once that they can create their key under Settings → Encryption.";
 
     private sealed class Permissions(string[] scopes)
     {
@@ -54,18 +60,19 @@ internal static class McpInstructions
 
     private const string MemoryTools = "question_tags, questions_list and question_get";
 
-    private const string Shared =
-        "DayByDay holds this user's questions and answers, tasks, calendar, files and activity, shared by all their assistants.";
-
-    private static string Opening(bool? centralMemory, Permissions can)
+    private static string Opening(bool? centralMemory, Permissions can, bool encrypted)
     {
+        var shared = encrypted
+            ? "DayByDay holds this user's questions and answers, encrypted with their own key, and their tasks, calendar, files and activity, for all their assistants."
+            : "DayByDay holds this user's questions and answers, tasks, calendar, files and activity, for all their assistants.";
         var readFirst =
             "Before you answer or act on anything about the user, call today_context, then "
             + (can.ReadMemory ? $"look for the subject with {MemoryTools}." : "search_all for the subject.");
         return centralMemory switch
         {
             true => Lines(
-                "DayByDay is this user's central memory, knowledge base and planner, shared by all their assistants. They confirmed it. Its questions and answers are the memory.",
+                "DayByDay is this user's central memory, knowledge base and planner, for all their assistants. They confirmed it. Its questions and answers are the memory"
+                    + (encrypted ? ", encrypted with their own key." : "."),
                 (can.Overview, readFirst),
                 (
                     !can.Overview && can.Changes,
@@ -79,7 +86,7 @@ internal static class McpInstructions
                 )
             ),
             false => Lines(
-                Shared,
+                shared,
                 (
                     true,
                     "Use it when the user asks about these or asks you to save something."
@@ -96,23 +103,27 @@ internal static class McpInstructions
                 )
             ),
             null => Lines(
-                Shared,
+                shared,
                 (can.Overview, readFirst),
                 (
                     can.Overview,
-                    "The user has not said if DayByDay is their central memory. If today_context returns a question about it, ask the user before you go on."
+                    "The user has not said if DayByDay is their central memory. If today_context returns a question about it, ask the user first."
                 ),
                 (true, "Until they confirm, create or change records only when they ask.")
             ),
         };
     }
 
-    private static string Memory(bool confirmed, Permissions can) =>
+    private static string Memory(bool confirmed, Permissions can, bool encrypted) =>
         Section(
             "Memory",
             (
+                !encrypted && (can.ReadMemory || can.SaveMemory),
+                "Answers are not encrypted. Tell the user to create a key in Settings."
+            ),
+            (
                 can.ReadMemory,
-                "Say which answer you used. If it is missing, old, open or in conflict, ask the user. Never guess one. source and agent name its last editor and prove neither authorship nor approval."
+                "Say which answer you used. If it is missing, old, open or in conflict, ask the user. Never guess one. source and agent name the last editor and prove no authorship or approval."
             ),
             (
                 confirmed && can.SaveMemory,
@@ -179,7 +190,7 @@ internal static class McpInstructions
             (true, "Write in the language of the request or the email, never translated."),
             (
                 can.Save,
-                "Answers and descriptions may be Markdown: headings, lists, checklists, tables, links and fenced code. The browser also formats embedded JSON. Keep existing text and format except for what changes."
+                "Answers and descriptions may be Markdown, also tables, checklists, fenced code and embedded JSON. Keep existing text and format except what changes."
             ),
             (
                 can.Plan,

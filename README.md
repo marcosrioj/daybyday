@@ -4,6 +4,7 @@ DayByDay is a self-hosted planner for tasks, events, questions and the assistant
 
 - **Everyone** has the same features: planning, integrations, mail, assistants and backups.
 - **Admins** also manage people, limits, variables and storage. Admin is a role, and any number of people can hold it.
+- **Questions and answers** are [encrypted](docs/security/encryption.md) in the database with a key for each person. Neither a copy of the database nor an admin page shows them.
 
 ## Start
 

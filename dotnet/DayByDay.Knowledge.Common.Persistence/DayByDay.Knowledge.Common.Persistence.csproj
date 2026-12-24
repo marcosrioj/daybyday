@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../DayByDay.Common.EntityFramework.Core/DayByDay.Common.EntityFramework.Core.csproj" />
+    <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />

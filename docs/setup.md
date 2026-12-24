@@ -177,8 +177,9 @@ This lets each person turn on email sorting. It needs [section 5](#5-open-it-to-
 Nothing here needs an admin.
 
 1. [Sign in](https://localhost:7443/) with a provider. Today that is Google.
-2. Under [**Settings → Integrations**](https://localhost:7443/#/settings/integrations), connect the account and tick the permissions to allow. Tasks and calendar sync both ways. Mail is optional.
-3. Under [**Settings → MCP access**](https://localhost:7443/#/settings/mcp), copy the personal MCP address, `https://mcp.example.com/<user ID>`, and add it to an assistant that supports MCP with OAuth. The assistant opens DayByDay in the browser, where the person chooses its permissions and says whether DayByDay is their central memory. See [MCP](integrations/mcp.md).
+2. Create the key that [encrypts](security/encryption.md) their questions and answers under [**Settings → Encryption**](https://localhost:7443/#/settings/encryption), when a notice asks for it. Only an account from before this protection has none.
+3. Under [**Settings → Integrations**](https://localhost:7443/#/settings/integrations), connect the account and tick the permissions to allow. Tasks and calendar sync both ways. Mail is optional.
+4. Under [**Settings → MCP access**](https://localhost:7443/#/settings/mcp), copy the personal MCP address, `https://mcp.example.com/<user ID>`, and add it to an assistant that supports MCP with OAuth. The assistant opens DayByDay in the browser, where the person chooses its permissions and says whether DayByDay is their central memory. See [MCP](integrations/mcp.md).
 
 ## Settings reference
 
@@ -189,13 +190,13 @@ Host settings are environment variables. The installer creates and passes them, 
 | `ENV_HOME`                                                                                                                                       | Your shell                                        | Private folder of the installation. Used by the commands only.                                                      |
 | `ENV_GOOGLE_CLIENT_ID`, `ENV_GOOGLE_CLIENT_SECRET`                                                                                               | `google configure`, saved in `day.env`            | The Google client for sign-in and integrations.                                                                     |
 | `ENV_OPENAI_API_KEY`, `ENV_OPENAI_MODEL`, `ENV_OPENAI_REASONING`                                                                                 | `openai configure`, saved in `day.env`            | The one OpenAI key, and the model and reasoning level until an admin [saves others](operations/admin.md#variables). |
-| `ENV_VAULT_KEY`                                                                                                                                  | Created in `app/vault-key`                        | Encrypts the access people grant to their accounts.                                                                 |
+| `ENV_VAULT_KEY`                                                                                                                                  | Created in `app/vault-key`                        | The [installation key](security/encryption.md#keep-the-installation-key), which encrypts the key of each person.    |
 | `ENV_TLS_CERT`, `ENV_TLS_KEY`                                                                                                                    | Created in `app/`                                 | The local HTTPS certificate and key, as PEM text.                                                                   |
 | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`                                                                            | Compose                                           | The PostgreSQL connection.                                                                                          |
 | `ENV_STORAGE_ENDPOINT`, `ENV_STORAGE_BUCKET`, `ENV_STORAGE_REGION`, `ENV_STORAGE_ACCESS_KEY`, `ENV_STORAGE_SECRET_KEY`, `ENV_STORAGE_PATH_STYLE` | Compose, keys created in `app/`                   | The [object store](backend/object-storage.md) for attachments and backups.                                          |
 | `ENV_WEB_HOSTNAME`, `ENV_MCP_HOSTNAME`, `ENV_MCP_PORT`                                                                                           | `tunnel web`, `tunnel configure`, `tunnel origin` | The public hostnames and the private port of the tunnel.                                                            |
 
-Keep `day.env` and the `app` folder private (`0600` files, `0700` folders). Keep a copy of `app/vault-key` with your [database exports](operations/recovery.md#export-the-database). Without it everyone has to connect their accounts again after a restore on another computer.
+Keep `day.env` and the `app` folder private (`0600` files, `0700` folders). Keep a copy of `app/vault-key` in another place than your [database exports](operations/recovery.md#export-the-database). Without it [nobody can open](security/encryption.md#keep-the-installation-key) the questions, answers and saved backups of an export.
 
 ## Update, start over or remove
 

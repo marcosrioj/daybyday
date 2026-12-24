@@ -26,12 +26,14 @@ public static class ServiceCollectionExtensions
             var limit = provider.GetRequiredService<UserLimits>().Backups;
             return new BackupFiles(
                 provider.GetRequiredService<IObjectStore>(),
+                provider.GetRequiredService<IFileVault>(),
                 user,
                 provider.GetRequiredService<TimeProvider>(),
                 limit is 0 or > BackupFiles.MaxStored ? BackupFiles.MaxStored : limit
             );
         });
         services.AddSingleton<IUserDataEraser, BackupEraser>();
+        services.AddSingleton<IUserDataSealer, BackupSealer>();
         services.AddSingleton<IStorageArea, BackupArea>();
         services.AddScoped<BackupConfiguration>();
         services.AddScoped<BackupCapture>();

@@ -4,6 +4,7 @@ using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Constants;
+using DayByDay.Security.Common.Domain;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mcp;
@@ -125,6 +126,24 @@ public sealed partial class McpTransportTests
             }
         );
         Assert.Equal("VERSION_CONFLICT", stale.Code);
+    }
+
+    // The log is written before the tool runs. Without the installation key it cannot keep what the assistant asks for.
+    [Fact]
+    public async Task ACallThatTheLogCannotKeepRunsNothingAndSaysWhy()
+    {
+        Configure(McpScopes.PlanningWrite);
+        activity.StartFailure = UserKey.Unavailable;
+        var result = await Tool(
+            "task_create",
+            new { task = new { listId = "l", title = "Pack" }, detail = "Add it." }
+        );
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        var body = ErrorBody(result);
+        Assert.Equal("INTERNAL_ERROR", body.GetProperty("code").GetString());
+        Assert.EndsWith("must check its installation key.", body.GetProperty("message").GetString());
+        Assert.Equal(0, tasks.Creates);
+        Assert.Empty(activity.Entries);
     }
 
     [Fact]

@@ -1,10 +1,13 @@
+using DayByDay.Knowledge.Common.Persistence.Encryption;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Knowledge.Business.Question.Projections;
 
 internal static class QuestionProjection
 {
+    // The rows as the database holds them. Open makes each one readable.
     public static IQueryable<QuestionDto> Project(
         this IQueryable<QuestionEntry> rows,
         bool includeTagIds = false
@@ -23,4 +26,11 @@ internal static class QuestionProjection
                 : null,
             row.Agent
         ));
+
+    public static QuestionDto Open(this QuestionDto row, UserKey? key) =>
+        row with
+        {
+            Question = key.OpenQuestion(row.Id, row.Question),
+            Answer = key.OpenAnswer(row.Id, row.Answer),
+        };
 }

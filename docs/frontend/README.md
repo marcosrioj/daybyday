@@ -22,6 +22,7 @@ The web app is a React and TypeScript application in [apps/web](../../apps/web),
 - **Undo.** Pass the answer of a write to [useUndo](../../apps/web/src/domains/planning/undo.tsx). It undoes the operation that the server named, so everything the write changed goes back. A second write with the old values would leave the rest, such as the next date of a repeating task.
 - **States.** Tell loading, empty, failed and read-only apart. Show a dash for a count that is not known.
 - **Errors.** Map the stable code to text in [api.ts](../../apps/web/src/platform/api.ts). Never show a server diagnostic.
+- **Encryption.** A page that shows questions, answers or what quotes them carries [EncryptionNote](../../apps/web/src/domains/settings/encryption-notice.tsx), which says how they are kept and leads to the key. Say only what the [guide](../security/encryption.md#who-can-read-them) says.
 - **Text from people and email** is rendered as text or safe Markdown, never as HTML.
 - **Layout.** Pages work from 320 px wide, by keyboard, and in light and dark themes with sufficient contrast. The colours and sizes are tokens in [app.css](../../apps/web/src/css/app.css).
 - **Touch.** A tap answers at once, also while an earlier change is being saved. For a text, [useReadingWrite](../../apps/web/src/shared/lib/reading-write.ts) shows the change and sends one write at a time. Nothing that appears during a save, such as "Saving…", may move what is under the finger. Give a new control at least 44 px on a touch screen.
@@ -37,7 +38,7 @@ The [router](../../apps/web/src/shared/lib/route.ts) uses the address fragment, 
 | Calendar  | `#/calendar/week/2026-12-18`, `#/calendar/tasks/overdue`, `#/calendar/day/2026-12-18/view/{eventId}` |
 | Knowledge | `#/questions/new`, `#/questions/view/{id}`, `#/questions/tag/view/{tagId}`                           |
 | Activity  | `#/activity/view/{interactionId}`                                                                    |
-| Settings  | `#/settings/integrations`, `mail`, `mcp`, `backups`, `privacy`, `preferences`                        |
+| Settings  | `#/settings/integrations`, `mail`, `mcp`, `encryption`, `backups`, `privacy`, `preferences`          |
 | Admin     | `#/admin/overview`, `variables`, `people`, `storage`, `openai`                                       |
 
 Add `/edit` to a record for its editor. A task is found by its ID alone, because the list in its address is where it was when the link was made. **Knowledge** is the name of the page. Its records are questions, so the addresses, the routes and the buttons say question.

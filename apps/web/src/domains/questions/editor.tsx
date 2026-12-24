@@ -8,6 +8,7 @@ import { EditActions, questionCount } from "./knowledge-actions";
 import { parseTags, tagName } from "./filters";
 import { FormattedText } from "../../shared/ui/formatted-text";
 import type { Question, TagDetails } from "../../shared/types/contracts";
+import { useEncryption } from "../settings/use-encryption";
 import { useTagFilter } from "./tag-filter";
 import { TagInput, useTagDraft } from "./tag-input";
 import { Revision } from "./revision";
@@ -38,6 +39,7 @@ type EditorProps = {
 export function QuestionEditor({ tag, latest, unavailable, close, saved }: EditorProps) {
   const [original] = useState(latest);
   const { api, write, busy, error } = useWrite();
+  const encryption = useEncryption().data;
   const [question, setQuestion] = useState(original?.question ?? "");
   const [answer, setAnswer] = useState(original?.answer ?? "");
   const tagDraft = useTagDraft(original?.tags ?? (tag ? [tag] : []));
@@ -101,6 +103,10 @@ export function QuestionEditor({ tag, latest, unavailable, close, saved }: Edito
       </FormSection>
       <TagInput draft={tagDraft} />
       <p className="hint">
+        {encryption &&
+          (encryption.encrypted
+            ? "Your question and answer are encrypted with your key. "
+            : "Your question and answer are not encrypted yet. Create your key under Settings → Encryption. ")}
         MCP clients with read access can use these answers to guide decisions. Keep secrets out.
       </p>
       {error && (

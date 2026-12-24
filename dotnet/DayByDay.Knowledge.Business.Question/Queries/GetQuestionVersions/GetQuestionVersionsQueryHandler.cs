@@ -2,12 +2,13 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Knowledge.Business.Question.Queries.GetQuestionVersions;
 
-internal sealed class GetQuestionVersionsQueryHandler(KnowledgeDbContext db)
+internal sealed class GetQuestionVersionsQueryHandler(KnowledgeDbContext db, IUserKeys keys)
     : IRequestHandler<GetQuestionVersionsQuery, QuestionVersionPageDto>
 {
     public async Task<QuestionVersionPageDto> Handle(GetQuestionVersionsQuery query, CancellationToken ct)
@@ -25,11 +26,14 @@ internal sealed class GetQuestionVersionsQueryHandler(KnowledgeDbContext db)
         {
             rows = rows.Where(row => row.QuestionId == id);
         }
+        // The steps of a batch share their time and version. The ID keeps their order when a new key writes them again.
         var page = await rows.OrderByDescending(row => row.CreatedUtc)
             .ThenByDescending(row => row.RecordVersion)
+            .ThenByDescending(row => row.Id)
             .Skip(query.Offset)
             .Take(query.Limit + 1)
             .ToArrayAsync(ct);
+        var key = await keys.Get(db.UserScope, ct);
         var operations = page.Select(row => row.OperationId).Distinct().ToArray();
         var records = await db
             .QuestionVersions.Where(row => operations.Contains(row.OperationId))
@@ -47,8 +51,8 @@ internal sealed class GetQuestionVersionsQueryHandler(KnowledgeDbContext db)
                     row.CreatedUtc,
                     row.UndoneUtc != null,
                     QuestionSnapshot.Changed(
-                        QuestionSnapshot.Read(row.BeforeJson),
-                        QuestionSnapshot.Read(row.AfterJson)
+                        QuestionSnapshot.Before(row, key),
+                        QuestionSnapshot.After(row, key)
                     ),
                     records[row.OperationId],
                     row.Agent

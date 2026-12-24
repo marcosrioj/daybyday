@@ -47,6 +47,7 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/backups", "POST")]
     [InlineData("/api/backups/upload", "POST")]
     [InlineData("/api/backups/11111111-1111-1111-1111-111111111111/restore", "POST")]
+    [InlineData("/api/encryption/key", "POST")]
     [InlineData("/api/questions", "POST")]
     [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "PUT")]
     [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "DELETE")]
@@ -187,6 +188,8 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/mail/messages", "POST")]
     [InlineData("/api/session", "GET")]
     [InlineData("/api/users", "GET")]
+    [InlineData("/api/encryption", "GET")]
+    [InlineData("/api/encryption/key", "POST")]
     [InlineData("/api/mcp", "POST")]
     public async Task ABearerTokenOpensNoRouteOfTheBrowser(string path, string method)
     {

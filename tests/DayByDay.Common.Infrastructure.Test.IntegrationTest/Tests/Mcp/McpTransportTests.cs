@@ -18,6 +18,7 @@ using DayByDay.Planning.Business.Overview.Extensions;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.Encryption.Abstractions;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -37,6 +38,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     private readonly Tasks tasks;
     private readonly FakeOAuth oauth = new();
     private readonly FakeMcpAccess access = new();
+    private readonly FakeEncryption encryption = new();
     private readonly StepClock clock = new();
     private readonly MemoryIdempotency records;
     private readonly WebApplication app;
@@ -51,6 +53,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSingleton<IOAuthService>(oauth);
         builder.Services.AddSingleton<IMcpAccessService>(access);
+        builder.Services.AddSingleton<IEncryptionService>(encryption);
         builder.Services.AddSingleton<IMcpIdempotencyService>(records);
         builder.Services.AddScoped<RequestCorrelation>();
         builder.Services.AddSingleton<IActivityService>(activity);
@@ -517,6 +520,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public List<ActivityDto> Entries { get; } = [];
         public ActivityDto Last => Entries[^1];
+        public Exception? StartFailure { get; set; }
 
         public Task<Guid> Start(
             string action,
@@ -526,6 +530,10 @@ public sealed partial class McpTransportTests : IAsyncLifetime
             string source = "mcp"
         )
         {
+            if (StartFailure != null)
+            {
+                return Task.FromException<Guid>(StartFailure);
+            }
             var id = Guid.NewGuid();
             Entries.Add(
                 new(id, null, source, action, "started", target, detail, "", DateTimeOffset.UnixEpoch, null)

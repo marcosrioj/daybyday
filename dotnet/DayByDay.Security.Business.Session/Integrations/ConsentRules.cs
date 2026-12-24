@@ -43,5 +43,9 @@ internal static class ConsentRules
 
     // The person is told why. Nothing else about the attempt is revealed.
     public static bool Explained(ApiErrorException error) =>
-        error.Message is "signup_full" or "signup_limited" or "integration_in_use";
+        error.Message
+            is "signup_full"
+                or "signup_limited"
+                or "integration_in_use"
+                or "encryption_unavailable";
 }

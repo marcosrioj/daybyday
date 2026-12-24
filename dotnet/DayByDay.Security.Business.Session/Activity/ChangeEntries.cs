@@ -1,3 +1,5 @@
+using DayByDay.Security.Common.Domain;
+using DayByDay.Security.Common.Persistence.Activity;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
 
@@ -15,6 +17,7 @@ internal static class ChangeEntries
     // A change to a tag can touch tens of thousands of questions, so the rows are saved in parts.
     public static async Task Add(
         SecurityDbContext db,
+        UserKey? key,
         RecordedChange change,
         Origin origin,
         DateTimeOffset now,
@@ -23,8 +26,9 @@ internal static class ChangeEntries
     {
         foreach (var part in change.Targets.Chunk(100))
         {
-            db.Activity.AddRange(
-                part.Select(target => new ActivityEntry
+            foreach (var target in part)
+            {
+                var entry = new ActivityEntry
                 {
                     Id = Guid.NewGuid(),
                     UserId = db.UserScope,
@@ -38,8 +42,10 @@ internal static class ChangeEntries
                     ChangesJson = change.ChangesJson,
                     StartedUtc = now,
                     FinishedUtc = now,
-                })
-            );
+                };
+                key.Seal(entry);
+                db.Activity.Add(entry);
+            }
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
         }

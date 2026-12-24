@@ -1,6 +1,6 @@
 # Admin
 
-Admin appears for people with the `admin` role. It manages the installation, never other people's content. The [first admin](../setup.md#4-make-the-first-admin) is made in the database, and any admin can give the role to others. Everyone else gets `admin_only` (403) from these routes.
+Admin appears for people with the `admin` role. It manages the installation, never other people's content. The questions and answers of others are also [encrypted](../security/encryption.md) in the database. The [first admin](../setup.md#4-make-the-first-admin) is made in the database, and any admin can give the role to others. Everyone else gets `admin_only` (403) from these routes.
 
 | Page          | What it does                                                                                          |
 | ------------- | ----------------------------------------------------------------------------------------------------- |

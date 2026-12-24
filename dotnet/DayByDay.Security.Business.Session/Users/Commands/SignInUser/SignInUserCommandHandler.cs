@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Security.Business.Session.Encryption;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
@@ -10,7 +11,8 @@ namespace DayByDay.Security.Business.Session.Users.Commands.SignInUser;
 internal sealed class SignInUserCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
     TimeProvider clock,
-    UserOptions options
+    UserOptions options,
+    UserKeys keys
 ) : IRequestHandler<SignInUserCommand, Guid>
 {
     public async Task<Guid> Handle(SignInUserCommand command, CancellationToken ct)
@@ -67,13 +69,16 @@ internal sealed class SignInUserCommandHandler(
             throw ApiErrorException.Denied;
         }
         await CheckLimits(db, now, ct);
+        var id = Guid.NewGuid();
         var user = new User
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             Email = email,
             Role = UserRoles.User,
             CreatedUtc = now,
             LastSeenUtc = now,
+            // A new account is encrypted from its first question.
+            EncryptionKey = (await keys.Create(db, id, ct)).Stored,
         };
         db.Users.Add(user);
         db.UserIdentities.Add(

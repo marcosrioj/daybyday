@@ -18,6 +18,7 @@ Start with [setup](setup.md) to run DayByDay and with [AGENTS.md](../AGENTS.md) 
 | [Admin](operations/admin.md)                  | People, variables, limits and storage              |
 | [Backup and recovery](operations/recovery.md) | Backups in Settings, database exports and restores |
 | [Security](security/README.md)                | Accounts, roles, boundaries, threats and response  |
+| [Encryption](security/encryption.md)          | The key of each person, and what it protects       |
 
 | Change DayByDay                                     | Contents                                                  |
 | --------------------------------------------------- | --------------------------------------------------------- |

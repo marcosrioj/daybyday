@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Domain;
@@ -90,11 +91,20 @@ public sealed class PlanningDatabase : IAsyncLifetime
         Source = await Prepare("daybyday", 20);
     }
 
-    // Migrates an empty database as its owner and answers the connections of the running app.
-    private async Task<NpgsqlDataSource> Prepare(string database, int pool)
+    // Migrates an empty database as its owner and answers the connections of the running app. A test of an update fills the
+    // database of the earlier version first.
+    private async Task<NpgsqlDataSource> Prepare(
+        string database,
+        int pool,
+        Func<NpgsqlDataSource, Task>? earlier = null
+    )
     {
         await using (var owner = Connect("postgres", database, 2))
         {
+            if (earlier != null)
+            {
+                await earlier(owner);
+            }
             await Migrate(owner);
         }
         await Script(database, "permissions.sql");
@@ -131,8 +141,9 @@ public sealed class PlanningDatabase : IAsyncLifetime
             Above(Scripts + name)!
         );
 
-    // The account that a signed-in user has. A token or a session counts only while its account exists.
-    public static void AddUser(NpgsqlDataSource source, Guid id)
+    // The account that a signed-in user has, with a key of its own like every new one. A token or a session counts only
+    // while its account exists.
+    public static void AddUser(NpgsqlDataSource source, Guid id, bool encrypted = true)
     {
         using var db = SecurityContext(source);
         if (db.Users.Any(user => user.Id == id))
@@ -146,6 +157,9 @@ public sealed class PlanningDatabase : IAsyncLifetime
                 Email = $"{id:N}@example.test",
                 Role = UserRoles.User,
                 CreatedUtc = DateTimeOffset.UnixEpoch,
+                EncryptionKey = encrypted
+                    ? TestKeys.Stored(source).Create(db, id, default).GetAwaiter().GetResult().Stored
+                    : null,
             }
         );
         db.SaveChanges();
@@ -154,16 +168,20 @@ public sealed class PlanningDatabase : IAsyncLifetime
     // A database of its own on the same disposable server, migrated and empty, for a test whose result depends on
     // counting everything that exists (sign-up limits). It is dropped when the test is done, so it never sees rows that
     // other tests left behind and leaves none for them.
-    public async Task<IsolatedDatabase> Isolated()
+    public async Task<IsolatedDatabase> Isolated(Func<NpgsqlDataSource, Task>? earlier = null)
     {
         var name = "iso_" + Guid.NewGuid().ToString("N");
         await Run("createdb", "-h", root!, "-p", port.ToString(), "-U", "postgres", name);
-        var source = await Prepare(name, 10);
-        return new IsolatedDatabase(source, async () =>
-        {
-            await source.DisposeAsync();
-            await Run("dropdb", "-h", root!, "-p", port.ToString(), "-U", "postgres", "--force", name);
-        });
+        var source = await Prepare(name, 10, earlier);
+        return new IsolatedDatabase(
+            source,
+            () => Run("pg_dump", "-h", root!, "-p", port.ToString(), "-U", "postgres", name),
+            async () =>
+            {
+                await source.DisposeAsync();
+                await Run("dropdb", "-h", root!, "-p", port.ToString(), "-U", "postgres", "--force", name);
+            }
+        );
     }
 
     // Runs the server's own psql tool for maintenance that has no EF Core form, such as collecting planner
@@ -192,7 +210,7 @@ public sealed class PlanningDatabase : IAsyncLifetime
                 .Options
         );
 
-    private async Task Run(string tool, params string[] arguments)
+    private async Task<string> Run(string tool, params string[] arguments)
     {
         var start = new ProcessStartInfo(Path.Combine(Bin!, tool))
         {
@@ -212,6 +230,7 @@ public sealed class PlanningDatabase : IAsyncLifetime
         {
             throw new InvalidOperationException($"{tool} failed: {await error}{await output}");
         }
+        return await output;
     }
 
     public async Task DisposeAsync()
@@ -228,9 +247,13 @@ public sealed class PlanningDatabase : IAsyncLifetime
     }
 }
 
-public sealed class IsolatedDatabase(NpgsqlDataSource source, Func<Task> drop) : IAsyncDisposable
+public sealed class IsolatedDatabase(NpgsqlDataSource source, Func<Task<string>> dump, Func<Task> drop)
+    : IAsyncDisposable
 {
     public NpgsqlDataSource Source { get; } = source;
+
+    // Everything in this database as text, which is what anyone sees who gets a copy of it.
+    public Task<string> Dump() => dump();
 
     public async ValueTask DisposeAsync() => await drop();
 }

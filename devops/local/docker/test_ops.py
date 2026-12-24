@@ -803,7 +803,7 @@ class InfrastructureTests(unittest.TestCase):
         with (
             patch.object(cli, "HOME", self.base),
             patch.object(cli, "compose") as compose,
-            patch("builtins.print"),
+            patch("builtins.print") as shown,
         ):
 
             def run(*args, **kwargs):
@@ -842,6 +842,8 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(store.stat().st_mode & 0o777, 0o600)
             with tarfile.open(store) as archive:
                 self.assertEqual(archive.getnames(), ["attachments/user/one"])
+            # The export holds encrypted text, and the key that opens it is a file of its own.
+            self.assertIn("Keep a copy of app/vault-key", str(shown.call_args_list))
 
     def test_restore_brings_the_stored_files_back_only_from_a_trusted_export(self):
         home = self.base / "restored"
@@ -869,6 +871,8 @@ class InfrastructureTests(unittest.TestCase):
             self.assertEqual(imports[0][1]["stdin"].name, str(store))
             self.assertTrue((home / "storage").is_dir())
             self.assertNotIn("not restored", str(output.call_args_list))
+            # The new installation has a key of its own, which opens nothing of the export.
+            self.assertIn("replace app/vault-key", str(output.call_args_list))
 
     def test_restore_without_a_file_export_says_what_was_left_out(self):
         home = self.base / "restored"

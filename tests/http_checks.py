@@ -155,6 +155,13 @@ assert session["authenticated"] and session["email"] == "daybyday.test.fixture@g
 assert session["role"] == "user"
 csrf = session["csrf"]
 local = {"X-CSRF": csrf}
+# A new account has its key from the start. What it writes below is encrypted in the database.
+assert request("encryption") == {
+    "encrypted": True,
+    "changedUtc": None,
+    "nextChangeUtc": None,
+    "available": True,
+}
 # Signing in connects nothing. The Integrations page starts a separate consent for mail, tasks and calendar.
 (google,) = request("integrations")
 assert google["provider"] == "google" and google["configured"] and not google["connected"]

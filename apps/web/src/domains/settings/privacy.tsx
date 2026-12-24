@@ -11,7 +11,7 @@ export function PrivacyStatement() {
       <div>
         <h2 id="privacy-title">Privacy statement</h2>
         <p>
-          Last updated December 23, 2026. This is the privacy policy of the DayByDay application at
+          Last updated December 24, 2026. This is the privacy policy of the DayByDay application at
           this address. It says what information DayByDay accesses, including Google user data, how
           it uses, stores, protects and shares that information, and how you delete it.
         </p>
@@ -142,25 +142,37 @@ export function PrivacyStatement() {
       <p>
         The People page shows admins your email, your role, when you joined and when you last signed
         in. The application never shows your questions, tasks, mail or activity to anyone else,
-        admins included. Whoever runs the computer and the database is technically able to reach the
-        files and backups on it. Only share what you are comfortable with that person being able to
-        reach.
+        admins included. With the key of your account, your questions, answers and activity log are
+        encrypted in the database, so nobody reads them there or in a copy of it. Whoever runs the
+        computer is technically able to reach everything else on it. By using the key that the
+        computer keeps outside the database, that person could also open the encrypted text. Only
+        share what you are comfortable with them being able to reach.
       </p>
       <h3>How it is protected</h3>
       <ul>
         <li>All traffic to DayByDay and to the providers uses encrypted connections (HTTPS).</li>
         <li>
-          The tokens that open your connected accounts are encrypted in the database. The key is
-          kept outside the database. This protects a copied database, but not against an
-          administrator of that computer. They are never sent to your browser or to an assistant.
+          Your questions and answers with their history, the details and changes in your activity
+          log, and the backups kept here are encrypted (AES-256-GCM). DayByDay opens them only to
+          answer you and the assistants you approved. The key of your account is random, belongs to
+          nobody else, and you can change it once a month under Settings, Encryption. An account
+          that is older than this protection is encrypted when you create its key there.
+        </li>
+        <li>
+          The tokens that open your connected accounts are encrypted too. They are never sent to
+          your browser or to an assistant.
+        </li>
+        <li>
+          All these keys are encrypted with one key that is kept outside the database. This protects
+          a copied database, but not against an administrator of that computer.
         </li>
         <li>
           Every record belongs to one account, and each request reaches only the records of the
           person who signed in.
         </li>
         <li>
-          Your records and backups are not separately encrypted, and this installation has not had
-          an outside security review.
+          Tags, dates, tasks, events and attached files are not separately encrypted, and neither is
+          a backup that you download. This installation has not had an outside security review.
         </li>
       </ul>
       <h3>Keeping, copying and deleting</h3>
@@ -192,7 +204,7 @@ export function PrivacyStatement() {
         </li>
         <li>
           To keep a copy of your own data, choose <strong>Create backup</strong> in Backups and
-          download it.
+          download it. The downloaded file is not encrypted, so keep it in a private place.
         </li>
       </ul>
       <h3>Cookies and your browser</h3>

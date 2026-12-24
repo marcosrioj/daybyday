@@ -8,6 +8,7 @@ import { useRoute } from "../../shared/lib/route";
 import type { Backup } from "../../shared/types/contracts";
 import { IconButton } from "../../shared/ui/controls";
 import { ListPagination, usePageSize, usePageTarget } from "../../shared/ui/pagination";
+import { EncryptionNote } from "./encryption-notice";
 import { RestoreBackup } from "./restore-backup";
 
 // The host stores at most 100 summaries. Resolve restore links across pages without fetching files.
@@ -187,8 +188,11 @@ function BackupFiles() {
       </div>
       <p className="hint" id="backup-hint">
         Upload a trusted <code>.daybyday.json</code> file up to 32 MiB. Only a restore replaces
-        data. Keep unencrypted copies private.
+        data. A file you download is not encrypted, so keep it in a private folder.
       </p>
+      <EncryptionNote>
+        The backups saved here are encrypted. You can restore them after you change your key.
+      </EncryptionNote>
       {error && <p role="alert">{error}</p>}
       {(pending || notice) && <p role="status">{pending || notice}</p>}
       <div>

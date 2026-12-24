@@ -37,6 +37,7 @@ import { taskItems } from "../domains/planning/items";
 import { TaskListsDialogContent } from "../domains/planning/task-lists";
 import { useTaskReminders } from "../domains/planning/use-task-reminders";
 import { NotificationDialog, useNotifications } from "../domains/mail/notifications";
+import { EncryptionAlert } from "../domains/settings/encryption-notice";
 import { Navigation, screens } from "./navigation";
 import { ToolbarActions, useMediaQuery, type Tools } from "./workspace-tools";
 
@@ -462,6 +463,7 @@ export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
             initial={page === "questions" ? questionFilter.tag : ""}
           >
             <div className="workspace-content">
+              <EncryptionAlert />
               <PreservedView mode={record ? "hidden" : "visible"}>
                 {page === "today" && (
                   <div className="day-toolbar">

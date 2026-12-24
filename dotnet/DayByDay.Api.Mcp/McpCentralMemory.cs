@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DayByDay.Models.Planning.Dtos.Overview;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.Encryption.Abstractions;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,7 +50,13 @@ internal static class McpCentralMemory
             );
         }
         var settings = await http.RequestServices.GetRequiredService<IMcpAccessService>().Settings(ct);
-        return new(confirmed, settings.Rules.Length == 0 ? null : settings.Rules, question);
+        var encryption = await http.RequestServices.GetRequiredService<IEncryptionService>().Status(ct);
+        return new(
+            confirmed,
+            settings.Rules.Length == 0 ? null : settings.Rules,
+            question,
+            McpInstructions.Encryption(encryption.Encrypted)
+        );
     }
 
     // One choice without a default, so nothing is confirmed by accepting the form as it opened.

@@ -5,14 +5,18 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Models.Operations.Dtos.Backup;
 using DayByDay.Operations.Business.Backup.Archive;
+using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Operations.Business.Backup.Persistence;
 
 // A user keeps up to MaxStored archives in the object store, each under its own prefix: the data first, then a small index
 // whose arrival commits the archive. An archive without its index is a partial write and is never listed. The default
 // limit is the page limit, and an admin may set a lower one.
+// The data is encrypted in the store. The index is not, because it holds only counts. Its size and digest are those of the
+// archive that a person downloads.
 internal sealed class BackupFiles(
     IObjectStore store,
+    IFileVault vault,
     Guid userId,
     TimeProvider clock,
     int stored = BackupFiles.MaxStored
@@ -100,9 +104,11 @@ internal sealed class BackupFiles(
             snapshot.Settings != null
         );
         var entry = new Entry(summary, Convert.ToHexString(SHA256.HashData(data)));
+        var key = Folder(id) + DataName;
+        var file = vault.Seal(data, key);
         try
         {
-            await store.Put(Folder(id) + DataName, data, "application/octet-stream", ct);
+            await store.Put(key, file, "application/octet-stream", ct);
             ct.ThrowIfCancellationRequested();
             // The index is the commit point. The upload never supplies a file name.
             await store.Put(
@@ -124,6 +130,20 @@ internal sealed class BackupFiles(
                 // The provider is unavailable. The partial archive is never listed and the storage check removes it.
             }
             throw;
+        }
+    }
+
+    // Encrypts the archives that were saved before archives were encrypted. Every later one already is.
+    public async Task SealAll(CancellationToken ct)
+    {
+        using var writing = await Writing(ct);
+        foreach (var id in await Ids(ct))
+        {
+            var key = Folder(id) + DataName;
+            if (await store.Get(key, ct) is { } file && !vault.IsSealed(file))
+            {
+                await store.Put(key, vault.Seal(file, key), "application/octet-stream", ct);
+            }
         }
     }
 
@@ -175,7 +195,10 @@ internal sealed class BackupFiles(
 
     private async Task<byte[]> Verified(Entry entry, CancellationToken ct)
     {
-        var data = await store.Get(Folder(entry.Summary.Id) + DataName, ct) ?? throw Unavailable();
+        var key = Folder(entry.Summary.Id) + DataName;
+        var file = await store.Get(key, ct) ?? throw Unavailable();
+        // An archive from before archives were encrypted is read as it is.
+        var data = vault.IsSealed(file) ? vault.Open(file, key) : file;
         if (
             data.Length != entry.Summary.SizeBytes
             || Convert.ToHexString(SHA256.HashData(data)) != entry.Digest

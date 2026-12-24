@@ -10,6 +10,7 @@ import type {
   Integration,
   McpAccess,
   McpSettings,
+  Encryption,
   BackupPage,
   Schema,
   Item,
@@ -74,7 +75,11 @@ export function message(error: unknown) {
       case "backup_too_large":
         return "The data exceeds the 32 MiB limit for Settings backups.";
       case "backup_busy":
-        return "Your account is busy with another request or a restore. Wait a moment and try again.";
+        return "Your account is busy with another request, a restore or a new encryption key. Wait a moment and try again.";
+      case "encryption_unavailable":
+        return "This installation runs with another key and cannot open your encrypted text. Nothing was changed. Whoever runs it has to put the right key back.";
+      case "key_change_too_soon":
+        return "You can change your encryption key once a month. Settings → Encryption shows the next date.";
       case "sync_busy":
         return "A sync is already running. Wait for it to finish, then try again.";
       case "backup_unavailable":
@@ -419,6 +424,16 @@ export function client(
         "POST",
         AbortSignal.timeout(120000),
       ),
+    encryption: (signal: AbortSignal) =>
+      send<Encryption>(
+        "encryption",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    // Creates the key or changes it. The server encrypts everything the user keeps before it answers.
+    changeEncryptionKey: () =>
+      send<boolean>("encryption/key", undefined, "POST", AbortSignal.timeout(300000)),
     mcpAccess: () => send<McpAccess>("mcp-access"),
     mcpSettings: () => send<McpSettings>("mcp-access/settings"),
     saveMcpSettings: (settings: McpSettings) =>

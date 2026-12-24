@@ -9,24 +9,35 @@ namespace DayByDay.Security.Business.Session.Activity.Commands.ReserveIdempotenc
 internal sealed class ReserveIdempotencyKeyCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
     ICurrentUser user,
+    IUserKeys keys,
     TimeProvider clock
 ) : IRequestHandler<ReserveIdempotencyKeyCommand, string?>
 {
     public async Task<string?> Handle(ReserveIdempotencyKeyCommand command, CancellationToken ct)
     {
         var owner = user.UserId;
+        var name = McpIdempotencyRules.Stored(command.Key);
         try
         {
+            // The digest covers the whole request, with the text of a question. Made with the key of the user, a copy of
+            // the database cannot even confirm a guess about that text.
+            var key = await keys.Get(owner, ct);
+            var hash = key?.Digest(command.Hash, "idempotency.request") ?? command.Hash;
             await using var db = await factory.CreateDbContextAsync(ct);
             var now = clock.GetUtcNow();
             await MakeRoom(db, owner, now, ct);
+            // An update from before keys were digested restarts DayByDay, which can interrupt a call that is then repeated.
+            if (await Find(db, owner, command.Key, ct) is { } interrupted)
+            {
+                return McpIdempotencyRules.Replay(interrupted, command.Action, hash);
+            }
             db.McpIdempotency.Add(
                 new McpIdempotencyEntry
                 {
                     UserId = owner,
-                    Key = command.Key,
+                    Key = name,
                     Action = command.Action,
-                    Hash = command.Hash,
+                    Hash = hash,
                     CreatedUtc = now,
                 }
             );
@@ -40,17 +51,24 @@ internal sealed class ReserveIdempotencyKeyCommandHandler(
                 // The primary key lets one call have the key, so of two at the same moment only one runs.
                 db.ChangeTracker.Clear();
             }
-            var earlier = await db
-                .McpIdempotency.AsNoTracking()
-                .SingleOrDefaultAsync(row => row.UserId == owner && row.Key == command.Key, ct)
-                ?? throw McpIdempotencyRules.Unavailable;
-            return McpIdempotencyRules.Replay(earlier, command.Action, command.Hash);
+            var earlier = await Find(db, owner, name, ct) ?? throw McpIdempotencyRules.Unavailable;
+            return McpIdempotencyRules.Replay(earlier, command.Action, hash);
         }
         catch (Exception error) when (McpIdempotencyRules.StorageFailed(error))
         {
             throw McpIdempotencyRules.Unavailable;
         }
     }
+
+    private static Task<McpIdempotencyEntry?> Find(
+        SecurityDbContext db,
+        Guid owner,
+        string key,
+        CancellationToken ct
+    ) =>
+        db
+            .McpIdempotency.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.UserId == owner && row.Key == key, ct);
 
     // Drops what is too old to count, and the user's oldest keys when they have too many.
     private static async Task MakeRoom(

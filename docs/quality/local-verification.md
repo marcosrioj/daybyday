@@ -88,7 +88,7 @@ docker rm -f day-storage-test && rm -rf outputs/s3t
 
 ## Large collections
 
-[ScaleMeasurementTests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Scale/ScaleMeasurementTests.cs) stays skipped unless `ENV_MEASURE_SCALE=1`. It seeds 100,000 questions with two tags each (one tag on a third of them), 200,000 activity entries and 20,000 tasks, runs `ANALYZE` and times each query twice, reporting the second run. `ENV_SCALE_QUESTIONS`, `ENV_SCALE_ACTIVITY` and `ENV_SCALE_TASKS` change the sizes. Use a private disposable PostgreSQL such as `.tools/postgres`.
+[ScaleMeasurementTests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/Tests/Scale/ScaleMeasurementTests.cs) stays skipped unless `ENV_MEASURE_SCALE=1`. It seeds one person with 100,000 questions with two tags each (one tag on a third of them), 200,000 activity entries and 20,000 tasks, encrypted as an installation keeps them, and runs `ANALYZE`. It times each query twice and reports the second run, and times a new encryption key once. `ENV_SCALE_QUESTIONS`, `ENV_SCALE_ACTIVITY` and `ENV_SCALE_TASKS` change the sizes. Use a private disposable PostgreSQL such as `.tools/postgres`.
 
 ```sh
 ENV_MEASURE_SCALE=1 dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release --no-build \

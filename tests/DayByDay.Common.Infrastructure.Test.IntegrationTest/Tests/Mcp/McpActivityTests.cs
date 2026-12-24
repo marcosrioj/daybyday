@@ -18,6 +18,8 @@ using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Business.Session.Extensions;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
 using DayByDay.Security.Common.Domain;
+using DayByDay.Security.Common.Persistence.Activity;
+using DayByDay.Security.Common.Persistence.Entities;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -770,6 +772,7 @@ public sealed class McpActivityTests(PlanningDatabase database) : IAsyncLifetime
         {
             await using var db = PlanningDatabase.SecurityContext(database.Source!);
             db.UserScope = oauth.User;
+            var key = await services.GetRequiredService<IUserKeys>().Get(oauth.User, default);
             foreach (
                 var (action, target, changes) in new (string, string, string?)[]
                 {
@@ -783,23 +786,23 @@ public sealed class McpActivityTests(PlanningDatabase database) : IAsyncLifetime
                 }
             )
             {
-                db.Activity.Add(
-                    new()
-                    {
-                        Id = Guid.NewGuid(),
-                        UserId = oauth.User,
-                        Source = "mcp",
-                        Agent = "Muse",
-                        Action = action,
-                        Status = "succeeded",
-                        Target = target,
-                        Detail = Detail,
-                        Outcome = "Completed.",
-                        ChangesJson = changes,
-                        StartedUtc = DateTimeOffset.UtcNow,
-                        FinishedUtc = DateTimeOffset.UtcNow,
-                    }
-                );
+                var entry = new ActivityEntry
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = oauth.User,
+                    Source = "mcp",
+                    Agent = "Muse",
+                    Action = action,
+                    Status = "succeeded",
+                    Target = target,
+                    Detail = Detail,
+                    Outcome = "Completed.",
+                    ChangesJson = changes,
+                    StartedUtc = DateTimeOffset.UtcNow,
+                    FinishedUtc = DateTimeOffset.UtcNow,
+                };
+                key.Seal(entry);
+                db.Activity.Add(entry);
             }
             return await db.SaveChangesAsync();
         });

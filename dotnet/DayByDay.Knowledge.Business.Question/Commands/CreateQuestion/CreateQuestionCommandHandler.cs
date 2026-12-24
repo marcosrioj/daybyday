@@ -1,11 +1,11 @@
-using System.Text.RegularExpressions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Knowledge.Business.Question.BusinessRules;
 using DayByDay.Knowledge.Business.Question.Persistence;
-using DayByDay.Knowledge.Common.Persistence.Configurations;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
+using DayByDay.Knowledge.Common.Persistence.Encryption;
 using DayByDay.Knowledge.Common.Persistence.Entities;
+using DayByDay.Knowledge.Common.Persistence.Text;
 using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +15,7 @@ namespace DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
 // The same question is kept once. A request for one that is already there answers it and changes nothing.
 internal sealed class CreateQuestionCommandHandler(
     KnowledgeDbContext db,
+    IUserKeys keys,
     TimeProvider clock,
     QuestionOperation operation,
     IChangeLog log,
@@ -27,10 +28,11 @@ internal sealed class CreateQuestionCommandHandler(
         var entry = NewEntry(command, clock.GetUtcNow(), db.UserScope);
         entry.Agent = db.Agent;
         var tags = QuestionRules.Tags(command.Request.Tags);
+        var key = await keys.Get(db.UserScope, ct);
 
         await using var transaction = await QuestionWrites.Begin(db, ct);
         // The write lock covers this check, so two requests at the same moment make one question.
-        if (await Same(entry.Question, ct) is { } existing)
+        if (await Same(entry.Question, key, ct) is { } existing)
         {
             return operation.Found(existing);
         }
@@ -40,9 +42,9 @@ internal sealed class CreateQuestionCommandHandler(
             throw new ApiErrorException("question_limit", 409);
         }
         await QuestionTags.Assign(db, entry, tags, ct);
-        db.Questions.Add(entry);
         QuestionHistory.Record(
             db,
+            key,
             entry.Id,
             entry.Version,
             "create",
@@ -52,36 +54,36 @@ internal sealed class CreateQuestionCommandHandler(
             new(entry.Question, entry.Answer, tags, entry.CreatedUtc, entry.Source),
             entry.CreatedUtc
         );
+        key.Seal(entry);
+        db.Questions.Add(entry);
         await QuestionWrites.Save(db, ct);
         await transaction.CommitAsync(ct);
         await log.Record("question_create", $"question={entry.Id}");
         return entry.Id;
     }
 
-    // The question with this text, without case, accents or repeated spaces. The database narrows the rows with its folded
-    // copy of each text and the words decide. A text with a loose mark is compared in any case, because its copy keeps the
-    // mark. Records from before this rule can repeat a question, and then the latest one answers.
-    private async Task<Guid?> Same(string question, CancellationToken ct)
+    // The question with this text, without case, accents or repeated spaces. The digest leads to it. A user without a key has
+    // no digests, so all of their questions, which are plain, are compared here. Records from before this rule can repeat a
+    // question, and then the latest one answers.
+    private async Task<Guid?> Same(string question, UserKey? key, CancellationToken ct)
     {
-        var words = AccentFolding.Words(question);
-        var pattern = QuestionSearch.InOrder(words);
-        var rows = await db
+        var wanted = AccentFolding.Plain(question);
+        var digest = key.DigestQuestion(question);
+        var rows = db
             .Questions.AsNoTracking()
-            .Where(row =>
-                EF.Functions.ILike(
-                    EF.Functions.Collate(
-                        EF.Property<string>(row, QuestionSearch.Question),
-                        QuestionSearch.Collation
-                    ),
-                    pattern,
-                    "!"
-                ) || Regex.IsMatch(row.Question, QuestionSearch.LooseMark)
-            )
+            .Where(row => row.Digest == digest)
             .OrderByDescending(row => row.UpdatedUtc)
             .ThenByDescending(row => row.Id)
             .Select(row => new { row.Id, row.Question })
-            .ToArrayAsync(ct);
-        return rows.FirstOrDefault(row => AccentFolding.Same(AccentFolding.Words(row.Question), words))?.Id;
+            .AsAsyncEnumerable();
+        await foreach (var row in rows.WithCancellation(ct))
+        {
+            if (AccentFolding.Plain(key.OpenQuestion(row.Id, row.Question)) == wanted)
+            {
+                return row.Id;
+            }
+        }
+        return null;
     }
 
     internal static QuestionEntry NewEntry(CreateQuestionCommand command, DateTimeOffset now, Guid userId)

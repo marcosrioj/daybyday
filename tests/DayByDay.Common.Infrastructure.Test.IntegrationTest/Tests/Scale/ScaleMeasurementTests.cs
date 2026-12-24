@@ -2,10 +2,11 @@ using System.Diagnostics;
 using System.Globalization;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Knowledge.Business.Question.Extensions;
-using DayByDay.Knowledge.Common.Persistence.DbContext;
+using DayByDay.Knowledge.Common.Persistence.Encryption;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using DayByDay.Models.Knowledge.Dtos.Question;
 using DayByDay.Models.Planning.Dtos.Planner;
@@ -14,8 +15,10 @@ using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Extensions;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.Encryption.Abstractions;
 using DayByDay.Security.Business.Session.Extensions;
-using DayByDay.Security.Common.Persistence.DbContext;
+using DayByDay.Security.Common.Domain;
+using DayByDay.Security.Common.Persistence.Activity;
 using DayByDay.Security.Common.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,8 +28,9 @@ using Xunit.Abstractions;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Scale;
 
-// Seeds a large synthetic collection into a disposable PostgreSQL server and times the queries that the
-// remaining-work guide asks about. It stays skipped unless ENV_MEASURE_SCALE=1, so the ordinary suite is not slowed.
+// Seeds a large synthetic collection of one user into a disposable PostgreSQL server, encrypted with their key as an
+// installation keeps it, and times the queries, the writes and a change of the key. It stays skipped unless
+// ENV_MEASURE_SCALE=1, so the ordinary suite is not slowed.
 //
 //   ENV_MEASURE_SCALE=1 dotnet test tests/DayByDay.Common.Infrastructure.Test.IntegrationTest -c Release \
 //     --no-build --filter FullyQualifiedName~ScaleMeasurementTests --logger "console;verbosity=detailed"
@@ -75,27 +79,29 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
         var activityCount = Size("ENV_SCALE_ACTIVITY", 200_000);
         var taskCount = Size("ENV_SCALE_TASKS", 20_000);
         var source = database.Source!;
-        await using (var security = Security(source))
-        {
-            await security.Database.MigrateAsync();
-        }
+        var user = Guid.NewGuid();
+        PlanningDatabase.AddUser(source, user);
+        var key = (await TestKeys.Stored(source).Get(user, default))!;
         await using var services = new ServiceCollection()
             .AddSingleton(source)
             .AddSingleton(TimeProvider.System)
+            .AddSingleton(new UserLimits { Questions = 0, Tasks = 0 })
             .AddActivityBusiness()
             .AddSessionBusiness()
             .AddQuestionBusiness()
             .AddTaskItemBusiness()
+            .AddSingleton<ICurrentUser>(new TestUser(user))
             .BuildServiceProvider();
         Line($"Sizes: {questionCount} questions, {activityCount} activity entries, {taskCount} tasks.");
 
-        var ids = await SeedQuestions(source, questionCount);
-        await SeedActivity(source, activityCount);
+        await SeedQuestions(source, user, key, questionCount);
+        await SeedActivity(source, user, key, activityCount);
         await database.Maintain("ANALYZE");
 
         using var scope = services.CreateScope();
         var questions = scope.ServiceProvider.GetRequiredService<IQuestionService>();
         var activity = scope.ServiceProvider.GetRequiredService<IActivityService>();
+        var encryption = scope.ServiceProvider.GetRequiredService<IEncryptionService>();
         var none = CancellationToken.None;
         var last = Math.Max(0, questionCount - 25);
 
@@ -140,6 +146,28 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
             questions.List("planning", "focus", false, 0, 25, none)
         );
 
+        await Time("search, common word, last page", () =>
+            questions.List("planning", null, false, questionCount / 10 - 25, 25, none)
+        );
+
+        Line("");
+        Line("Writes (each new question is compared with every question of the user)");
+        await TimeOnce("create one question", () =>
+            questions.Create(new($"Is this new {Guid.NewGuid():N}?", "Yes.", ["focus"]), "mcp", none)
+        );
+        QuestionBatchCreateItemDto[] batch =
+        [
+            .. Enumerable
+                .Range(0, 100)
+                .Select(index => new QuestionBatchCreateItemDto(
+                    new($"Is item {index} new {Guid.NewGuid():N}?", "Yes.", ["focus"])
+                )),
+        ];
+        var made = await TimeOnce("batch of 100 new questions", () =>
+            questions.CreateBatch(batch, "mcp", none)
+        );
+        Assert.All(made, result => Assert.True(result.Ok));
+
         Line("");
         Line("Tags");
         await Time("tags, A-Z", () => questions.Tags(null, 0, 25, none));
@@ -156,21 +184,21 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
             "Review, rename and delete a tag used by many questions (the log writes one entry per question)"
         );
         var focusDetails = await Time("review tag 'focus'", () => questions.GetTag(focus.Id, none));
-        var logBefore = await ActivityRows(source);
+        var logBefore = await ActivityRows(source, user);
         var rename = await TimeOnce($"rename tag 'focus' on {focus.Count} questions", () =>
             questions.UpdateTag(focus.Id, new("focus-renamed", focusDetails.Revision), "web", none)
         );
         Line(
-            $"  activity entries written by the rename: {await ActivityRows(source) - logBefore}; result {rename}"
+            $"  activity entries written by the rename: {await ActivityRows(source, user) - logBefore}; result {rename}"
         );
         Line($"  peak working set so far: {Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MiB");
         var wideDetails = await Time("review tag 'wide'", () => questions.GetTag(wide.Id, none));
-        logBefore = await ActivityRows(source);
+        logBefore = await ActivityRows(source, user);
         var delete = await TimeOnce($"delete tag 'wide' on {wide.Count} questions", () =>
             questions.DeleteTag(wide.Id, wideDetails.Revision, "web", none)
         );
         Line(
-            $"  activity entries written by the delete: {await ActivityRows(source) - logBefore}; result {delete}"
+            $"  activity entries written by the delete: {await ActivityRows(source, user) - logBefore}; result {delete}"
         );
         Line($"  peak working set so far: {Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MiB");
         Line(
@@ -198,6 +226,16 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
         );
         await Time("activity, target filter", () =>
             activity.List(0, 25, null, null, null, null, none, target: "list=personal task=task42")
+        );
+
+        Line("");
+        Line("Encryption");
+        await Time("read the state of the key", () => encryption.Status(none));
+        await TimeOnce($"new key for {questionCount} questions and {activityCount} activity entries", () =>
+            encryption.ChangeKey(none)
+        );
+        await Time("search after the new key, common word", () =>
+            questions.List("planning", null, false, 0, 25, none)
         );
 
         Line("");
@@ -236,8 +274,8 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
         tasks.Clock.Advance(TimeSpan.FromMinutes(1));
         var since = tasks.Clock.Now;
         tasks.Clock.Advance(TimeSpan.FromMinutes(1));
-        var batch = created.Take(100).ToArray();
-        var patches = batch
+        var patches = created
+            .Take(100)
             .Select(task => new TaskPatchItemDto(
                 task.Id,
                 new TaskPatchDto { Etag = task.Etag, Title = task.Title + " (edited)" }
@@ -255,7 +293,6 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
         Line(
             $"Peak working set of the test process: {Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MiB."
         );
-        _ = ids;
     }
 
     // ---- measuring ----
@@ -300,20 +337,14 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
 
     // ---- seeding ----
 
-    private static SecurityDbContext Security(NpgsqlDataSource source) =>
-        new(
-            new DbContextOptionsBuilder<SecurityDbContext>()
-                .UseNpgsql(source, SecurityDbContext.ConfigurePostgres)
-                .Options
-        );
-
-    private static async Task<long> ActivityRows(NpgsqlDataSource source)
+    private static async Task<long> ActivityRows(NpgsqlDataSource source, Guid user)
     {
-        await using var db = Security(source);
+        await using var db = PlanningDatabase.SecurityContext(source);
+        db.UserScope = user;
         return await db.Activity.LongCountAsync();
     }
 
-    private async Task<Guid[]> SeedQuestions(NpgsqlDataSource source, int count)
+    private static async Task SeedQuestions(NpgsqlDataSource source, Guid user, UserKey key, int count)
     {
         var random = new Random(7);
         var now = DateTimeOffset.UtcNow;
@@ -322,16 +353,30 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
         db.ChangeTracker.AutoDetectChangesEnabled = false;
         var tags = Enumerable
             .Range(0, tagCount)
-            .Select(index => new Tag { Id = Guid.NewGuid(), Name = $"tag-{index:D4}" })
+            .Select(index => new Tag
+            {
+                Id = Guid.NewGuid(),
+                UserId = user,
+                Name = $"tag-{index:D4}",
+            })
             .ToList();
-        var focus = new Tag { Id = Guid.NewGuid(), Name = "focus" };
-        var wide = new Tag { Id = Guid.NewGuid(), Name = "wide" };
+        var focus = new Tag
+        {
+            Id = Guid.NewGuid(),
+            UserId = user,
+            Name = "focus",
+        };
+        var wide = new Tag
+        {
+            Id = Guid.NewGuid(),
+            UserId = user,
+            Name = "wide",
+        };
         db.Tags.AddRange(tags);
         db.Tags.AddRange(focus, wide);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        var ids = new Guid[count];
         for (var start = 0; start < count; start += 2_000)
         {
             var rows = new List<QuestionEntry>();
@@ -339,13 +384,13 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
             for (var index = start; index < Math.Min(count, start + 2_000); index++)
             {
                 var id = Guid.NewGuid();
-                ids[index] = id;
                 var updated = now.AddMinutes(-random.Next(0, 365 * 24 * 60));
                 var word = Words[index % Words.Length];
                 rows.Add(
                     new()
                     {
                         Id = id,
+                        UserId = user,
                         Question = $"Question {index}: how should {word} be handled?",
                         Answer =
                             index % 5 == 0 ? null
@@ -387,22 +432,22 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
                     );
                 }
             }
+            rows.ForEach(row => key.Seal(row));
             db.Questions.AddRange(rows);
             await db.SaveChangesAsync();
             db.QuestionTags.AddRange(links);
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
         }
-        return ids;
     }
 
-    private async Task SeedActivity(NpgsqlDataSource source, int count)
+    private static async Task SeedActivity(NpgsqlDataSource source, Guid user, UserKey key, int count)
     {
         var random = new Random(11);
         var now = DateTimeOffset.UtcNow;
         string[] actions = ["task_update", "event_create", "question_update", "task_complete", "mail_send"];
         string[] sources = ["web", "mcp", "mail"];
-        await using var db = Security(source);
+        await using var db = PlanningDatabase.SecurityContext(source);
         db.ChangeTracker.AutoDetectChangesEnabled = false;
         for (var start = 0; start < count; start += 5_000)
         {
@@ -414,6 +459,7 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
                     new()
                     {
                         Id = Guid.NewGuid(),
+                        UserId = user,
                         Source = sources[random.Next(sources.Length)],
                         Action = actions[random.Next(actions.Length)],
                         Status = index % 50 == 0 ? "failed" : "succeeded",
@@ -432,6 +478,7 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
                     }
                 );
             }
+            rows.ForEach(row => key.Seal(row));
             db.Activity.AddRange(rows);
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.Activity;
@@ -13,6 +14,7 @@ namespace DayByDay.Security.Business.Session.Activity.Commands.RecordChanges;
 internal sealed class RecordChangesCommandHandler(
     IDbContextFactory<SecurityDbContext> factory,
     ICurrentUser user,
+    IUserKeys keys,
     IHttpContextAccessor http,
     TimeProvider clock
 ) : IRequestHandler<RecordChangesCommand>
@@ -42,9 +44,17 @@ internal sealed class RecordChangesCommandHandler(
         using var deadline = new CancellationTokenSource(Deadline(change.Targets.Length));
         try
         {
+            var key = await keys.Get(user.UserId, deadline.Token);
             await using var db = await factory.CreateDbContextAsync(deadline.Token);
             db.UserScope = user.UserId;
-            await ChangeEntries.Add(db, change, ChangeEntries.Origin.Web, clock.GetUtcNow(), deadline.Token);
+            await ChangeEntries.Add(
+                db,
+                key,
+                change,
+                ChangeEntries.Origin.Web,
+                clock.GetUtcNow(),
+                deadline.Token
+            );
         }
         catch (Exception error)
             when (request != null
@@ -55,6 +65,7 @@ internal sealed class RecordChangesCommandHandler(
                         or TimeoutException
                         or OperationCanceledException
                         or IOException
+                        or ApiErrorException { Status: StatusCodes.Status503ServiceUnavailable }
             )
         {
             // The item already changed. Preserve the receipt so clients do not retry the mutation.

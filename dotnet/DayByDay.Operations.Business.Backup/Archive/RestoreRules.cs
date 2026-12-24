@@ -1,7 +1,9 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Knowledge.Common.Persistence.Encryption;
 using DayByDay.Models.Operations.Dtos.Backup;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Domain;
+using DayByDay.Security.Common.Persistence.Activity;
 
 namespace DayByDay.Operations.Business.Backup.Archive;
 
@@ -82,6 +84,24 @@ internal static class RestoreRules
         foreach (var row in planning.Versions)
         {
             row.UserId = user;
+        }
+    }
+
+    // An archive holds plain text. Its rows are encrypted with the key that the user has now, whatever key they had when the
+    // archive was made. The text of the snapshot cannot be used after this.
+    public static void Seal(BackupSnapshot snapshot, UserKey? key)
+    {
+        foreach (var row in snapshot.Questions)
+        {
+            key.Seal(row);
+        }
+        foreach (var row in snapshot.QuestionVersions)
+        {
+            key.Seal(row);
+        }
+        foreach (var row in snapshot.Activity)
+        {
+            key.Seal(row);
         }
     }
 

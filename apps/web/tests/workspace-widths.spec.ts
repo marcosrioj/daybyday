@@ -44,6 +44,8 @@ test("wide pages use the available workspace with either sidebar width", async (
 
 test("task dates and list name stay together on phones and tablets", async ({ page, context }) => {
   await fixtures(context);
+  // On its own day a deadline says Today instead of its date.
+  await page.clock.setFixedTime(new Date("2026-12-18T16:00:00Z"));
   const task = {
     ...createItem(lists[0], "2026-12-17", "Plan the workshop"),
     id: "workshop",

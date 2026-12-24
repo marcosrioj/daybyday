@@ -1,4 +1,12 @@
-import { DatabaseBackup, KeyRound, Mail, Plug, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import {
+  DatabaseBackup,
+  KeyRound,
+  LockKeyhole,
+  Mail,
+  Plug,
+  ShieldCheck,
+  SlidersHorizontal,
+} from "lucide-react";
 import { useLayoutEffect } from "react";
 import type { ConsentOutcome } from "../../platform/providers";
 import { useLocale } from "../../providers/preferences";
@@ -7,6 +15,7 @@ import { useRoute } from "../../shared/lib/route";
 import { TimeZoneField } from "../../shared/ui/search-select";
 import { ThemePicker } from "../../shared/ui/theme-picker";
 import { BackupSettings } from "./backups";
+import { EncryptionSettings } from "./encryption";
 import { IntegrationSettings } from "./integrations";
 import { MailSettings } from "./mail";
 import { McpSettings } from "./mcp";
@@ -17,6 +26,7 @@ const tabs = [
   ["integrations", "Integrations", Plug],
   ["mail", "Mail", Mail],
   ["mcp", "MCP access", KeyRound],
+  ["encryption", "Encryption", LockKeyhole],
   ["backups", "Backups", DatabaseBackup],
   ["privacy", "Privacy", ShieldCheck],
   ["preferences", "Preferences", SlidersHorizontal],
@@ -57,6 +67,7 @@ export function Settings({
       {current === "integrations" && <IntegrationSettings outcome={outcome} dismiss={dismiss} />}
       {current === "mail" && <MailSettings />}
       {current === "mcp" && <McpSettings />}
+      {current === "encryption" && <EncryptionSettings />}
       {current === "backups" && <BackupSettings />}
       {current === "privacy" && <PrivacySettings />}
       {current === "preferences" && <Preferences />}

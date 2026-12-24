@@ -160,6 +160,16 @@ public static class ApiErrorCatalog
                 "unavailable"
             ),
             "interaction_not_found" => new(NotFound, "Interaction not found.", api.Details),
+            "encryption_unavailable" => new(
+                InternalError,
+                "The user's records cannot be decrypted, so nothing was read or changed. Whoever runs DayByDay must check its installation key.",
+                api.Details
+            ),
+            "backup_busy" => new(
+                InternalError,
+                "The user is restoring a backup or changing their encryption key. Nothing was read or changed. Try again in a minute.",
+                api.Details
+            ),
             _ => api.Status switch
             {
                 409 => new(conflict, "The record changed. Refresh before retrying.", api.Details),

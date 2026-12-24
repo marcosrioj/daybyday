@@ -6,6 +6,7 @@ import { shift } from "../src/shared/lib/time";
 import { demoAssistants } from "./assistants";
 import { demoCalendar } from "./calendar";
 import type {
+  Encryption,
   Schema,
   Integration,
   McpAccess,
@@ -245,6 +246,28 @@ export function createDemo(today: string) {
   const calendar = demoCalendar(today, activity.record);
   const questions = demoQuestions(today, activity.recordChange);
   const assistants = demoAssistants(today, activity.recordChange);
+  // As in a new account: a key from the start that may change at once, and then once a month.
+  let encryption: Encryption = { encrypted: true, available: true };
+  function changeKey() {
+    if (encryption.nextChangeUtc)
+      return Response.json({ errorCode: "key_change_too_soon" }, { status: 409 });
+    const now = new Date();
+    const next = new Date(now);
+    next.setUTCMonth(now.getUTCMonth() + 1);
+    encryption = {
+      ...encryption,
+      changedUtc: now.toISOString(),
+      nextChangeUtc: next.toISOString(),
+    };
+    const name = "Encryption key";
+    activity.recordChange(
+      "encryption_key_change",
+      "encryption",
+      { [name]: null },
+      { [name]: "Changed" },
+    );
+    return Response.json(true);
+  }
   const session: Session = {
     authenticated: true,
     expiresUtc: new Date(Date.now() + 86_400_000).toISOString(),
@@ -304,6 +327,8 @@ export function createDemo(today: string) {
       ] satisfies Integration[]);
     if (path === "/api/mcp-access/settings" || path.startsWith("/api/oauth/"))
       return assistants(request);
+    if (path === "/api/encryption") return Response.json(encryption);
+    if (path === "/api/encryption/key" && request.method === "POST") return changeKey();
     if (path === "/api/mail" && request.method === "GET")
       return Response.json({
         connected: true,

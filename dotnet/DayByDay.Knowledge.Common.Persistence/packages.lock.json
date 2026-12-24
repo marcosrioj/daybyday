@@ -72,6 +72,15 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
+      "daybyday.common.infrastructure.apierrorhandling": {
+        "type": "Project"
+      },
+      "daybyday.security.common.domain": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )"
+        }
+      },
       "Npgsql": {
         "type": "CentralTransitive",
         "requested": "[11.0.0, )",

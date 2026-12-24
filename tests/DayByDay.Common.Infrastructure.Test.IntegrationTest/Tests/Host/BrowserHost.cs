@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Xunit;
 using HostProgram = DayByDay.Api.Host.Program;
 
@@ -34,6 +35,9 @@ internal sealed class BrowserHost : IAsyncDisposable
     );
     private IsolatedDatabase database = null!;
     private WebApplication app = null!;
+
+    // The rows as they are stored.
+    public NpgsqlDataSource Rows => database.Source;
 
     // One signed-in person.
     internal sealed record Browser(string Cookies, string Csrf);

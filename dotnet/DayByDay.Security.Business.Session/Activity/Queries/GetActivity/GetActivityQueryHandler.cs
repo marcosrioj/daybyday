@@ -1,13 +1,15 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Security.Dtos.Activity;
+using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.Activity;
 using DayByDay.Security.Common.Persistence.DbContext;
+using DayByDay.Security.Common.Persistence.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Security.Business.Session.Activity.Queries.GetActivity;
 
-internal sealed class GetActivityQueryHandler(SecurityDbContext db)
+internal sealed class GetActivityQueryHandler(SecurityDbContext db, IUserKeys keys)
     : IRequestHandler<GetActivityQuery, ActivityPageDto>
 {
     public async Task<ActivityPageDto> Handle(GetActivityQuery query, CancellationToken ct)
@@ -51,53 +53,98 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
         {
             rows = rows.Where(row => row.ChangesJson != null);
         }
-        if (search != null)
+        var key = await keys.Get(db.UserScope, ct);
+        var newest = rows.OrderByDescending(row => row.StartedUtc).ThenByDescending(row => row.Id);
+        IQueryable<ActivityEntry> page;
+        int total;
+        if (search == null)
         {
-            // Match the same fields the log shows, ignoring case and treating wildcards literally.
-            const string collation = "pg_unicode_fast";
-            var pattern = LiteralPattern(search);
-            rows = rows.Where(row =>
-                EF.Functions.ILike(EF.Functions.Collate(row.Action, collation), pattern, "!")
-                || EF.Functions.ILike(EF.Functions.Collate(row.Detail, collation), pattern, "!")
-                || EF.Functions.ILike(EF.Functions.Collate(row.Outcome, collation), pattern, "!")
-                || EF.Functions.ILike(EF.Functions.Collate(row.Target, collation), pattern, "!")
-                || (
-                    row.Agent != null
-                    && EF.Functions.ILike(EF.Functions.Collate(row.Agent, collation), pattern, "!")
-                )
-                || EF.Functions.ILike(row.Id.ToString(), pattern, "!")
-                || (
-                    row.InteractionId != null
-                    && EF.Functions.ILike(row.InteractionId.Value.ToString(), pattern, "!")
-                )
-            );
+            total = await rows.CountAsync(ct);
+            page = newest.Skip(query.Offset).Take(query.Limit);
         }
-        var total = await rows.CountAsync(ct);
+        else
+        {
+            var found = await Find(newest, search, key, ct);
+            total = found.Count;
+            var ids = found.Skip(query.Offset).Take(query.Limit).ToArray();
+            page = newest.Where(row => ids.Contains(row.Id));
+        }
         var expand = query.IncludeChanges && query.InteractionId.HasValue;
-        var items =
-            total <= query.Offset
-                ? []
-                : await rows.OrderByDescending(row => row.StartedUtc)
-                    .ThenByDescending(row => row.Id)
-                    .Skip(query.Offset)
-                    .Take(query.Limit)
-                    .Select(row => new ActivityDto(
-                        row.Id,
-                        row.InteractionId,
-                        row.Source,
-                        row.Action,
-                        row.Status,
-                        row.Target,
-                        row.Detail,
-                        row.Outcome,
-                        row.StartedUtc,
-                        row.FinishedUtc,
-                        row.ChangesJson != null,
-                        ReadChanges(expand && row.Id == query.InteractionId ? row.ChangesJson : null),
-                        row.Agent
-                    ))
-                    .ToArrayAsync(ct);
+        var fields = page.Select(row => new
+        {
+            row.Id,
+            row.InteractionId,
+            row.Source,
+            row.Action,
+            row.Status,
+            row.Target,
+            row.Detail,
+            row.Outcome,
+            row.StartedUtc,
+            row.FinishedUtc,
+            HasChanges = row.ChangesJson != null,
+            ChangesJson = expand && row.Id == query.InteractionId ? row.ChangesJson : null,
+            row.Agent,
+        });
+        var entries = total <= query.Offset ? [] : await fields.ToArrayAsync(ct);
+        ActivityDto[] items =
+        [
+            .. entries.Select(row => new ActivityDto(
+                row.Id,
+                row.InteractionId,
+                row.Source,
+                row.Action,
+                row.Status,
+                row.Target,
+                key.OpenDetail(row.Id, row.Detail),
+                row.Outcome,
+                row.StartedUtc,
+                row.FinishedUtc,
+                row.HasChanges,
+                ReadChanges(key.OpenChanges(row.Id, row.ChangesJson)),
+                row.Agent
+            )),
+        ];
         return new(items, query.Offset + items.Length < total, total);
+    }
+
+    // The entries with this text in a field that the log shows, in any case and in the order of the rows. The database
+    // holds the detail encrypted, so it is opened here, and only when no other field has the text.
+    private static async Task<List<Guid>> Find(
+        IQueryable<ActivityEntry> rows,
+        string search,
+        UserKey? key,
+        CancellationToken ct
+    )
+    {
+        bool Has(string? text) => text?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
+        var texts = rows.Select(row => new
+        {
+            row.Id,
+            row.InteractionId,
+            row.Action,
+            row.Outcome,
+            row.Target,
+            row.Agent,
+            row.Detail,
+        });
+        var found = new List<Guid>();
+        await foreach (var row in texts.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            if (
+                Has(row.Action)
+                || Has(row.Outcome)
+                || Has(row.Target)
+                || Has(row.Agent)
+                || Has(row.Id.ToString())
+                || Has(row.InteractionId?.ToString())
+                || Has(key.OpenDetail(row.Id, row.Detail))
+            )
+            {
+                found.Add(row.Id);
+            }
+        }
+        return found;
     }
 
     private static void Validate(GetActivityQuery query, string? search)
@@ -135,9 +182,6 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db)
             "Use at most 100 characters on one line."
         );
     }
-
-    private static string LiteralPattern(string search) =>
-        "%" + search.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%";
 
     private static ActivityChangeDto[]? ReadChanges(string? json) =>
         json == null

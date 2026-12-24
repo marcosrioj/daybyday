@@ -13,14 +13,13 @@ internal sealed class AbandonIdempotencyKeyCommandHandler(
     public async Task<bool> Handle(AbandonIdempotencyKeyCommand command, CancellationToken ct)
     {
         var owner = user.UserId;
+        var name = McpIdempotencyRules.Stored(command.Key);
         try
         {
             await using var db = await factory.CreateDbContextAsync(ct);
             // A key that already has a reply stays, because that call did run.
             return await db
-                    .McpIdempotency.Where(row =>
-                        row.UserId == owner && row.Key == command.Key && row.Result == null
-                    )
+                    .McpIdempotency.Where(row => row.UserId == owner && row.Key == name && row.Result == null)
                     .ExecuteDeleteAsync(ct) > 0;
         }
         catch (Exception error) when (McpIdempotencyRules.StorageFailed(error))

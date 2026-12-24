@@ -32,7 +32,7 @@ export function mailLink(provider: string | null, account: string | null, messag
 }
 
 const outcomes = {
-  signin: ["failed", "full", "limited"],
+  signin: ["failed", "full", "limited", "unavailable"],
   integration: ["connected", "failed", "in-use"],
 } as const;
 

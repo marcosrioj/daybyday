@@ -2,6 +2,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Backup;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Abstractions;
@@ -128,6 +129,7 @@ public sealed class UserLimitConcurrencyTests(PlanningDatabase database)
             .AddSingleton(TimeProvider.System)
             .AddSingleton<IChangeLog>(new PlanningChangeLog())
             .AddSingleton<ICurrentUser>(new TestUser(user))
+            .AddSingleton<IUserKeys>(TestKeys.Encrypted)
             .AddQuestionBusiness()
             .AddSingleton(limits)
             .BuildServiceProvider();
@@ -201,7 +203,7 @@ public sealed class UserLimitConcurrencyTests(PlanningDatabase database)
         var (created, refused) = await Race(Crowd, async _ =>
         {
             var snapshot = Empty();
-            await new BackupFiles(store, user, TimeProvider.System, 10).Save(
+            await new BackupFiles(store, TestKeys.Files, user, TimeProvider.System, 10).Save(
                 snapshot,
                 BackupArchive.Encode(snapshot),
                 "manual",
@@ -210,7 +212,10 @@ public sealed class UserLimitConcurrencyTests(PlanningDatabase database)
         });
         Assert.Equal(10, created);
         Assert.All(refused, code => Assert.Equal("backup_limit", code));
-        Assert.Equal(10, (await new BackupFiles(store, user, TimeProvider.System, 10).List(0, 100)).Total);
+        Assert.Equal(
+            10,
+            (await new BackupFiles(store, TestKeys.Files, user, TimeProvider.System, 10).List(0, 100)).Total
+        );
     }
 
     [PlanningFact]
@@ -224,7 +229,7 @@ public sealed class UserLimitConcurrencyTests(PlanningDatabase database)
             // The way the handler does it: one backup, upload or restore at a time for the user.
             using var lease = gate.BeginBackup(user);
             var snapshot = Empty();
-            await new BackupFiles(store, user, TimeProvider.System, 3).Save(
+            await new BackupFiles(store, TestKeys.Files, user, TimeProvider.System, 3).Save(
                 snapshot,
                 BackupArchive.Encode(snapshot),
                 "manual",
@@ -235,7 +240,7 @@ public sealed class UserLimitConcurrencyTests(PlanningDatabase database)
         Assert.All(refused, code => Assert.Contains(code, new[] { "backup_busy", "backup_limit" }));
         Assert.Equal(
             created,
-            (await new BackupFiles(store, user, TimeProvider.System, 3).List(0, 100)).Total
+            (await new BackupFiles(store, TestKeys.Files, user, TimeProvider.System, 3).List(0, 100)).Total
         );
     }
 }

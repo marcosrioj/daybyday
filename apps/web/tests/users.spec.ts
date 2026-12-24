@@ -103,6 +103,7 @@ for (const role of ["user", "admin"])
       "Integrations",
       "Mail",
       "MCP access",
+      "Encryption",
       "Backups",
       "Privacy",
       "Preferences",

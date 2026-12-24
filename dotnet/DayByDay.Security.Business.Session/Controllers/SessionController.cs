@@ -107,6 +107,7 @@ public sealed class SessionController(ISessionService service) : ControllerBase
         {
             "signup_full" => "/?signin=full",
             "signup_limited" => "/?signin=limited",
+            "encryption_unavailable" => "/?signin=unavailable",
             "integration_in_use" => "/?integration=in-use",
             _ when User.Identity?.IsAuthenticated == true => "/?integration=failed",
             _ => "/?signin=failed",

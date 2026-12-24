@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Abstractions;
@@ -10,16 +11,22 @@ using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Question;
 
-// Question search over a real PostgreSQL server, which the offline tests cannot reach. A search that ignores
-// accents reads a stored copy of each text without accents, which the database keeps current.
-[Collection("planning")]
-public sealed class QuestionSearchDatabaseTests(PlanningDatabase database)
+// Question search over a real PostgreSQL server, which the offline tests cannot reach. It answers the same for a user whose
+// questions are encrypted and for one who has no key yet.
+public abstract class QuestionSearchDatabaseTests(PlanningDatabase database, bool encrypted)
 {
+    [Collection("planning")]
+    public sealed class Encrypted(PlanningDatabase database) : QuestionSearchDatabaseTests(database, true);
+
+    [Collection("planning")]
+    public sealed class Plain(PlanningDatabase database) : QuestionSearchDatabaseTests(database, false);
+
     private ServiceProvider Services() =>
         new ServiceCollection()
             .AddSingleton(database.Source!)
             .AddSingleton<ICurrentUser>(new TestUser(Guid.NewGuid()))
             .AddSingleton(TimeProvider.System)
+            .AddSingleton<IUserKeys>(new TestKeys(encrypted))
             .AddSingleton<IChangeLog>(new PlanningChangeLog())
             .AddQuestionBusiness()
             .BuildServiceProvider();
@@ -72,7 +79,7 @@ public sealed class QuestionSearchDatabaseTests(PlanningDatabase database)
     }
 
     [PlanningFact]
-    public async Task TheFoldedCopyFollowsEveryEditAndALiteralWildcardStaysLiteral()
+    public async Task ASearchFollowsEveryEditAndALiteralWildcardStaysLiteral()
     {
         var marker = Marker();
         await using var services = Services();

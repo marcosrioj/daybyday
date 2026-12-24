@@ -117,6 +117,7 @@ public sealed partial class HandlerArchitectureTests
             "PlanningRows",
             "UserEraser",
         ],
+        ["Encrypts the rows of one user with a new key, for every module"] = ["RowRewriter"],
         ["Removes unused files for the storage page of Admin, one class for each area"] =
         [
             "AttachmentArea",

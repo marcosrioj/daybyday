@@ -1,5 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
 using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Knowledge.Business.Question.Projections;
@@ -69,12 +70,12 @@ public sealed class QuestionPersistenceTests
         var first = row.QuestionTags.First();
         row.QuestionTags.Remove(first);
         row.QuestionTags.Add(first);
-        var before = QuestionFields.Capture(row);
+        var before = QuestionFields.Of(QuestionSnapshot.Of(row, null));
         row.QuestionTags.Clear();
         row.Question = "When?";
         row.Answer = null;
 
-        var changes = before.ChangesTo(QuestionFields.Capture(row));
+        var changes = before.ChangesTo(QuestionFields.Of(QuestionSnapshot.Of(row, null)));
         Assert.Equal(new FieldChange("Question", "Where?", "When?"), changes[0]);
         Assert.Equal(new FieldChange("Answer", "Studio", null), changes[1]);
         Assert.Equal(new FieldChange("Tags", "work, city", null), changes[2]);
@@ -92,22 +93,19 @@ public sealed class QuestionPersistenceTests
         Assert.Equal("revision_conflict", failure.Message);
     }
 
+    // The database holds the text encrypted, so it filters by everything else and never compares the text.
     [Fact]
-    public void PostgreSqlFiltersAndPagesBeforeMaterializingQuestionContent()
+    public void PostgreSqlFiltersByTagAndStateAndLeavesTheTextAlone()
     {
         using var db = OfflineDatabase();
-        var handler = new ListQuestionsQueryHandler(db);
-        var sql = handler.Build(new("CAFÉ", "Work", true, 10, 20)).ToQueryString();
-        Assert.Contains("pg_unicode_fast", sql);
-        Assert.Contains("ILIKE", sql);
-        Assert.Contains("ESCAPE '!'", sql);
+        var sql = Sql(db, new("CAFÉ", "Work", true, 10, 20));
         Assert.Contains("EXISTS", sql);
         Assert.Contains("question_tags", sql);
-        Assert.Contains("position", sql);
-        Assert.Contains("IS NULL", sql);
+        Assert.Contains("answer IS NULL", sql);
         Assert.Contains("ORDER BY", sql);
-        Assert.Contains("LIMIT", sql);
-        Assert.Contains("OFFSET", sql);
+        Assert.DoesNotContain("LIKE", sql);
+        Assert.DoesNotContain("CAFÉ", sql);
+        Assert.DoesNotContain("lower(", sql);
     }
 
     [Fact]
@@ -126,29 +124,24 @@ public sealed class QuestionPersistenceTests
         Assert.DoesNotContain("answer", sql);
     }
 
+    // The order by name starts from the newest update too, because the names are compared after they are opened.
     [Theory]
-    [InlineData(null, "updated_utc DESC")]
-    [InlineData("updated", "updated_utc DESC")]
-    [InlineData("name", "lower(")]
-    [InlineData("unanswered", "answer IS NULL DESC")]
-    public void QuestionOrderIsChosenByTheServerBeforePaging(string? sort, string expected)
+    [InlineData(null, "ORDER BY q.updated_utc DESC, q.id DESC")]
+    [InlineData("updated", "ORDER BY q.updated_utc DESC, q.id DESC")]
+    [InlineData("name", "ORDER BY q.updated_utc DESC, q.id DESC")]
+    [InlineData("unanswered", "ORDER BY q.answer IS NULL DESC, q.updated_utc DESC, q.id DESC")]
+    public void QuestionOrderIsChosenByTheServer(string? sort, string expected)
     {
         using var db = OfflineDatabase();
-        var query = new ListQuestionsQuery(null, null, false, 0, 25, Sort: sort);
-        var sql = new ListQuestionsQueryHandler(db).Build(query).ToQueryString();
-        Assert.Contains(expected, sql);
-        Assert.True(
-            sql.IndexOf("ORDER BY", StringComparison.Ordinal) < sql.IndexOf("LIMIT", StringComparison.Ordinal)
-        );
+        Assert.Contains(expected, Sql(db, new(null, null, false, 0, 25, Sort: sort)));
     }
 
     [Fact]
     public void TheTotalCountsFilteredRowsWithoutOrderingOrPaging()
     {
         using var db = OfflineDatabase();
-        var query = new ListQuestionsQuery("calls", "work", true, 50, 25);
-        var sql = new ListQuestionsQueryHandler(db).Filter(query).ToQueryString();
-        Assert.Contains("ILIKE", sql);
+        var query = new ListQuestionsQuery(null, "work", true, 50, 25);
+        var sql = Questions(db).Filter(query).ToQueryString();
         Assert.Contains("IS NULL", sql);
         Assert.DoesNotContain("ORDER BY", sql);
         Assert.DoesNotContain("LIMIT", sql);
@@ -171,34 +164,29 @@ public sealed class QuestionPersistenceTests
     public void UnknownOrdersAreRejected()
     {
         using var db = OfflineDatabase();
-        Invalid(() => new ListQuestionsQueryHandler(db).Build(new(null, null, false, 0, 25, Sort: "oldest")));
+        Invalid(() => Questions(db).Filter(new(null, null, false, 0, 25, Sort: "oldest")));
         Invalid(() => new ListTagsQueryHandler(db).Build(new(null, 0, 25, "updated")));
         Invalid(() => new ListTagsQueryHandler(db).Build(new(null, 0, 25, "unanswered")));
     }
 
     [Fact]
-    public void LinkedQuestionsUseTheExactTagIdBeforePaging()
+    public void LinkedQuestionsUseTheExactTagId()
     {
         using var db = OfflineDatabase();
-        var query = new ListQuestionsQuery(null, null, false, 10, 5, Guid.NewGuid());
-        var sql = new ListQuestionsQueryHandler(db).Build(query).ToQueryString();
+        var sql = Sql(db, new(null, null, false, 10, 5, Guid.NewGuid()));
         Assert.Contains("EXISTS", sql);
         Assert.Contains("tag_id", sql);
-        Assert.Contains("LIMIT", sql);
-        Assert.Contains("OFFSET", sql);
     }
 
     [Fact]
-    public void UpdatedRangeIncludesItsStartAndExcludesItsEndBeforePaging()
+    public void UpdatedRangeIncludesItsStartAndExcludesItsEnd()
     {
         using var db = OfflineDatabase();
         var from = new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero);
         var before = new DateTimeOffset(2026, 12, 18, 8, 0, 0, TimeSpan.Zero);
-        var query = new ListQuestionsQuery(null, null, false, 0, 25, null, from, before);
-        var sql = new ListQuestionsQueryHandler(db).Build(query).ToQueryString();
+        var sql = Sql(db, new(null, null, false, 0, 25, null, from, before));
         Assert.Contains("updated_utc >=", sql);
         Assert.Contains("updated_utc <", sql);
-        Assert.Contains("LIMIT", sql);
         // An offset instant is stored as UTC, so a local-time request matches the same moment.
         var local = new ListQuestionsQuery(
             null,
@@ -210,7 +198,7 @@ public sealed class QuestionPersistenceTests
             from.ToOffset(TimeSpan.FromHours(-8)),
             null
         );
-        var open = new ListQuestionsQueryHandler(db).Build(local).ToQueryString();
+        var open = Sql(db, local);
         Assert.Contains("updated_utc >=", open);
         Assert.DoesNotContain("updated_utc <", open);
     }
@@ -219,36 +207,46 @@ public sealed class QuestionPersistenceTests
     public void UpdatedRangeMustHoldAtLeastOneInstant()
     {
         using var db = OfflineDatabase();
-        var handler = new ListQuestionsQueryHandler(db);
+        var handler = Questions(db);
         var moment = new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero);
-        Invalid(() => handler.Build(new(null, null, false, 0, 25, null, moment, moment)));
-        Invalid(() => handler.Build(new(null, null, false, 0, 25, null, moment.AddHours(1), moment)));
+        Invalid(() => handler.Filter(new(null, null, false, 0, 25, null, moment, moment)));
+        Invalid(() => handler.Filter(new(null, null, false, 0, 25, null, moment.AddHours(1), moment)));
     }
 
     [Theory]
     [InlineData(-1, 50)]
     [InlineData(0, 0)]
     [InlineData(0, 101)]
-    public void BothQueriesRejectUnboundedOrNegativePages(int offset, int limit)
+    public async Task BothQueriesRejectUnboundedOrNegativePages(int offset, int limit)
     {
-        using var db = OfflineDatabase();
-        var questions = new ListQuestionsQueryHandler(db);
-        var tags = new ListTagsQueryHandler(db);
-        Invalid(() => questions.Build(new(null, null, false, offset, limit)));
-        Invalid(() => tags.Build(new(null, offset, limit)));
+        await using var db = OfflineDatabase();
+        await Invalid(db, new(null, null, false, offset, limit));
+        Invalid(() => new ListTagsQueryHandler(db).Build(new(null, offset, limit)));
     }
 
     [Fact]
-    public void BothQueriesRejectInvalidFilters()
+    public async Task BothQueriesRejectInvalidFilters()
     {
-        using var db = OfflineDatabase();
-        var questions = new ListQuestionsQueryHandler(db);
+        await using var db = OfflineDatabase();
         var tags = new ListTagsQueryHandler(db);
-        Invalid(() => questions.Build(new(new string('x', 101), null, false, 0, 25)));
-        Invalid(() => questions.Build(new(null, "work?", false, 0, 25)));
-        Invalid(() => questions.Build(new("bad\0input", null, false, 0, 25)));
+        await Invalid(db, new(new string('x', 101), null, false, 0, 25));
+        await Invalid(db, new(null, "work?", false, 0, 25));
+        await Invalid(db, new("bad\0input", null, false, 0, 25));
         Invalid(() => tags.Build(new(new string('x', 49), 0, 25)));
         Invalid(() => tags.Build(new("bad\0input", 0, 25)));
+    }
+
+    private static ListQuestionsQueryHandler Questions(KnowledgeDbContext db) => new(db, TestKeys.Encrypted);
+
+    // What the database is asked for: the filtered rows in their order.
+    private static string Sql(KnowledgeDbContext db, ListQuestionsQuery query) =>
+        ListQuestionsQueryHandler.Order(Questions(db).Filter(query), query.Sort).ToQueryString();
+
+    // Refused before the database is asked for anything.
+    private static async Task Invalid(KnowledgeDbContext db, ListQuestionsQuery query)
+    {
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() => Questions(db).Handle(query, default));
+        Assert.Equal("invalid_question_filter", error.Message);
     }
 
     private static void Invalid(Action action)

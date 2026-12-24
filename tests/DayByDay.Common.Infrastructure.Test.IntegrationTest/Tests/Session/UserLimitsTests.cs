@@ -1,5 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Abstractions;
@@ -36,6 +37,7 @@ public sealed class UserLimitsTests(PlanningDatabase database)
             .AddSingleton(TimeProvider.System)
             .AddSingleton<IChangeLog>(new PlanningChangeLog())
             .AddSingleton<ICurrentUser>(new TestUser(user))
+            .AddSingleton<IUserKeys>(TestKeys.Encrypted)
             .AddQuestionBusiness()
             .AddSingleton(limits)
             .BuildServiceProvider();

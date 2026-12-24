@@ -180,6 +180,16 @@ public sealed partial class McpTransportTests
         Assert.Equal(JsonValueKind.Null, assistant.GetProperty("rules").ValueKind);
     }
 
+    [Theory]
+    [InlineData(true, "are encrypted in the database with a key of their own")]
+    [InlineData(false, "are not encrypted yet. Tell them once that they can create their key under Settings")]
+    public async Task TodayContextSaysHowTheAnswersAreKept(bool encrypted, string text)
+    {
+        encryption.Encrypted = encrypted;
+        Configure(McpScopes.KnowledgeRead);
+        Assert.Contains(text, Assistant(await Today(null)).GetProperty("encryption").GetString());
+    }
+
     private Task<JsonElement> CreateTask() =>
         Tool(
             "task_create",

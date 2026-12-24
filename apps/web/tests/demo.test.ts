@@ -176,6 +176,21 @@ it("manages task lists in the demo with the server's rules", async () => {
   expect((await demo(request(lists + "/missing", "PUT", { title: "x" }))).status).toBe(404);
 });
 
+it("starts with a key as a new account does and changes it once a month", async () => {
+  const demo = createDemo(day);
+  const read = async (path: string) => (await demo(request(path))).json();
+  const path = "/api/encryption";
+  expect(await read(path)).toEqual({ encrypted: true, available: true });
+  expect((await demo(request(path + "/key", "POST"))).ok).toBe(true);
+  const { changedUtc, nextChangeUtc } = await read(path);
+  expect(Date.parse(nextChangeUtc)).toBeGreaterThan(Date.parse(changedUtc) + 27 * 86_400_000);
+  const refused = await demo(request(path + "/key", "POST"));
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toEqual({ errorCode: "key_change_too_soon" });
+  const [change] = (await read("/api/activity?offset=0&limit=5")).items;
+  expect(change).toMatchObject({ action: "encryption_key_change", target: "encryption" });
+});
+
 it("keeps an answer about the central memory and the rules for assistants in one page", async () => {
   const demo = createDemo(day);
   const read = async (path: string) => (await demo(request(path))).json();

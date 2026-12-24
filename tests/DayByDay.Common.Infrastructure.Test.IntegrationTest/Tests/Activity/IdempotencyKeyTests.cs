@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
@@ -35,6 +36,7 @@ public sealed class IdempotencyKeyTests : IDisposable
             .AddSingleton(source)
             .AddSingleton<ICurrentUser>(user)
             .AddSingleton<TimeProvider>(clock)
+            .AddSingleton<IUserKeys>(TestKeys.Stored(source))
             .AddSecurityPersistence()
             .AddMediatR(config => config.RegisterServicesFromAssemblyContaining<McpIdempotencyService>())
             .AddTransient<IMcpIdempotencyService, McpIdempotencyService>()

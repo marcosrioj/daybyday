@@ -18,6 +18,8 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");
         builder.Property(row => row.LastSeenUtc).HasColumnName("last_seen_utc");
         builder.Property(row => row.DisabledUtc).HasColumnName("disabled_utc");
+        builder.Property(row => row.EncryptionKey).HasColumnName("encryption_key");
+        builder.Property(row => row.KeyChangedUtc).HasColumnName("key_changed_utc");
         builder.HasIndex(row => row.Email).IsUnique().HasDatabaseName("users_email");
     }
 }

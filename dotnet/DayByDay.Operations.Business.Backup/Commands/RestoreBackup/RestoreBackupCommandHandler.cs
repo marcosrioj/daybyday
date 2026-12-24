@@ -26,6 +26,7 @@ internal sealed class RestoreBackupCommandHandler(
     BackupCapture capture,
     BackupConfiguration configuration,
     KnowledgeDbContext knowledge,
+    IUserKeys keys,
     IObjectStore store,
     UserLimits limits,
     ICurrentUser user,
@@ -45,13 +46,14 @@ internal sealed class RestoreBackupCommandHandler(
         var snapshot = await files.Load(request.Id, ct);
         RestoreRules.CheckLimits(snapshot, limits);
         var (current, readError) = await configuration.TryCapture(ct);
+        var key = await keys.Get(user.UserId, ct);
         // The host gate excludes this user's API calls and sync runs. Share the user's question write lock through the
         // safety snapshot and replacement so tag associations stay consistent. Other users' writes do not wait.
         await using var tx = await knowledge.Database.BeginTransactionAsync(ct);
         await knowledge.AcquireLock(7443003, knowledge.UserScope, ct);
         // The safety copy keeps what can still be read. A file that is already lost from the store must not stop the
         // restore that would bring it back from an older archive.
-        var before = await capture.Read(tx, current, strict: false, ct);
+        var before = await capture.Read(tx, key, current, strict: false, ct);
         var safetyId = await files.Save(before, BackupArchive.Encode(before), "safety", ct, archives =>
             RestoreRules.Oldest(archives, request.Id)
         );
@@ -63,7 +65,7 @@ internal sealed class RestoreBackupCommandHandler(
             throw readError;
         }
 
-        await Replace(tx, snapshot, ct);
+        await Replace(tx, snapshot, key, ct);
 
         // Settings are outside the transaction. Minimize the time between applying them and committing.
         try
@@ -90,9 +92,15 @@ internal sealed class RestoreBackupCommandHandler(
 
     // A backup covers one user's records. The contexts are scoped to that user, so other users' rows stay out of the
     // archive and survive a restore.
-    private async Task Replace(IDbContextTransaction tx, BackupSnapshot snapshot, CancellationToken ct)
+    private async Task Replace(
+        IDbContextTransaction tx,
+        BackupSnapshot snapshot,
+        UserKey? key,
+        CancellationToken ct
+    )
     {
         RestoreRules.Assign(snapshot, knowledge.UserScope);
+        RestoreRules.Seal(snapshot, key);
         await using var security = await knowledge.Join<SecurityDbContext>(tx, ct);
         await using var planning = await knowledge.Join<PlanningDbContext>(tx, ct);
 

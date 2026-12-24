@@ -6,6 +6,7 @@ using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using DayByDay.Knowledge.Common.Persistence.Extensions;
+using DayByDay.Security.Business.Session.Encryption;
 using DayByDay.Security.Business.Session.Users;
 using DayByDay.Security.Business.Session.Users.Abstractions;
 using DayByDay.Security.Business.Session.Users.Commands.SignInUser;
@@ -78,6 +79,8 @@ public sealed class UserTests(PlanningDatabase database)
                 .AddSecurityPersistence()
                 .AddKnowledgePersistence()
                 .AddMediatR(config => config.RegisterServicesFromAssemblyContaining<UserService>())
+                .AddSingleton(GrantCipher.FromEnvironment())
+                .AddSingleton<UserKeys>()
                 .AddSingleton<IUserDirectory, UserDirectory>()
                 .AddScoped<IUserService, UserService>()
                 .BuildServiceProvider();

@@ -37,6 +37,7 @@ describe("provider consent", () => {
     for (const [query, expected] of [
       ["signin=full", { kind: "signin", result: "full" }],
       ["signin=limited", { kind: "signin", result: "limited" }],
+      ["signin=unavailable", { kind: "signin", result: "unavailable" }],
       ["signin=connected", { kind: "signin", result: "failed" }],
       ["integration=connected", { kind: "integration", result: "connected" }],
       ["integration=in-use", { kind: "integration", result: "in-use" }],

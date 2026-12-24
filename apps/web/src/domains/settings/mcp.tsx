@@ -4,6 +4,7 @@ import { localOrigin } from "../../shared/constants/app";
 import { useRoute } from "../../shared/lib/route";
 import { ContextHint, State } from "../../shared/ui/controls";
 import { CopyRow } from "../../shared/ui/copy-row";
+import { EncryptionNote } from "./encryption-notice";
 import { AssistantRules } from "./mcp-memory";
 import { OAuthConnections, OAuthConsent } from "./mcp-oauth";
 
@@ -47,6 +48,9 @@ export function McpSettings() {
               An assistant works with the tasks, events and questions in DayByDay. Email is the
               exception: it is read and sent through the mailbox you connected under Integrations.
             </ContextHint>
+            <EncryptionNote>
+              DayByDay opens your questions and answers for the assistants you approve.
+            </EncryptionNote>
           </section>
         )}
       </State>

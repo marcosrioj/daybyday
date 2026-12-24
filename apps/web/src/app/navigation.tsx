@@ -52,7 +52,8 @@ export const screens = {
     title: "Settings",
     icon: Settings2,
     group: "Account",
-    detail: "Manage integrations, mail, MCP access, backups, privacy and display preferences.",
+    detail:
+      "Manage integrations, mail, MCP access, encryption, backups, privacy and display preferences.",
   },
 };
 // Only an admin sees Admin, and the server refuses it to anyone else.

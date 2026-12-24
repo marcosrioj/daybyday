@@ -32,6 +32,7 @@ import { RouteLink } from "../../shared/ui/route-link";
 import { activityRecord, recordDestination } from "../planning/record-route";
 import { ActionIcon } from "../../shared/ui/action-icon";
 import { knowledgeActivity } from "../questions/knowledge-route";
+import { EncryptionNote } from "../settings/encryption-notice";
 import { ActivityDiff } from "./activity-diff";
 import { actionIcon, actions } from "./activity-labels";
 import { sourceLabel, sources } from "../../shared/lib/source";
@@ -320,6 +321,7 @@ export function ActivityPage() {
             {total} {total === 1 ? "entry" : "entries"} · {zone}
           </small>
           <div className="actions overview-actions">
+            <EncryptionNote />
             <IconButton
               label="Refresh activity"
               onClick={() => void query.refetch()}

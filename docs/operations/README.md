@@ -35,4 +35,5 @@ Only `127.0.0.1:7443` is published. Do not publish other ports.
 2. Read the logs with `docker logs <container>`. Treat them as private.
 3. "Database volume missing" usually means another Docker context. Never run `docker volume prune`.
 4. `storage_unavailable` means that the object store does not answer. Tasks, events and questions keep working. Attachments and backups wait.
-5. For a leaked key or a lost device, follow the [response steps](../security/README.md#respond-to-exposure).
+5. `encryption_unavailable` means that DayByDay runs without its installation key or with another one. Put the right `app/vault-key` back and run `./daybyday up`. [Never delete it](../security/encryption.md#keep-the-installation-key).
+6. For a leaked key or a lost device, follow the [response steps](../security/README.md#respond-to-exposure).

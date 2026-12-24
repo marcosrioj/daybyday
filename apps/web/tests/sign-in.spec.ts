@@ -164,6 +164,9 @@ test("a full installation and a sign-up limit are told apart and the markers lea
   await page.goto(remote + "/?signin=limited");
   await expect(page.getByRole("alert")).toContainText("Too many new accounts were created");
   await expect(signIn(page)).toBeEnabled();
+  // Without its installation key the host could not encrypt what a new account writes, so it creates none.
+  await page.goto(remote + "/?signin=unavailable");
+  await expect(page.getByRole("alert")).toContainText("runs without its encryption key");
   expect(state.privateRequests).toEqual([]);
 });
 

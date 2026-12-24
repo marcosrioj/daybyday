@@ -1,6 +1,7 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Abstractions;
@@ -13,10 +14,16 @@ using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Question;
 
-// The same question is kept once, however it was typed and however many requests ask for it.
-[Collection("planning")]
-public sealed class QuestionDuplicateTests(PlanningDatabase database) : IAsyncDisposable
+// The same question is kept once, however it was typed and however many requests ask for it, also when the database cannot
+// read it.
+public abstract class QuestionDuplicateTests(PlanningDatabase database, bool encrypted) : IAsyncDisposable
 {
+    [Collection("planning")]
+    public sealed class Encrypted(PlanningDatabase database) : QuestionDuplicateTests(database, true);
+
+    [Collection("planning")]
+    public sealed class Plain(PlanningDatabase database) : QuestionDuplicateTests(database, false);
+
     private static readonly CancellationToken None = CancellationToken.None;
     private readonly PlanningChangeLog log = new();
     private readonly List<ServiceProvider> built = [];
@@ -27,6 +34,7 @@ public sealed class QuestionDuplicateTests(PlanningDatabase database) : IAsyncDi
             .AddSingleton(database.Source!)
             .AddSingleton<ICurrentUser>(new TestUser(Guid.NewGuid()))
             .AddSingleton(TimeProvider.System)
+            .AddSingleton<IUserKeys>(new TestKeys(encrypted))
             .AddSingleton<IChangeLog>(log)
             .AddQuestionBusiness();
         if (limits != null)
@@ -103,7 +111,7 @@ public sealed class QuestionDuplicateTests(PlanningDatabase database) : IAsyncDi
         Assert.Single(log.Entries, entry => entry.Action == "question_create");
     }
 
-    // The database folds whole letters only, and its case rules differ from those of .NET for some languages.
+    // An accent that was typed apart is one letter with it, and a letter without a pair in the table is compared as it is.
     [PlanningTheory]
     [InlineData("Onde esta\u0301 a chave?", "Onde esta\u0301 a chave?")]
     [InlineData("Onde esta\u0301 a chave?", "onde está a chave?")]

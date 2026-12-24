@@ -2,6 +2,7 @@ using System.Security.Claims;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Memory;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Operations.Business.Backup.Settings;
@@ -21,7 +22,7 @@ public sealed class BackupStorageTests
         MemoryObjectStore store,
         Guid? user = null,
         int stored = BackupFiles.MaxStored
-    ) => new(store, user ?? User, TimeProvider.System, stored);
+    ) => new(store, TestKeys.Files, user ?? User, TimeProvider.System, stored);
 
     [Fact]
     public async Task OnlyCompletedArchivesAreAvailable()
@@ -94,6 +95,57 @@ public sealed class BackupStorageTests
         // The provider going down is reported as unavailable storage, never as an empty list.
         store.Down = true;
         Assert.Equal(503, (await Assert.ThrowsAsync<ApiErrorException>(() => files.List(0, 20))).Status);
+    }
+
+    // The store holds no text of the user, and a file that is moved or changed there is never taken for the archive.
+    [Fact]
+    public async Task AnArchiveIsEncryptedInTheStoreAndOpensOnlyInItsOwnPlace()
+    {
+        var store = new MemoryObjectStore();
+        var files = Files(store);
+        var snapshot = Empty();
+        var bytes = BackupArchive.Encode(snapshot);
+        var first = await files.Save(snapshot, bytes, "manual", default);
+        var second = await files.Save(snapshot, bytes, "manual", default);
+        string Data(Guid id) => BackupKeys.Folder(User, id) + BackupFiles.DataName;
+        var sealedFile = (await store.Get(Data(first), default))!;
+        Assert.True(TestKeys.Files.IsSealed(sealedFile));
+        Assert.Equal(-1, sealedFile.AsSpan().IndexOf("questions"u8));
+        Assert.Equal(bytes, (await files.Read(first, default)).Content);
+        Assert.Equal(bytes.Length, (await files.Read(first, default)).Summary.SizeBytes);
+
+        async Task Refused(byte[] file)
+        {
+            await store.Put(Data(first), file, null, default);
+            var error = await Assert.ThrowsAsync<ApiErrorException>(() => files.Load(first, default));
+            Assert.Equal(("encryption_unavailable", 503), (error.Message, error.Status));
+        }
+        await Refused((await store.Get(Data(second), default))!);
+        await Refused([.. sealedFile[..^1], (byte)(sealedFile[^1] ^ 1)]);
+        await Refused(sealedFile[..^1]);
+        await store.Put(Data(first), sealedFile, null, default);
+        Assert.Equal(bytes, (await files.Read(first, default)).Content);
+    }
+
+    // Archives from before they were encrypted are read as they are, and a first key encrypts them once.
+    [Fact]
+    public async Task AnEarlierPlainArchiveStaysReadableAndIsEncryptedOnce()
+    {
+        var store = new MemoryObjectStore();
+        var files = Files(store);
+        var snapshot = Empty();
+        var bytes = BackupArchive.Encode(snapshot);
+        var id = await files.Save(snapshot, bytes, "manual", default);
+        var data = BackupKeys.Folder(User, id) + BackupFiles.DataName;
+        await store.Put(data, bytes, null, default);
+        Assert.Equal(bytes, (await files.Read(id, default)).Content);
+
+        await files.SealAll(default);
+        var once = await store.Get(data, default);
+        Assert.True(TestKeys.Files.IsSealed(once));
+        Assert.Equal(bytes, (await files.Read(id, default)).Content);
+        await files.SealAll(default);
+        Assert.Equal(once, await store.Get(data, default));
     }
 
     [Fact]

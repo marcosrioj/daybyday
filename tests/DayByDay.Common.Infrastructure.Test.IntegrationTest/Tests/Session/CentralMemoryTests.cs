@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.OAuth;
@@ -7,6 +8,7 @@ using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
 using DayByDay.Security.Common.Domain;
+using DayByDay.Security.Common.Persistence.Activity;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -394,7 +396,8 @@ public sealed class CentralMemoryTests(PlanningDatabase database)
         // Saving the same settings again is not a change.
         await server.Access(service => service.SaveSettings(new("Speak French.", 0), None));
         await using var db = server.Db();
-        var entry = await db.Activity.SingleAsync();
+        var entry = await db.Activity.AsNoTracking().SingleAsync();
+        (await TestKeys.Stored(database.Source!).Get(server.User.UserId, None)).Open(entry);
         Assert.Equal(
             ("mcp_settings_update", "web", "assistants"),
             (entry.Action, entry.Source, entry.Target)

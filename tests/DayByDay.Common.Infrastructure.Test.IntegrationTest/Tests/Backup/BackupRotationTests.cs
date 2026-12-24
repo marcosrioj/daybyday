@@ -1,5 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Memory;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Persistence;
@@ -24,7 +25,7 @@ public sealed class BackupRotationTests
         {
             users[name] = user = Guid.NewGuid();
         }
-        return new BackupFiles(store, user, clock, stored);
+        return new BackupFiles(store, TestKeys.Files, user, clock, stored);
     }
 
     // Saves archives one minute apart, oldest first, and returns their IDs in that order.

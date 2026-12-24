@@ -5,11 +5,11 @@
 | [Backup in Settings](#backups-in-settings) | Each person  | Their own questions, planning, activity and settings |
 | [Database export](#export-the-database)    | The operator | Everything of everybody                              |
 
-Neither kind is encrypted. Keep the files private.
+Keep the files private. A downloaded backup is not encrypted. In an export, the questions, answers, activity texts and saved backups are [encrypted](../security/encryption.md) and the rest is not.
 
 ## Backups in Settings
 
-Open **Settings → Backups** and choose **Create backup**, then **Download**. The file holds questions, tasks, events, lists, checklists, attachments, their history, the activity log, the mail sorting settings and the rules for assistants. It holds no password, token, connected account, assistant connection with its answer about the central memory, or variable. It carries no user ID, so another person can restore it into their own account.
+Open **Settings → Backups** and choose **Create backup**, then **Download**. The file holds questions, tasks, events, lists, checklists, attachments, their history, the activity log, the mail sorting settings and the rules for assistants. It holds no password, token, connected account, assistant connection with its answer about the central memory, or variable. It carries no user ID and no key, so another person can restore it into their own account, on any installation. DayByDay encrypts the copy that it keeps, not the file that you download.
 
 To restore:
 
@@ -30,7 +30,7 @@ To restore:
 ./daybyday backup
 ```
 
-This writes two files to `ENV_HOME/exports` with the services running: `daybyday-<time>.dump` (PostgreSQL) and `daybyday-<time>.store.tar` (attachments and backups). Copy the pair to a private place together with `app/vault-key`. Without that key everything restores except the access to connected accounts, and each person connects again. Nothing deletes old exports.
+This writes two files to `ENV_HOME/exports` with the services running: `daybyday-<time>.dump` (PostgreSQL) and `daybyday-<time>.store.tar` (attachments and backups). Copy the pair to a private place, and `app/vault-key` to [another one](../security/encryption.md#keep-the-installation-key). Without that key nobody can open the questions, answers, activity and saved backups of the export, and each person connects their accounts again. Nothing deletes old exports.
 
 ## Restore an export
 
@@ -44,11 +44,19 @@ export ENV_HOME="$HOME/.local/share/daybyday-restored"
 ```
 
 1. Stop the original installation from a shell that has its own `ENV_HOME` (`./daybyday down`), because both use port 7443.
-2. To keep connected accounts working, replace `app/vault-key` in the new folder with the saved one (mode `0600`).
+2. Replace `app/vault-key` in the new folder with the saved one (mode `0600`) before the first `up`. If you forget it, questions and answers return `encryption_unavailable`. Replace the file then and run `up` again.
 3. Run the two `configure` commands of [setup](../setup.md#3-install-and-start), then `./daybyday up`.
 4. Trust the new certificate, sign in and check the records.
 
 Rehearse this from time to time. An export that was never restored is not a proven backup. The [Compose drill](../quality/local-verification.md#drills) does it with synthetic data.
+
+## If the installation key is lost
+
+First look for `app/vault-key` in every copy of the folder of that installation, also one that setup renamed to `<folder>.previous-<project>`. Without it nobody can open the questions, answers, activity and saved backups, and no tool brings them back. Tasks, events and files stay readable.
+
+1. Write down or copy what you still need from the tasks and events.
+2. Run `./setup.sh --recreate`. It starts an empty installation with a new key and keeps the old one offline.
+3. Each person signs in, uploads the last backup they downloaded and restores it. They connect their accounts and assistants again.
 
 ## Go back to an earlier revision
 

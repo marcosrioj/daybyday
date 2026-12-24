@@ -43,6 +43,8 @@ def check_memory(request, address, token, invoke, local):
     entry = {"question": "Which seat?", "answer": "**Aisle**", "tags": ["travel"]}
     create = {"entry": entry, "detail": "The user said which seat.", "idempotencyKey": "memory-1"}
     today = invoke("today_context", {"zone": "UTC"})["structuredContent"]["assistant"]
+    # An assistant that shows none of the server's instructions still learns that the memory is encrypted.
+    assert "encrypted in the database with a key of their own" in today.pop("encryption")
     assert today == {"centralMemory": True, "rules": RULES["rules"], "question": None}
     refused = error(invoke("question_create", create))
     assert refused["code"] == "CONTEXT_REQUIRED"

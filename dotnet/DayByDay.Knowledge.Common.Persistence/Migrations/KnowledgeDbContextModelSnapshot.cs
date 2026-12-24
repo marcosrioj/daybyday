@@ -16,7 +16,7 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222183607_Agent";
+    public override string LastMigrationId => "20261224082016_Encryption";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -86,31 +86,22 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("agent");
 
                 b.Property<string>("Answer")
-                    .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)")
-                    .HasColumnName("answer");
-
-                b.Property<string>("AnswerFolded")
-                    .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("text")
-                    .HasColumnName("answer_folded")
-                    .HasComputedColumnSql("translate(answer, 'áàâãäåāăąçćčďéèêëēęěíìîïīłñńňóòôõöøōőřśšťúùûüūůűýÿźżžÁÀÂÃÄÅĀĂĄÇĆČĎÉÈÊËĒĘĚÍÌÎÏĪŁÑŃŇÓÒÔÕÖØŌŐŘŚŠŤÚÙÛÜŪŮŰÝŸŹŻŽ', 'aaaaaaaaacccdeeeeeeeiiiiilnnnoooooooorsstuuuuuuuyyzzzaaaaaaaaacccdeeeeeeeiiiiilnnnoooooooorsstuuuuuuuyyzzz')", true);
+                    .HasColumnName("answer");
 
                 b.Property<DateTimeOffset>("CreatedUtc")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_utc");
 
+                b.Property<string>("Digest")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("digest");
+
                 b.Property<string>("Question")
                     .IsRequired()
-                    .HasMaxLength(500)
-                    .HasColumnType("character varying(500)")
-                    .HasColumnName("question");
-
-                b.Property<string>("QuestionFolded")
-                    .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("text")
-                    .HasColumnName("question_folded")
-                    .HasComputedColumnSql("translate(question, 'áàâãäåāăąçćčďéèêëēęěíìîïīłñńňóòôõöøōőřśšťúùûüūůűýÿźżžÁÀÂÃÄÅĀĂĄÇĆČĎÉÈÊËĒĘĚÍÌÎÏĪŁÑŃŇÓÒÔÕÖØŌŐŘŚŠŤÚÙÛÜŪŮŰÝŸŹŻŽ', 'aaaaaaaaacccdeeeeeeeiiiiilnnnoooooooorsstuuuuuuuyyzzzaaaaaaaaacccdeeeeeeeiiiiilnnnoooooooorsstuuuuuuuyyzzz')", true);
+                    .HasColumnName("question");
 
                 b.Property<string>("Source")
                     .IsRequired()
@@ -133,6 +124,9 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id")
                     .HasName("questions_pkey");
+
+                b.HasIndex("UserId", "Digest")
+                    .HasDatabaseName("questions_digest");
 
                 b.HasIndex("UserId", "UpdatedUtc", "Id")
                     .HasDatabaseName("questions_updated");
@@ -174,7 +168,7 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("id");
 
                 b.Property<string>("AfterJson")
-                    .HasColumnType("jsonb")
+                    .HasColumnType("text")
                     .HasColumnName("after_json");
 
                 b.Property<string>("Agent")
@@ -183,7 +177,7 @@ partial class KnowledgeDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("agent");
 
                 b.Property<string>("BeforeJson")
-                    .HasColumnType("jsonb")
+                    .HasColumnType("text")
                     .HasColumnName("before_json");
 
                 b.Property<DateTimeOffset>("CreatedUtc")

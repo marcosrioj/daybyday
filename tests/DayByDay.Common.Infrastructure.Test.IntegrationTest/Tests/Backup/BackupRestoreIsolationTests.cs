@@ -2,10 +2,12 @@ using System.Reflection;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Telemetry;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Knowledge.Business.Question.Extensions;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
+using DayByDay.Knowledge.Common.Persistence.Encryption;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Models.Security.Dtos.McpAccess;
@@ -72,6 +74,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
             .AddSingleton(database.Source!)
             .AddSingleton<TimeProvider>(TimeProvider.System)
             .AddSingleton<ICurrentUser>(current)
+            .AddSingleton<IUserKeys>(TestKeys.Encrypted)
             .AddSingleton<IChangeLog, Log>()
             .AddQuestionBusiness()
             .BuildServiceProvider();
@@ -118,10 +121,15 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         private readonly TestUser user = new(knowledge.UserScope);
 
         public Task<Guid> Create() =>
-            new CreateBackupCommandHandler(gate, files, capture, Configuration, knowledge, user).Handle(
-                new(),
-                default
-            );
+            new CreateBackupCommandHandler(
+                gate,
+                files,
+                capture,
+                Configuration,
+                knowledge,
+                TestKeys.Encrypted,
+                user
+            ).Handle(new(), default);
 
         public Task<Guid> Restore(Guid id) => Restoring.Handle(new(id, "RESTORE"), default);
 
@@ -136,6 +144,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
                 capture,
                 Configuration,
                 knowledge,
+                TestKeys.Encrypted,
                 store,
                 limits ?? new UserLimits(),
                 user,
@@ -151,7 +160,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
     {
         await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
         knowledge.UserScope = who;
-        var files = new BackupFiles(store, who, TimeProvider.System);
+        var files = new BackupFiles(store, TestKeys.Files, who, TimeProvider.System);
         return await action(new Requests(knowledge, files, store, TimeProvider.System, limits), files);
     }
 
@@ -194,9 +203,11 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         }
     }
 
-    // Everything a user owns that a backup covers, in a form that two reads can be compared.
+    // Everything a user owns that a backup covers, in a form that two reads can be compared. The text of a question is
+    // opened, because a restore encrypts it again.
     private async Task<string> Fingerprint(Guid who)
     {
+        UserKey? key = TestKeys.Of(who);
         await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
         knowledge.UserScope = who;
         await using var planning = PlanningDatabase.Context(database.Source!);
@@ -204,10 +215,9 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         {
             string.Join(
                 ",",
-                await knowledge
-                    .Questions.OrderBy(row => row.Id)
-                    .Select(row => row.Id + row.Question)
-                    .ToListAsync()
+                (await knowledge.Questions.AsNoTracking().OrderBy(row => row.Id).ToListAsync()).Select(row =>
+                    row.Id + key.OpenQuestion(row.Id, row.Question) + key.OpenAnswer(row.Id, row.Answer)
+                )
             ),
             string.Join(
                 ",",
@@ -395,7 +405,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         var clock = new TestClock(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
         await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
         knowledge.UserScope = user;
-        var files = new BackupFiles(store, user, clock, 3);
+        var files = new BackupFiles(store, TestKeys.Files, user, clock, 3);
         var db = new Requests(knowledge, files, store, clock);
 
         var ids = new List<Guid>();

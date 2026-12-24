@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Security.Business.Session.Encryption.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.AspNetCore;
@@ -27,7 +28,7 @@ public static class McpServerExtensions
         };
         json.MakeReadOnly(populateMissingResolver: true);
         services
-            .AddMcpServer()
+            .AddMcpServer(options => options.ServerInfo = About)
             .WithHttpTransport(options =>
             {
                 options.SessionMode = HttpServerSessionMode.Stateless;
@@ -90,8 +91,19 @@ public static class McpServerExtensions
             );
     }
 
+    // What a client shows its user about this server.
+    private static Implementation About { get; } =
+        new()
+        {
+            Name = "DayByDay",
+            Title = "DayByDay",
+            Version = typeof(McpServerExtensions).Assembly.GetName().Version!.ToString(),
+            Description =
+                "The memory, knowledge base and planner that a person shares with their assistants. It encrypts questions and answers with a key for each user.",
+        };
+
     // Each connection gets the text for its user, its answer and its permissions. The SDK runs this for every request, and
-    // only the two that return the text need the user's rules from the database.
+    // only the two that return the text need the user's rules and encryption from the database.
     private static async Task Instruct(HttpContext http, McpServerOptions options, CancellationToken ct)
     {
         if (!McpAccess.ReturnsInstructions(http))
@@ -100,10 +112,12 @@ public static class McpServerExtensions
         }
         var principal = McpPrincipal.Current(http);
         var settings = await http.RequestServices.GetRequiredService<IMcpAccessService>().Settings(ct);
+        var encryption = await http.RequestServices.GetRequiredService<IEncryptionService>().Status(ct);
         options.ServerInstructions = McpInstructions.Build(
             principal.CentralMemory,
             principal.Scopes,
-            settings.Rules
+            settings.Rules,
+            encryption.Encrypted
         );
     }
 

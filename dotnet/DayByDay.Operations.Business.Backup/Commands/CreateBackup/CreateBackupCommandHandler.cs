@@ -15,6 +15,7 @@ internal sealed class CreateBackupCommandHandler(
     BackupCapture capture,
     BackupConfiguration configuration,
     KnowledgeDbContext knowledge,
+    IUserKeys keys,
     ICurrentUser user
 ) : IRequestHandler<CreateBackupCommand, Guid>
 {
@@ -22,11 +23,13 @@ internal sealed class CreateBackupCommandHandler(
     {
         using var lease = gate.BeginBackup(user.UserId);
         var settings = await configuration.Capture(ct);
+        // The gate keeps this key from changing until the backup ends.
+        var key = await keys.Get(user.UserId, ct);
         await using var tx = await knowledge.Database.BeginTransactionAsync(
             IsolationLevel.RepeatableRead,
             ct
         );
-        var snapshot = await capture.Read(tx, settings, strict: true, ct);
+        var snapshot = await capture.Read(tx, key, settings, strict: true, ct);
         await tx.CommitAsync(ct);
         return await files.Save(snapshot, BackupArchive.Encode(snapshot), "manual", ct);
     }

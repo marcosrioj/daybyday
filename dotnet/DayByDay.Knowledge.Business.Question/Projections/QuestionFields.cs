@@ -1,17 +1,12 @@
 using DayByDay.Common.Infrastructure.Telemetry;
-using DayByDay.Knowledge.Common.Persistence.Entities;
+using DayByDay.Knowledge.Business.Question.Persistence;
 
 namespace DayByDay.Knowledge.Business.Question.Projections;
 
-// Capture values before EF replaces or removes any tag links.
+// The fields that the activity compares.
 internal sealed record QuestionFields(string Question, string? Answer, string[] Tags)
 {
-    public static QuestionFields Capture(QuestionEntry entry) =>
-        new(
-            entry.Question,
-            entry.Answer,
-            entry.QuestionTags.OrderBy(link => link.Position).Select(link => link.Tag.Name).ToArray()
-        );
+    public static QuestionFields Of(QuestionSnapshot state) => new(state.Question, state.Answer, state.Tags);
 
     public FieldChange[] ChangesTo(QuestionFields? next) =>
         [

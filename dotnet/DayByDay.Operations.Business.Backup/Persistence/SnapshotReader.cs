@@ -10,13 +10,15 @@ internal sealed class SnapshotReader
     private int remaining = BackupArchive.MaxBytes;
 
     // Stop reading a large database as soon as the data alone exceeds the archive limit.
-    // The encoder also checks the size of the completed envelope.
-    public async Task<T[]> Read<T>(IQueryable<T> rows, CancellationToken ct)
+    // The encoder also checks the size of the completed envelope. A row that is stored encrypted is opened first, because
+    // the archive holds its text.
+    public async Task<T[]> Read<T>(IQueryable<T> rows, CancellationToken ct, Action<T>? open = null)
         where T : class
     {
         var result = new List<T>();
         await foreach (var row in rows.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
         {
+            open?.Invoke(row);
             Count(row);
             result.Add(row);
         }

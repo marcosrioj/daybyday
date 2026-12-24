@@ -18,9 +18,10 @@ internal sealed class ActivityEntryConfiguration : IEntityTypeConfiguration<Acti
         builder.Property(row => row.Action).HasColumnName("action").HasMaxLength(64);
         builder.Property(row => row.Status).HasColumnName("status").HasMaxLength(16);
         builder.Property(row => row.Target).HasColumnName("target").HasMaxLength(2048);
-        builder.Property(row => row.Detail).HasColumnName("detail").HasMaxLength(2000);
-        builder.Property(row => row.Outcome).HasColumnName("outcome").HasMaxLength(256);
+        // Both are encrypted for a user with a key, see ActivityCipher. An encrypted text is longer than its rule allows.
+        builder.Property(row => row.Detail).HasColumnName("detail").HasColumnType("text");
         builder.Property(row => row.ChangesJson).HasColumnName("changes_json").HasColumnType("text");
+        builder.Property(row => row.Outcome).HasColumnName("outcome").HasMaxLength(256);
         builder.Property(row => row.StartedUtc).HasColumnName("started_utc");
         builder.Property(row => row.FinishedUtc).HasColumnName("finished_utc");
         builder

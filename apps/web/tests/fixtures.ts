@@ -2,7 +2,7 @@ import { demoQuestions } from "../dev/questions";
 import { demoActivity } from "../dev/activity";
 import { demoSearch } from "../dev/search";
 import { expect, type BrowserContext } from "@playwright/test";
-import type { Integration, TaskRecord } from "../src/shared/types/contracts";
+import type { Encryption, Integration, TaskRecord } from "../src/shared/types/contracts";
 
 export const lists = [
   { id: "demo", title: "Workshop" },
@@ -33,6 +33,14 @@ export const integration = (
     id,
     granted: connected,
   })),
+  ...changes,
+});
+// The key of the user as GET /api/encryption tells it. A new account has one from the start.
+export const encryption = (changes: Partial<Encryption> = {}): Encryption => ({
+  encrypted: true,
+  changedUtc: null,
+  nextChangeUtc: null,
+  available: true,
   ...changes,
 });
 export async function fixtures(
@@ -85,6 +93,7 @@ export async function fixtures(
         body: '<meta http-equiv="refresh" content="0; url=/?integration=connected">',
       });
     }
+    if (path === "/api/encryption") return ok(encryption());
     if (path === "/api/oauth/connections") return ok({ items: [] });
     if (path === "/api/oauth/audit") return ok({ items: [] });
     if (path === "/api/mcp-access/settings" && req.method() === "GET")

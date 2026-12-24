@@ -14,8 +14,8 @@ public sealed class QuestionVersionEntry
 
     // The assistant's name when it made the change. It is a copy, so it stays after the assistant is disconnected.
     public string? Agent { get; init; }
-    public string? BeforeJson { get; init; }
-    public string? AfterJson { get; init; }
+    public string? BeforeJson { get; set; }
+    public string? AfterJson { get; set; }
     public DateTimeOffset CreatedUtc { get; init; }
     public DateTimeOffset? UndoneUtc { get; set; }
 }

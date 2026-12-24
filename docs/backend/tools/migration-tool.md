@@ -24,7 +24,7 @@ Restore once with `dotnet tool restore` and `dotnet restore DayByDay.slnx --lock
 
 ## Change a schema
 
-1. Change the model. A table with user data needs a `user_id` column, the user filter and an entry in the module's eraser and, when people should keep it, in the backup archive.
+1. Change the model. A table with user data needs a `user_id` column, the user filter and an entry in the module's eraser and, when people should keep it, in the backup archive. Text that the person's key protects [needs more](../../security/encryption.md#protect-another-text).
 2. Run `./ef migrations-add <Module> <Name>` and review the migration, the designer and the snapshot together.
 3. Give `dayapp` only what the app needs in [permissions.sql](../../../devops/local/docker/permissions.sql): read, insert, delete and the columns an edit changes. The .NET suite connects as `dayapp`, so a missing permission fails there.
 4. Run `./ef migrations-check` for all three modules and `tests/native.sh`, which migrates an empty database twice and checks the grants.

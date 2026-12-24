@@ -1,6 +1,7 @@
 import {
   CalendarDays,
   ListChecks,
+  LockKeyhole,
   Mail,
   MessageSquareText,
   MessagesSquare,
@@ -75,6 +76,7 @@ export const actions = new Map([
   ["mail_modify", "Organize email"],
   ["mail_trash", "Move email to or from Trash"],
   ["mcp_settings_update", "Change assistant rules"],
+  ["encryption_key_change", "Change encryption key"],
 ]);
 
 // One icon per kind of record or tool, so a row says what it touched before it is read.
@@ -84,5 +86,6 @@ export function actionIcon(action: string) {
   if (action.startsWith("question")) return MessagesSquare;
   if (action.startsWith("tag_")) return Tags;
   if (action.startsWith("mail")) return Mail;
+  if (action.startsWith("encryption")) return LockKeyhole;
   return MessageSquareText;
 }

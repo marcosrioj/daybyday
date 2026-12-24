@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Knowledge.Business.Question.Extensions;
@@ -9,10 +10,16 @@ using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Question;
 
-// Questions over a real database: partial edits, history and undo, as for tasks and events.
-[Collection("planning")]
-public sealed class QuestionHistoryTests(PlanningDatabase database)
+// Questions over a real database: partial edits, history and undo, as for tasks and events. They work the same for a user
+// whose questions are encrypted and for one who has no key yet.
+public abstract class QuestionHistoryTests(PlanningDatabase database, bool encrypted)
 {
+    [Collection("planning")]
+    public sealed class Encrypted(PlanningDatabase database) : QuestionHistoryTests(database, true);
+
+    [Collection("planning")]
+    public sealed class Plain(PlanningDatabase database) : QuestionHistoryTests(database, false);
+
     private static QuestionPatchDto Patch(int version, Action<QuestionPatchDto> fill)
     {
         var patch = new QuestionPatchDto { Version = version };
@@ -25,6 +32,7 @@ public sealed class QuestionHistoryTests(PlanningDatabase database)
             .AddSingleton(database.Source!)
             .AddSingleton<ICurrentUser>(new TestUser(Guid.NewGuid()))
             .AddSingleton<TimeProvider>(TimeProvider.System)
+            .AddSingleton<IUserKeys>(new TestKeys(encrypted))
             .AddSingleton<DayByDay.Common.Infrastructure.Telemetry.IChangeLog, Log>()
             .AddQuestionBusiness()
             .BuildServiceProvider();

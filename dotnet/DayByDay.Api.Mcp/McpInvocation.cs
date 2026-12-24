@@ -120,7 +120,15 @@ internal sealed class McpInvocation(string action, string target, string detail)
         {
             Target = "";
         }
-        Id = await service.Start(Action, Target, detail, ct);
+        try
+        {
+            Id = await service.Start(Action, Target, detail, ct);
+        }
+        catch (ApiErrorException error)
+        {
+            // The log cannot keep the call, such as while the key that encrypts it is missing, so nothing runs.
+            return Failure(ApiErrorCatalog.Describe(error));
+        }
         var keys = request.HttpContext.RequestServices.GetRequiredService<IMcpIdempotencyService>();
         var reserved = false;
         var status = "failed";

@@ -3,8 +3,10 @@ using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Knowledge.Business.Question.BusinessRules;
 using DayByDay.Knowledge.Business.Question.Persistence;
 using DayByDay.Knowledge.Common.Persistence.DbContext;
+using DayByDay.Knowledge.Common.Persistence.Encryption;
 using DayByDay.Knowledge.Common.Persistence.Entities;
 using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +16,7 @@ namespace DayByDay.Knowledge.Business.Question.Commands.UndoQuestionChange;
 // Reverses one operation as a whole. A question changed since the operation makes the undo fail untouched.
 internal sealed class UndoQuestionChangeCommandHandler(
     KnowledgeDbContext db,
+    IUserKeys keys,
     TimeProvider clock,
     IHttpContextAccessor http,
     IChangeLog? log = null
@@ -21,6 +24,7 @@ internal sealed class UndoQuestionChangeCommandHandler(
 {
     public async Task<QuestionUndoResultDto> Handle(UndoQuestionChangeCommand command, CancellationToken ct)
     {
+        var key = await keys.Get(db.UserScope, ct);
         await using var transaction = await QuestionWrites.Begin(db, ct);
         var open = db.QuestionVersions.Where(row => row.UndoneUtc == null);
         var operation = command.OperationId;
@@ -64,8 +68,8 @@ internal sealed class UndoQuestionChangeCommandHandler(
                     ? expected == null
                     : row.Version == expected
                         || QuestionSnapshot.SameContent(
-                            QuestionSnapshot.Of(row),
-                            QuestionSnapshot.Read(step.AfterJson)
+                            QuestionSnapshot.Of(row, key),
+                            QuestionSnapshot.After(step, key)
                         );
             if (!inPlace)
             {
@@ -85,7 +89,7 @@ internal sealed class UndoQuestionChangeCommandHandler(
         var source = http.HttpContext?.Request.Headers.ContainsKey("Authorization") == true ? "mcp" : "web";
         foreach (var step in steps)
         {
-            await Restore(step, now, next, source, ct);
+            await Restore(step, key, now, next, source, ct);
             step.UndoneUtc = now;
         }
         await QuestionWrites.Save(db, ct);
@@ -111,13 +115,14 @@ internal sealed class UndoQuestionChangeCommandHandler(
 
     private async Task Restore(
         QuestionVersionEntry step,
+        UserKey? key,
         DateTimeOffset now,
         Guid operation,
         string source,
         CancellationToken ct
     )
     {
-        var before = QuestionSnapshot.Read(step.BeforeJson);
+        var before = QuestionSnapshot.Before(step, key);
         if (step.Operation == "create")
         {
             // Undoing a create removes the question. Its history stays, so undoing again brings it back.
@@ -125,12 +130,13 @@ internal sealed class UndoQuestionChangeCommandHandler(
             var tags = entry.QuestionTags.Select(link => link.TagId).ToArray();
             QuestionHistory.Record(
                 db,
+                key,
                 entry.Id,
                 entry.Version + 1,
                 "delete",
                 operation,
                 source,
-                QuestionSnapshot.Of(entry),
+                QuestionSnapshot.Of(entry, key),
                 null,
                 now
             );
@@ -154,30 +160,37 @@ internal sealed class UndoQuestionChangeCommandHandler(
                 Agent = db.Agent,
             };
             await QuestionTags.Assign(db, restored, QuestionRules.Tags(before.Tags), ct);
+            key.Seal(restored);
             db.Questions.Add(restored);
             QuestionHistory.Record(
                 db,
+                key,
                 restored.Id,
                 restored.Version,
                 "create",
                 operation,
                 source,
                 null,
-                new(restored.Question, restored.Answer, before.Tags, before.CreatedUtc, source),
+                before with
+                {
+                    Source = source,
+                },
                 now
             );
             return;
         }
         var row = await Current(step.QuestionId, ct);
-        var current = QuestionSnapshot.Of(row);
+        var current = QuestionSnapshot.Of(row, key);
         row.Question = before!.Question;
         row.Answer = before.Answer;
+        key.Seal(row);
         row.Source = source;
         row.Agent = db.Agent;
         row.Version++;
         row.UpdatedUtc = now;
         QuestionHistory.Record(
             db,
+            key,
             row.Id,
             row.Version,
             "update",

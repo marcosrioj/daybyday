@@ -2,13 +2,14 @@
 BEGIN;
 SELECT pg_catalog.pg_advisory_xact_lock(7443001);
 GRANT USAGE ON SCHEMA security, knowledge, planning TO dayapp;
-GRANT SELECT, INSERT, DELETE, UPDATE (question, answer, version, updated_utc, source, agent)
+GRANT SELECT, INSERT, DELETE, UPDATE (question, answer, digest, version, updated_utc, source, agent)
     ON knowledge.questions TO dayapp;
 GRANT SELECT, INSERT, DELETE ON knowledge.tags, knowledge.question_tags TO dayapp;
 GRANT UPDATE (name) ON knowledge.tags TO dayapp;
--- Question history is append-only, except that an undo marks the step it reversed.
-GRANT SELECT, INSERT, DELETE, UPDATE (undone_utc) ON knowledge.question_versions TO dayapp;
-GRANT SELECT, INSERT, UPDATE (status, outcome, finished_utc, target, interaction_id, changes_json)
+-- Question history is append-only, except that an undo marks the step it reversed and a new key of the user encrypts its
+-- text again. The same is true of the detail of an activity entry.
+GRANT SELECT, INSERT, DELETE, UPDATE (undone_utc, before_json, after_json) ON knowledge.question_versions TO dayapp;
+GRANT SELECT, INSERT, UPDATE (status, outcome, finished_utc, target, interaction_id, detail, changes_json)
     ON security.activity TO dayapp;
 -- A confirmed Settings restore replaces local records in one transaction.
 GRANT DELETE ON security.activity TO dayapp;
@@ -18,7 +19,9 @@ GRANT SELECT, INSERT, DELETE ON security.oauth_requests, security.oauth_audit TO
 GRANT SELECT, INSERT, DELETE, UPDATE (last_used_utc, revoked_utc, central_memory, central_memory_asked_utc)
     ON security.oauth_grants TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (used_utc) ON security.oauth_codes, security.oauth_tokens TO dayapp;
-GRANT SELECT, INSERT, DELETE, UPDATE (email, role, last_seen_utc, disabled_utc) ON security.users TO dayapp;
+-- The key of a user is stored encrypted with the host's key, which no role of the database has.
+GRANT SELECT, INSERT, DELETE, UPDATE (email, role, last_seen_utc, disabled_utc, encryption_key, key_changed_utc)
+    ON security.users TO dayapp;
 -- How each user signs in, and the provider accounts they connected, with the grants sealed by the host's key.
 GRANT SELECT, INSERT, DELETE ON security.user_identities TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (subject, email, payload, updated_utc) ON security.integrations TO dayapp;

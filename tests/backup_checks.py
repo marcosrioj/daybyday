@@ -58,6 +58,24 @@ def sql(statement, **values):
     ).stdout.strip()
 
 
+def check_key_change(request, local, bearer):
+    # The runtime role encrypts everything again. A database export shows what a stolen copy would.
+    request("encryption/key", 403, method="POST")
+    request("encryption/key", 401, method="POST", **bearer)
+    before = request("activity?limit=100")["items"]
+    assert request("encryption/key", 200, method="POST", **local)
+    state = request("encryption")
+    assert state["encrypted"] and state["changedUtc"] and state["nextChangeUtc"]
+    request("encryption/key", 409, method="POST", **local)
+    changed, *after = request("activity?limit=100")["items"]
+    assert changed["action"] == "encryption_key_change" and after == before[:99]
+    dump = subprocess.run(["pg_dump"], check=True, capture_output=True).stdout
+    # Tags and tasks are not encrypted. They prove that the words below would be found.
+    assert "résumé".encode() in dump and b"Pack the van" in dump
+    for private in (b"When should we plan?", b"Friday afternoon", b"disposable task list"):
+        assert private not in dump, private
+
+
 MAIL_DOCUMENT = "WHERE name = 'mail'"
 
 
@@ -169,6 +187,11 @@ def check_backups(request, local, bearer, interaction, root):
     # restore it, which makes the archive as private as the records themselves.
     activity = json.dumps(payload["data"]["activity"]).encode()
     assert b"password=old-fixture" not in activity and b"password=new-fixture" not in activity
+    # An archive from before a new key downloads unchanged, and it is restored below.
+    check_key_change(request, local, bearer)
+    assert [request(first), request(second)] == expected
+    assert request(interaction) == history
+    assert request(download, download=True) == archive
     page = request("backups?limit=1")
     saved = page["items"][0]
     assert saved["id"] == original and saved["source"] == "manual" and saved["hasSettings"]
@@ -235,4 +258,4 @@ def check_backups(request, local, bearer, interaction, root):
     assert request("mcp-access/settings") == newer
     configure_zone(request, local, "America/Vancouver")
     assert request("mcp-access/settings", 200, {"rules": "", "askDays": 30}, method="PUT", **local)
-    print("Settings backups, file transfer, confirmed restore and safety rollback passed.")
+    print("Settings backups, a new key, file transfer, restore and safety rollback passed.")

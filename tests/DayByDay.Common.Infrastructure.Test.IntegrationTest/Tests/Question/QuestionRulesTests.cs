@@ -1,6 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Knowledge.Business.Question.BusinessRules;
-using DayByDay.Knowledge.Common.Persistence.Configurations;
+using DayByDay.Knowledge.Common.Persistence.Text;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Question;
@@ -67,24 +67,26 @@ public sealed class QuestionRulesTests
         Assert.Equal("revision_conflict", error.Message);
     }
 
-    [Fact]
-    public void SearchTreatsWildcardsAndEscapeCharactersAsLiteralText()
-    {
-        Assert.Equal("%100!%!_!!%", QuestionSearch.Containing("100%_!"));
-        Assert.Equal(@"%back\slash%", QuestionSearch.Containing(@"back\slash"));
-    }
+    [Theory]
+    [InlineData("100%_!", false, "Pay 100%_! now", true)]
+    [InlineData("100%_!", false, "Pay 100 now", false)]
+    [InlineData(@"back\slash", false, @"A BACK\SLASH here", true)]
+    [InlineData("résumé", false, "The RÉSUMÉ from May", true)]
+    [InlineData("resume", false, "The résumé from May", false)]
+    [InlineData("resume", true, "The RÉSUMÉ from May", true)]
+    [InlineData("RÉSUMÉ", true, "The resume from May", true)]
+    [InlineData("cafe\u0301", true, "The best cafe", true)]
+    [InlineData("anything", true, null, false)]
+    public void ASearchFindsTheTermAsItIsInAnyCase(string term, bool accents, string? text, bool found) =>
+        Assert.Equal(found, new QuestionSearch(term, accents).Finds(text));
 
     [Theory]
-    [InlineData("Qual é o melhor horário?", " QUAL  E\to melhor\nHORA\u0301RIO? ", true)]
+    [InlineData("Which café has the résumé?", " WHICH  CAFE\thas the\nRE\u0301SUME\u0301? ", true)]
     [InlineData("ΠΟΥ ΕΙΝΑΙ ΤΟ ΚΛΕΙΔΙ ΤΗΣ;", "που ειναι το κλειδι της;", true)]
     [InlineData("Where is it?", "Where is it", false)]
     [InlineData("Is it now?", "Is now it?", false)]
     public void TheSameWordsAreTheSameQuestionHoweverTheyWereTyped(string one, string other, bool same) =>
-        Assert.Equal(same, AccentFolding.Same(AccentFolding.Words(one), AccentFolding.Words(other)));
-
-    [Fact]
-    public void APatternOfWordsTakesEachOneAsItIs() =>
-        Assert.Equal("50!%%off!_now!!", QuestionSearch.InOrder(["50%", "off_now!"]));
+        Assert.Equal(same, AccentFolding.Plain(one) == AccentFolding.Plain(other));
 
     private static void Reject(string code, Action action)
     {

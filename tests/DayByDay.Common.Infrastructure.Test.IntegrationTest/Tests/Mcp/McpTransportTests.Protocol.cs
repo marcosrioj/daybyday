@@ -69,25 +69,28 @@ public sealed partial class McpTransportTests
         );
 
     [Theory]
-    [InlineData(null, "", "planning:read planning:write knowledge:read knowledge:write activity:write")]
-    [InlineData(true, "Speak French.", "planning:read planning:write knowledge:read knowledge:write")]
-    [InlineData(true, "", "mail:read mail:send")]
-    [InlineData(false, "Speak French.", "planning:read")]
-    [InlineData(null, "Speak French.", "activity:read")]
+    [InlineData(null, "", "planning:read planning:write knowledge:read knowledge:write activity:write", true)]
+    [InlineData(true, "Speak French.", "planning:read planning:write knowledge:read knowledge:write", true)]
+    [InlineData(true, "", "knowledge:read knowledge:write", false)]
+    [InlineData(true, "", "mail:read mail:send", true)]
+    [InlineData(false, "Speak French.", "planning:read", false)]
+    [InlineData(null, "Speak French.", "activity:read", true)]
     public async Task BothRevisionsReceiveTheInstructionsOfTheirConnection(
         bool? confirmed,
         string rules,
-        string permissions
+        string permissions,
+        bool encrypted
     )
     {
         var scopes = permissions.Split(' ');
         oauth.Confirmed = confirmed;
         access.Rules = rules;
+        encryption.Encrypted = encrypted;
         Configure(scopes);
         var opened = await Initialize();
         Assert.Equal(Handshake, opened.GetProperty("protocolVersion").GetString());
         Assert.Equal(
-            McpInstructions.Build(confirmed, scopes, rules),
+            McpInstructions.Build(confirmed, scopes, rules, encrypted),
             opened.GetProperty("instructions").GetString()
         );
 
@@ -102,6 +105,19 @@ public sealed partial class McpTransportTests
         );
         // The answer belongs to one connection, so no cache may give it to another one.
         Assert.Equal("private", found.GetProperty("cacheScope").GetString());
+    }
+
+    // What a client shows about this server, before any tool is used.
+    [Fact]
+    public async Task TheServerNamesItselfAndSaysThatItEncryptsTheAnswers()
+    {
+        Configure("knowledge:read");
+        var about = (await Initialize()).GetProperty("serverInfo");
+        Assert.Equal("DayByDay", about.GetProperty("name").GetString());
+        Assert.Contains(
+            "encrypts questions and answers with a key for each user",
+            about.GetProperty("description").GetString()
+        );
     }
 
     [Fact]

@@ -223,6 +223,9 @@ describe("API contracts", () => {
     [403, "admin_only", "Only an admin"],
     [409, "last_admin", "the only admin"],
     [409, "revision_conflict", "review the latest version"],
+    [409, "key_change_too_soon", "once a month"],
+    [503, "encryption_unavailable", "put the right key back"],
+    [409, "backup_busy", "a new encryption key"],
   ])("explains %s %s", (status, code, text) => {
     expect(message(new ApiFailure(status, code))).toContain(text);
   });

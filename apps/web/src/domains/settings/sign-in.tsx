@@ -11,6 +11,8 @@ const buttons = new Map([["google", { image: googleSignIn, width: 216, height: 4
 const refusals = {
   full: "This installation has reached its limit of accounts. Ask an admin to make room, then try again.",
   limited: "Too many new accounts were created recently. Try again in an hour.",
+  unavailable:
+    "New accounts cannot be created now, because this installation runs without its encryption key. Whoever runs it has to put the key back.",
   failed: "The provider could not confirm sign-in. Try again with your account.",
 } as const;
 
