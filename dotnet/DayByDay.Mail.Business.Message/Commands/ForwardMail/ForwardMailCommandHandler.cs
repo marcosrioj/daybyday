@@ -3,12 +3,11 @@ using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Mail.Business.Message.Compose;
 using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Recording;
-using DayByDay.Models.Mail.Constants;
 using MediatR;
 
 namespace DayByDay.Mail.Business.Message.Commands.ForwardMail;
 
-// Forward once with the original headers, text and, by default, its files. The 10-file and 10 MiB bounds
+// Forward once with the original headers, text and, by default, its files. The limits
 // cover the original files and any added ones together. A lost response is never retried.
 internal sealed class ForwardMailCommandHandler(Mailboxes mailboxes, MailFiles files, MailHistory history)
     : IRequestHandler<ForwardMailCommand, string>
@@ -26,20 +25,22 @@ internal sealed class ForwardMailCommandHandler(Mailboxes mailboxes, MailFiles f
             ct
         );
         var original = await access.Provider.Get(access.Token, request.MessageId, ct);
-        var added = await files.Read(access, composed.Attachments, command.MissingScope, ct);
+        var limits = files.Current;
+        var added = await files.Read(access, composed.Attachments, limits, command.MissingScope, ct);
         var copied = request.IncludeAttachments
             ? await MailCompose.Files(
                 access.Provider,
                 access.Token,
                 original,
-                MailLimits.MaxAttachmentBytes - added.Sum(file => (long)file.Data.Length),
+                limits,
+                limits.Bytes - added.Sum(file => (long)file.Data.Length),
                 ct
             )
             : [];
         MailRules.Attachment[] attached = [.. copied, .. added];
-        if (attached.Length > MailLimits.MaxAttachments)
+        if (attached.Length > limits.Files)
         {
-            throw MailRules.TooLarge();
+            throw limits.Exceeded();
         }
         var subject = MailCompose.ForwardSubject(original);
         var body = MailCompose.Forwarded(composed.Body, original);

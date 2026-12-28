@@ -36,7 +36,13 @@ internal sealed class ReplyMailCommandHandler(Mailboxes mailboxes, MailFiles fil
         }
         MailRules.Recipients(to, cc, bcc);
         var body = request.Quote ? MailCompose.Quote(composed.Body, original) : composed.Body;
-        var attached = await files.Read(access, composed.Attachments, command.MissingScope, ct);
+        var attached = await files.Read(
+            access,
+            composed.Attachments,
+            files.Current,
+            command.MissingScope,
+            ct
+        );
 
         ct.ThrowIfCancellationRequested();
         var raw = MailMime.Build(access.Email, to, cc, bcc, reply.Subject, body, attached, reply.Headers);

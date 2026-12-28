@@ -33,7 +33,7 @@ internal sealed class CreateMailDraftCommandHandler(Mailboxes mailboxes, MailFil
             }
         }
         MailRules.Recipients(to, draft.Cc, draft.Bcc);
-        var attached = await files.Read(access, draft.Attachments, command.MissingScope, ct);
+        var attached = await files.Read(access, draft.Attachments, files.Current, command.MissingScope, ct);
 
         ct.ThrowIfCancellationRequested();
         var raw = MailMime.Build(

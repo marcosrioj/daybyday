@@ -29,7 +29,7 @@ internal sealed class UpdateMailDraftCommandHandler(Mailboxes mailboxes, MailFil
         var current = (await access.Provider.GetDraft(access.Token, id, full: true, ct)).Message!;
         var before = MailHistory.Snapshot(current);
         subject ??= before["Subject"] ?? "";
-        var attached = await files.Read(access, draft.Attachments, command.MissingScope, ct);
+        var attached = await files.Read(access, draft.Attachments, files.Current, command.MissingScope, ct);
 
         ct.ThrowIfCancellationRequested();
         var raw = MailMime.Build(

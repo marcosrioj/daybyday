@@ -203,7 +203,7 @@ internal static class McpInstructions
                 "Batch tools take 1 to 100 items, and each succeeds or fails alone."
                     + (can.Plan ? " undo_last takes back a whole batch." : "")
             ),
-            (can.Mail, "Attach only files the user gave or asked for, up to 10 and 10 MiB."),
+            (can.Mail, "Attach only files the user gave or asked for."),
             (can.Mail, "taskId with listId, or eventId, adds a mail action to that record's activity.")
         );
 

@@ -3,25 +3,40 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Projections;
-using DayByDay.Models.Mail.Constants;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Mail.Business.Message.Compose;
 
 // Read the files that a message names instead of carrying: those of a task, event or question in DayByDay and those of
 // another message. Everything is read before anything is sent, so a file that is missing or too large sends nothing.
-internal sealed class MailFiles(IAttachmentService attachments)
+internal sealed class MailFiles(IAttachmentService attachments, IVariables variables)
 {
+    // The most files of one message and the most bytes they hold together.
+    public sealed record Limits(int Files, long Bytes)
+    {
+        public ApiErrorException Exceeded() => MailRules.TooLarge(Files, Bytes);
+    }
+
+    // What the admin allows now.
+    public Limits Current =>
+        new(variables.Count(Variables.MailFiles), variables.Count(Variables.MailFilesMib) * 1024L * 1024);
+
     // The files in the order of the request. missingScope is the permission that a file of a question needs and the
     // caller does not hold.
     public async Task<MailRules.Attachment[]> Read(
         MailSession mailbox,
         MailRules.Upload[] uploads,
+        Limits limits,
         string? missingScope,
         CancellationToken ct
     )
     {
-        var budget = MailLimits.MaxAttachmentBytes - uploads.Sum(upload => upload.File?.Data.LongLength ?? 0);
+        var budget = limits.Bytes - uploads.Sum(upload => upload.File?.Data.LongLength ?? 0);
+        if (uploads.Length > limits.Files || budget < 0)
+        {
+            throw limits.Exceeded();
+        }
         var messages = new Dictionary<string, MailItem>(StringComparer.Ordinal);
         var result = new List<MailRules.Attachment>();
         foreach (var upload in uploads)
@@ -35,11 +50,11 @@ internal sealed class MailFiles(IAttachmentService attachments)
             var file =
                 saved.AttachmentId != null
                     ? await Stored(saved.AttachmentId, missingScope, ct)
-                    : await FromMessage(mailbox, saved, budget, messages, ct);
+                    : await FromMessage(mailbox, saved, limits, budget, messages, ct);
             budget -= file.Data.Length;
             if (budget < 0)
             {
-                throw MailRules.TooLarge();
+                throw limits.Exceeded();
             }
             var name = saved.FileName ?? file.FileName;
             MailRules.RequireAllowed(name);
@@ -78,6 +93,7 @@ internal sealed class MailFiles(IAttachmentService attachments)
     private static async Task<MailRules.Attachment> FromMessage(
         MailSession mailbox,
         MailRules.SavedFile saved,
+        Limits limits,
         long budget,
         Dictionary<string, MailItem> messages,
         CancellationToken ct
@@ -94,7 +110,7 @@ internal sealed class MailFiles(IAttachmentService attachments)
             .FirstOrDefault(part => part.PartId == saved.PartId)
             ?? throw new ApiErrorException("mail_missing", 404);
         return part.Body!.Size > budget
-            ? throw MailRules.TooLarge()
+            ? throw limits.Exceeded()
             : await MailCompose.File(mailbox.Provider, mailbox.Token, id, part, ct);
     }
 }

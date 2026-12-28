@@ -7,7 +7,6 @@ using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Mail.Business.Message.Sync;
-using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
@@ -28,6 +27,7 @@ public sealed class MailboxTests : IDisposable
     private readonly MemoryDocuments documents = new();
     private readonly GmailFake gmail = new();
     private readonly AttachmentsFake files = new();
+    private readonly Dictionary<string, string> admin = [];
     private readonly ChangeLogFake log = new();
     private readonly MailCredentials credentials = new() { Modify = true };
     private readonly List<(string Method, string Url, string Type, byte[] Body)> requests = [];
@@ -40,6 +40,7 @@ public sealed class MailboxTests : IDisposable
         var planner = new PlannerFake();
         services = new ServiceCollection()
             .AddMessageBusiness()
+            .AddSingleton<IVariables>(new EnvironmentVariables(admin.GetValueOrDefault))
             .AddSingleton<IUserDocuments>(documents)
             .AddSingleton(new MailStore(documents, Someone))
             .AddSingleton(TimeProvider.System)
@@ -305,7 +306,7 @@ public sealed class MailboxTests : IDisposable
     public async Task ASavedFileThatCannotBeSentSendsNothing()
     {
         files.Files["program"] = ("setup.exe", "application/octet-stream", [77, 90]);
-        files.Files["large"] = ("large.bin", "", new byte[MailLimits.MaxAttachmentBytes]);
+        files.Files["large"] = ("large.bin", "", new byte[10 * 1024 * 1024]);
         files.Files["question"] = ("answer.txt", "text/plain", [65]);
         Task<string> Send(string? missingScope, params MailAttachmentDto[] attachments) =>
             service.SendMessage(
@@ -330,6 +331,50 @@ public sealed class MailboxTests : IDisposable
         );
         Assert.Empty(requests);
         Assert.Empty(log.Records);
+    }
+
+    [Fact]
+    public async Task TheLimitsOfTheAdminApplyToEveryMessageAtOnce()
+    {
+        routes["POST /upload/messages/send"] = () =>
+            GmailFake.Reply(new { id = "sent8", threadId = "thread8" });
+        routes["POST /upload/drafts"] = () => GmailFake.Reply(new { id = "r-9" });
+        MailAttachmentDto[] Texts(int count) =>
+            Enumerable.Range(1, count).Select(i => new MailAttachmentDto($"f{i}.txt", Text: "a")).ToArray();
+        Task<string> Send(MailAttachmentDto[] attachments) =>
+            service.SendMessage(
+                new(["next@example.test"], "Files", "Text.", Attachments: attachments),
+                default
+            );
+
+        await Send(Texts(10));
+        var error = await Assert.ThrowsAsync<ApiErrorException>(() => Send(Texts(11)));
+        Assert.Equal("Use at most 10 files and 10 MiB in total.", error.Details!["reason"]);
+
+        admin[Variables.MailFiles] = "11";
+        await Send(Texts(11));
+
+        // The files of the original count too.
+        admin[Variables.MailFiles] = "1";
+        await service.Forward(new("m1", ["next@example.test"]), default);
+        await Rejected("mail_attachments_too_large", () =>
+            service.Forward(new("m1", ["next@example.test"], Attachments: Texts(1)), default)
+        );
+        await Rejected("mail_attachments_too_large", () =>
+            service.Reply(new("m1", "Text.", Attachments: Texts(2)), default)
+        );
+        await Rejected("mail_attachments_too_large", () =>
+            service.CreateDraft(new("Text.", "Plan", Attachments: Texts(2)), default)
+        );
+
+        admin[Variables.MailFiles] = "10";
+        files.Files["large"] = ("large.bin", "", new byte[10 * 1024 * 1024]);
+        MailAttachmentDto[] large = [new(AttachmentId: "large"), new("one.txt", Text: "1")];
+        await Rejected("mail_attachments_too_large", () => Send(large));
+        admin[Variables.MailFilesMib] = "11";
+        await Send(large);
+        admin[Variables.MailFilesMib] = "1";
+        await Rejected("mail_attachments_too_large", () => Send([new(AttachmentId: "large")]));
     }
 
     [Fact]

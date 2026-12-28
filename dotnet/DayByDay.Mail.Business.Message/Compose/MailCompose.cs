@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Projections;
-using DayByDay.Models.Mail.Constants;
 
 namespace DayByDay.Mail.Business.Message.Compose;
 
@@ -144,6 +143,7 @@ internal static partial class MailCompose
         IMailProvider provider,
         string token,
         MailItem original,
+        MailFiles.Limits limits,
         long budget,
         CancellationToken ct
     )
@@ -151,15 +151,15 @@ internal static partial class MailCompose
         var files = new List<MailRules.Attachment>();
         foreach (var part in MailProjection.AttachmentParts(original.Payload))
         {
-            if (files.Count == MailLimits.MaxAttachments || part.Body!.Size > budget)
+            if (files.Count == limits.Files || part.Body!.Size > budget)
             {
-                throw MailRules.TooLarge();
+                throw limits.Exceeded();
             }
             var file = await File(provider, token, original.Id, part, ct);
             budget -= file.Data.Length;
             if (budget < 0)
             {
-                throw MailRules.TooLarge();
+                throw limits.Exceeded();
             }
             files.Add(file);
         }

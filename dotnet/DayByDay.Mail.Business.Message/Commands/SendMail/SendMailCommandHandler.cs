@@ -17,7 +17,7 @@ internal sealed class SendMailCommandHandler(Mailboxes mailboxes, MailFiles file
         var message = MailRules.Validate(request);
         var access = await mailboxes.Require(ct);
         var link = await history.Open(request.ListId, request.TaskId, request.EventId, "mail", ct);
-        var attached = await files.Read(access, message.Attachments, command.MissingScope, ct);
+        var attached = await files.Read(access, message.Attachments, files.Current, command.MissingScope, ct);
 
         ct.ThrowIfCancellationRequested();
         var raw = MailMime.Build(

@@ -167,6 +167,7 @@ internal static partial class MailRules
         }
     }
 
+    // Checks each file and the highest limits. MailFiles applies the limits that the admin set.
     internal static Upload[] Attachments(MailAttachmentDto[]? values)
     {
         if (values == null)
@@ -175,7 +176,7 @@ internal static partial class MailRules
         }
         if (values.Length > MailLimits.MaxAttachments)
         {
-            throw InvalidAttachment($"Use at most {MailLimits.MaxAttachments} files.");
+            throw TooLarge(MailLimits.MaxAttachments, MailLimits.MaxAttachmentBytes);
         }
         var result = new List<Upload>();
         long total = 0;
@@ -226,13 +227,13 @@ internal static partial class MailRules
                     : value.Base64!.Count(c => !char.IsWhiteSpace(c)) / 4L * 3 - 2;
             if (total + estimate > MailLimits.MaxAttachmentBytes)
             {
-                throw TooLarge();
+                throw TooLarge(MailLimits.MaxAttachments, MailLimits.MaxAttachmentBytes);
             }
             var data = value.Text != null ? Encoding.UTF8.GetBytes(value.Text) : Decode(value.Base64!);
             total += data.Length;
             if (total > MailLimits.MaxAttachmentBytes)
             {
-                throw TooLarge();
+                throw TooLarge(MailLimits.MaxAttachments, MailLimits.MaxAttachmentBytes);
             }
             var type = given ?? TypeOf(name!) ?? (value.Text != null ? "text/plain" : Binary);
             result.Add(new(new Attachment(name!, type, data, value.Text != null), null));
@@ -371,9 +372,12 @@ internal static partial class MailRules
     private static ApiErrorException InvalidAttachment(string reason) =>
         ApiErrorException.Rejected("invalid_mail_attachment", "attachments", reason);
 
-    internal static ApiErrorException TooLarge() =>
+    internal static ApiErrorException TooLarge(int files, long bytes) =>
+        TooLarge($"Use at most {files} files and {bytes / (1024 * 1024)} MiB in total.");
+
+    internal static ApiErrorException TooLarge(string reason) =>
         new("mail_attachments_too_large", 413)
         {
-            Details = new Dictionary<string, object?> { ["field"] = "attachments" },
+            Details = new Dictionary<string, object?> { ["field"] = "attachments", ["reason"] = reason },
         };
 }

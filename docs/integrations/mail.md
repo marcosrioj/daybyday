@@ -54,7 +54,7 @@ One message never makes two tasks or two events, in any language and also when a
 The [MCP mail tools](mcp.md#permissions) work on the mailbox of the person whose address the assistant uses. Reading, organizing, and sending or deleting are three separate permissions. Reads are logged by message ID, never by content.
 
 - **Send.** `mail_send`, `mail_reply` and `mail_forward` send plain text to at most 50 addresses. A subject has 1–250 characters and a body up to 16,000. DayByDay never sends twice on its own. After `mail_send_unconfirmed`, look in **Sent** before trying again.
-- **Attach.** A new message, a reply, a forward and a draft take up to 10 files and 10 MiB together, from the [places below](#attach-files). File types that Gmail blocks are refused.
+- **Attach.** A new message, a reply, a forward and a draft take files from the [places below](#attach-files). File types that Gmail blocks are refused.
 - **Reply and forward.** A reply uses Reply-To, keeps the conversation and quotes the original unless `quote` is false. A forward includes the original files unless `includeAttachments` is false.
 - **Search.** `query` uses the provider's own search syntax, such as `from:name@example.com newer_than:7d` for Gmail. Attachments are named by `partId`.
 - **Organize.** `mail_modify` changes up to 100 messages or one conversation. Only labels the person made can be changed. It can also mark mail as spam, which Gmail deletes after 30 days.
@@ -62,6 +62,8 @@ The [MCP mail tools](mcp.md#permissions) work on the mailbox of the person whose
 - **Link.** Add `taskId` with `listId`, or `eventId`, to show the action in the history of that record.
 
 ### Attach files
+
+One message carries up to 10 files and 10 MiB together. An admin changes both limits with `ENV_MAIL_FILES` and `ENV_MAIL_FILES_MIB` under [Variables](../operations/admin.md#variables). New files also have to fit in a request of 16 MiB as base64, which is about 12 MiB, so use saved files above that.
 
 Each entry of `attachments` names one place for its content:
 

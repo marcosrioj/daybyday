@@ -3,6 +3,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Security.Common.Domain;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
@@ -124,7 +125,7 @@ public sealed class MailRulesTests
             (() => Attach(new MailAttachmentDto("neither.txt")), "attachments", "either text or base64"),
             (() => Attach(new MailAttachmentDto("a.bin", Base64: "@@@")), "attachments", "standard base64"),
             (() => Attach(new MailAttachmentDto("a.exe", Base64: "YQ==")), "attachments", "blocks this file"),
-            (() => Attach(new MailAttachmentDto("a.bin", Base64: over)), "attachments", "10 MiB"),
+            (() => Attach(new MailAttachmentDto("a.bin", Base64: over)), "attachments", "17 MiB"),
             (() => MailboxRules.Validate(new MailSearchRequestDto("a\nb")), "query", "at most 500"),
             (
                 () => MailboxRules.Validate(new MailSearchRequestDto(LabelIds: ["a b"])),
@@ -292,11 +293,21 @@ public sealed class MailRulesTests
         var many = Enumerable
             .Range(0, MailLimits.MaxAttachments + 1)
             .Select(i => new MailAttachmentDto($"f{i}.txt", Text: "a"));
-        Assert.Equal("invalid_mail_attachment", Rejected(many.ToArray()));
+        Assert.Equal("mail_attachments_too_large", Rejected(many.ToArray()));
         foreach (var name in new[] { "Setup.EXE", "script.js", "module.mjs", "disk.iso", "tool.diagpkg" })
         {
             Assert.Equal("blocked_mail_attachment", Rejected(new MailAttachmentDto(name, Base64: "YQ==")));
         }
+    }
+
+    [Fact]
+    public void AnAdminCanRaiseTheLimitsUpToTheHighestOnes()
+    {
+        var files = Variables.Find(Variables.MailFiles)!;
+        var size = Variables.Find(Variables.MailFilesMib)!;
+        Assert.Equal(("10", "10"), (files.Default, size.Default));
+        Assert.Equal(MailLimits.MaxAttachments, files.Max);
+        Assert.Equal(MailLimits.MaxAttachmentBytes, size.Max * 1024 * 1024);
     }
 
     [Fact]

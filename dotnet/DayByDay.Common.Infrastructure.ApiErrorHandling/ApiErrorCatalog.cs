@@ -74,7 +74,7 @@ public static class ApiErrorCatalog
             ),
             "mail_attachments_too_large" => Invalid(
                 api,
-                "The attachments exceed 10 files or 10 MiB in total. Send fewer or smaller files, or forward without the original attachments."
+                "The attachments exceed the limit. Send fewer or smaller files, or forward without the original attachments."
             ),
             "mail_modify_denied" => Provider(
                 "Managing mail is not allowed. The user must connect again under Settings → Integrations and allow DayByDay to manage drafts, labels and mail.",
