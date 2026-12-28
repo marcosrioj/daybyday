@@ -54,12 +54,30 @@ One message never makes two tasks or two events, in any language and also when a
 The [MCP mail tools](mcp.md#permissions) work on the mailbox of the person whose address the assistant uses. Reading, organizing, and sending or deleting are three separate permissions. Reads are logged by message ID, never by content.
 
 - **Send.** `mail_send`, `mail_reply` and `mail_forward` send plain text to at most 50 addresses. A subject has 1–250 characters and a body up to 16,000. DayByDay never sends twice on its own. After `mail_send_unconfirmed`, look in **Sent** before trying again.
-- **Attach.** Up to 10 files and 10 MiB together, each as `text` or `base64` with a `fileName`. File types that Gmail blocks are refused.
+- **Attach.** A new message, a reply, a forward and a draft take up to 10 files and 10 MiB together, from the [places below](#attach-files). File types that Gmail blocks are refused.
 - **Reply and forward.** A reply uses Reply-To, keeps the conversation and quotes the original unless `quote` is false. A forward includes the original files unless `includeAttachments` is false.
 - **Search.** `query` uses the provider's own search syntax, such as `from:name@example.com newer_than:7d` for Gmail. Attachments are named by `partId`.
 - **Organize.** `mail_modify` changes up to 100 messages or one conversation. Only labels the person made can be changed. It can also mark mail as spam, which Gmail deletes after 30 days.
 - **Delete.** `mail_trash` moves mail to Trash and back, and `mail_draft_delete` deletes a draft for good. Both need the permission to send, `mail:send`.
 - **Link.** Add `taskId` with `listId`, or `eventId`, to show the action in the history of that record.
+
+### Attach files
+
+Each entry of `attachments` names one place for its content:
+
+| Send                      | For                                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `fileName` with `text`    | A new text file                                                                                                                  |
+| `fileName` with `base64`  | Any other new file                                                                                                               |
+| `attachmentId`            | A file of a task, event or question, from `attachments_list`. It needs `planning:read`, and for a question also `knowledge:read` |
+| `messageId` with `partId` | A file of a message in the mailbox, from `mail_get`                                                                              |
+
+- A saved file keeps its name and type unless `fileName` or `contentType` replaces them. The assistant never has to read it or send it back, so use this for a PDF or an image: add it to a task or question in the web app, then ask for it by email.
+- `mail_draft_update` replaces the files. Name each one that should stay by the `messageId` and `partId` of a fresh `mail_draft_get`, because the message ID changes with every edit.
+- To forward only some of the original files, set `includeAttachments` to false and name them.
+- Every file is read before anything is sent. If one is missing or too large, nothing is sent.
+
+### Example
 
 This example sends a real message when a client submits it.
 
@@ -69,7 +87,10 @@ This example sends a real message when a client submits it.
     "to": ["recipient@example.com"],
     "subject": "Sample schedule confirmed",
     "body": "The sample review is confirmed for Monday at 10:00.",
-    "attachments": [{ "fileName": "totals.csv", "text": "name,total\nSample,2\n" }]
+    "attachments": [
+      { "fileName": "totals.csv", "text": "name,total\nSample,2\n" },
+      { "attachmentId": "8f7f7a52-5f0f-4a53-9d0a-0f3f3a1b2c4d" }
+    ]
   },
   "detail": "The user asked to confirm the review time with the recipient."
 }

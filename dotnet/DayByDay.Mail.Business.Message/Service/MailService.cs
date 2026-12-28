@@ -55,11 +55,15 @@ public sealed class MailService(ISender sender) : IMailService
         return await sender.Send(new MarkMailNotificationsReadCommand(request), ct);
     }
 
-    public async Task<string> SendMessage(MailSendRequestDto request, CancellationToken ct)
+    public async Task<string> SendMessage(
+        MailSendRequestDto request,
+        CancellationToken ct,
+        string? missingScope = null
+    )
     {
         ArgumentNullException.ThrowIfNull(request);
         using var activity = FeatureTelemetry.Start("Mail.Send");
-        return await sender.Send(new SendMailCommand(request), ct);
+        return await sender.Send(new SendMailCommand(request, missingScope), ct);
     }
 
     public async Task<bool> Configure(MailSettingsRequestDto request, CancellationToken ct)
@@ -136,18 +140,26 @@ public sealed class MailService(ISender sender) : IMailService
         return await sender.Send(new GetMailDraftQuery(id), ct);
     }
 
-    public async Task<string> Reply(MailReplyRequestDto request, CancellationToken ct)
+    public async Task<string> Reply(
+        MailReplyRequestDto request,
+        CancellationToken ct,
+        string? missingScope = null
+    )
     {
         ArgumentNullException.ThrowIfNull(request);
         using var activity = FeatureTelemetry.Start("Mail.Reply");
-        return await sender.Send(new ReplyMailCommand(request), ct);
+        return await sender.Send(new ReplyMailCommand(request, missingScope), ct);
     }
 
-    public async Task<string> Forward(MailForwardRequestDto request, CancellationToken ct)
+    public async Task<string> Forward(
+        MailForwardRequestDto request,
+        CancellationToken ct,
+        string? missingScope = null
+    )
     {
         ArgumentNullException.ThrowIfNull(request);
         using var activity = FeatureTelemetry.Start("Mail.Forward");
-        return await sender.Send(new ForwardMailCommand(request), ct);
+        return await sender.Send(new ForwardMailCommand(request, missingScope), ct);
     }
 
     public async Task<string> SendDraft(MailDraftActionRequestDto request, CancellationToken ct)
@@ -157,18 +169,27 @@ public sealed class MailService(ISender sender) : IMailService
         return await sender.Send(new SendMailDraftCommand(request), ct);
     }
 
-    public async Task<string> CreateDraft(MailDraftCreateRequestDto request, CancellationToken ct)
+    public async Task<string> CreateDraft(
+        MailDraftCreateRequestDto request,
+        CancellationToken ct,
+        string? missingScope = null
+    )
     {
         ArgumentNullException.ThrowIfNull(request);
         using var activity = FeatureTelemetry.Start("Mail.CreateDraft");
-        return await sender.Send(new CreateMailDraftCommand(request), ct);
+        return await sender.Send(new CreateMailDraftCommand(request, missingScope), ct);
     }
 
-    public async Task<bool> UpdateDraft(string id, MailDraftUpdateRequestDto request, CancellationToken ct)
+    public async Task<bool> UpdateDraft(
+        string id,
+        MailDraftUpdateRequestDto request,
+        CancellationToken ct,
+        string? missingScope = null
+    )
     {
         ArgumentNullException.ThrowIfNull(request);
         using var activity = FeatureTelemetry.Start("Mail.UpdateDraft");
-        return await sender.Send(new UpdateMailDraftCommand(id, request), ct);
+        return await sender.Send(new UpdateMailDraftCommand(id, request, missingScope), ct);
     }
 
     public async Task<bool> DeleteDraft(MailDraftActionRequestDto request, CancellationToken ct)

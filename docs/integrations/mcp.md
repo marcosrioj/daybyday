@@ -30,7 +30,7 @@ Each permission is independent. An assistant sees only the tools that its permis
 | `mail:send`       | `mail_send`, `mail_reply`, `mail_forward`, `mail_draft_send`, `mail_draft_delete`, `mail_trash`                                                                                                                                                                                                                                                                                                                                    |
 | `mail:write`      | `mail_draft_create`, `mail_draft_update`, `mail_label_create`, `mail_label_update`, `mail_label_delete`, `mail_modify`                                                                                                                                                                                                                                                                                                             |
 
-`today_context`, `search_all` and `changes_since` cover several areas. They return the areas the connection may read and name the others in `skipped`. The mail permissions also need [mail to be allowed](mail.md) at the provider.
+`today_context`, `search_all` and `changes_since` cover several areas. They return the areas the connection may read and name the others in `skipped`. The mail permissions also need [mail to be allowed](mail.md) at the provider. Attaching a saved file of a task, event or question to an email also needs the permission to [read that file](mail.md#attach-files).
 
 ## Central memory
 

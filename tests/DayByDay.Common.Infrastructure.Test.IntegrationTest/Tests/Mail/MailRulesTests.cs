@@ -227,7 +227,10 @@ public sealed class MailRulesTests
     }
 
     private static MailRules.Attachment[] Attach(params MailAttachmentDto[] files) =>
-        MailRules.Validate(Draft("first@example.test") with { Attachments = files }).Attachments;
+        MailRules
+            .Validate(Draft("first@example.test") with { Attachments = files })
+            .Attachments.Select(upload => upload.File!)
+            .ToArray();
 
     private static string Rejected(params MailAttachmentDto[] files) =>
         Assert.Throws<ApiErrorException>(() => Attach(files)).Message;
@@ -275,6 +278,12 @@ public sealed class MailRulesTests
             new("broken.bin", Base64: "@@@"),
             new("typed.txt", "text/plain; charset=utf-8", Text: "a"),
             new("typed.txt", "text", Text: "a"),
+            new("both.txt", Text: "a", AttachmentId: "one"),
+            new(AttachmentId: "one", MessageId: "m1", PartId: "1"),
+            new(MessageId: "m1"),
+            new(PartId: "1"),
+            new("folder/report.txt", AttachmentId: "one"),
+            new(ContentType: "text", AttachmentId: "one"),
         ];
         foreach (var file in invalid)
         {
@@ -288,6 +297,37 @@ public sealed class MailRulesTests
         {
             Assert.Equal("blocked_mail_attachment", Rejected(new MailAttachmentDto(name, Base64: "YQ==")));
         }
+    }
+
+    [Fact]
+    public void ASavedFileIsNamedByWhereItIs()
+    {
+        var uploads = MailRules
+            .Validate(
+                Draft("first@example.test") with
+                {
+                    Attachments =
+                    [
+                        new(AttachmentId: "one"),
+                        new(" plan.pdf ", "Application/PDF", MessageId: "m1", PartId: "1.2"),
+                    ],
+                }
+            )
+            .Attachments;
+        Assert.All(uploads, upload => Assert.Null(upload.File));
+        Assert.Equal(
+            [
+                new MailRules.SavedFile("one", null, null, null, null),
+                new MailRules.SavedFile(null, "m1", "1.2", "plan.pdf", "application/pdf"),
+            ],
+            uploads.Select(upload => upload.Saved!)
+        );
+        Assert.Equal("invalid_mail", Rejected(new MailAttachmentDto(MessageId: "../m1", PartId: "1")));
+        Assert.Equal("invalid_mail", Rejected(new MailAttachmentDto(MessageId: "m1", PartId: "../1")));
+        Assert.Equal(
+            "blocked_mail_attachment",
+            Rejected(new MailAttachmentDto("a.exe", AttachmentId: "one"))
+        );
     }
 
     [Fact]

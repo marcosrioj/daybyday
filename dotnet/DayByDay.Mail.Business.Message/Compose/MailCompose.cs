@@ -155,23 +155,31 @@ internal static partial class MailCompose
             {
                 throw MailRules.TooLarge();
             }
-            var data = await MailProjection.Content(provider, token, original.Id, part, ct);
-            budget -= data.Length;
+            var file = await File(provider, token, original.Id, part, ct);
+            budget -= file.Data.Length;
             if (budget < 0)
             {
                 throw MailRules.TooLarge();
             }
-            files.Add(
-                new MailRules.Attachment(
-                    SafeName(part.Filename!),
-                    MailProjection.ContentType(part),
-                    data,
-                    Text: false
-                )
-            );
+            files.Add(file);
         }
         return files.ToArray();
     }
+
+    // One file of a message, with a name that is safe to send again.
+    public static async Task<MailRules.Attachment> File(
+        IMailProvider provider,
+        string token,
+        string messageId,
+        MailPart part,
+        CancellationToken ct
+    ) =>
+        new(
+            SafeName(part.Filename!),
+            MailProjection.ContentType(part),
+            await MailProjection.Content(provider, token, messageId, part, ct),
+            Text: false
+        );
 
     // The Message-ID without its angle brackets. Every provider has one, and every copy of a message keeps it.
     public static string? MessageId(MailPart? payload) =>

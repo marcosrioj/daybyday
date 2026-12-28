@@ -44,6 +44,7 @@ public static class ServiceCollectionExtensions
             },
             provider.GetRequiredService<TimeProvider>()
         ));
+        services.AddScoped<MailFiles>();
         services.AddScoped<MailHistory>();
         services.AddScoped<IMailService, MailService>();
         services

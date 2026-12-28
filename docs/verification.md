@@ -52,6 +52,7 @@ A search opens about 21 MiB of text in memory. With 100,000 questions and 200,00
 - **Encryption in the containers.** Its columns and grants came after the Compose and restore drills, and so did the text about `app/vault-key` in `./daybyday backup` and `restore`. The native drill covers the migrations, the grants, a new key and a restore of a backup from before it. No export was restored with the saved installation key.
 - **An outside review of the encryption.** The design follows published guidance and the tests cover its rules. Nobody else has reviewed it.
 - **Real providers.** No request reached Google, Gmail, Pub/Sub, OpenAI or Cloudflare. Sign-in, sync, mail and sorting ran against synthetic answers.
+- **Saved files in email on PostgreSQL 19.** Attaching a file by its ID came after the runs above. The .NET suite ran with it on PostgreSQL 16, where 7 tests fail with and without the change because that version lacks the `pg_unicode_fast` collation. The files came from synthetic answers, and the drills were not repeated.
 - **A real assistant.** OAuth and MCP were exercised by test clients only. How well a model works with the shorter tool descriptions, follows the instructions about the central memory and saves what a person says is not measured, and neither is which clients show the form.
 - **macOS, Safari, a real phone and screen readers.** Phones were checked with the WebKit engine and an emulated Android device only.
 - **A store other than the bundled MinIO.**

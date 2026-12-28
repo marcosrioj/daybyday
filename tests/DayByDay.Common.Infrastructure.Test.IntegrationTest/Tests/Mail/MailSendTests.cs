@@ -38,6 +38,7 @@ public sealed class MailSendTests : IDisposable
             .AddSingleton<IOpenAiService>(new OpenAiFake())
             .AddSingleton<ITasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
+            .AddSingleton<IAttachmentService>(new AttachmentsFake())
             .AddSingleton<IActivityService>(new ActivityFake())
             .AddSingleton<IChangeLog>(log)
             .BuildServiceProvider();

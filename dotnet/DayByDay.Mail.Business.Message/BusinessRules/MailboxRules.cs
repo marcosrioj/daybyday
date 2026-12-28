@@ -36,7 +36,7 @@ internal static partial class MailboxRules
         string[] Cc,
         string[] Bcc,
         string Body,
-        MailRules.Attachment[] Attachments
+        MailRules.Upload[] Attachments
     );
 
     public static Search Validate(MailSearchRequestDto request) =>

@@ -10,7 +10,7 @@ namespace DayByDay.Mail.Business.Message.Commands.UpdateMailDraft;
 
 // Replace a draft's recipients, text and files. Its conversation, reply headers and, unless replaced,
 // subject stay. The log compares the draft before and after the change.
-internal sealed class UpdateMailDraftCommandHandler(Mailboxes mailboxes, MailHistory history)
+internal sealed class UpdateMailDraftCommandHandler(Mailboxes mailboxes, MailFiles files, MailHistory history)
     : IRequestHandler<UpdateMailDraftCommand, bool>
 {
     public async Task<bool> Handle(UpdateMailDraftCommand command, CancellationToken ct)
@@ -29,6 +29,7 @@ internal sealed class UpdateMailDraftCommandHandler(Mailboxes mailboxes, MailHis
         var current = (await access.Provider.GetDraft(access.Token, id, full: true, ct)).Message!;
         var before = MailHistory.Snapshot(current);
         subject ??= before["Subject"] ?? "";
+        var attached = await files.Read(access, draft.Attachments, command.MissingScope, ct);
 
         ct.ThrowIfCancellationRequested();
         var raw = MailMime.Build(
@@ -38,7 +39,7 @@ internal sealed class UpdateMailDraftCommandHandler(Mailboxes mailboxes, MailHis
             draft.Bcc,
             subject,
             draft.Body,
-            draft.Attachments,
+            attached,
             MailCompose.KeepThreading(current.Payload)
         );
         await access.Provider.UpdateDraft(access.Token, id, raw, current.ThreadId, ct);
@@ -49,7 +50,7 @@ internal sealed class UpdateMailDraftCommandHandler(Mailboxes mailboxes, MailHis
             ["Bcc"] = MailHistory.Recipients(draft.Bcc),
             ["Subject"] = subject.Length == 0 ? null : subject,
             ["Body"] = draft.Body.Length == 0 ? null : draft.Body,
-            ["Attachments"] = MailHistory.Files(draft.Attachments),
+            ["Attachments"] = MailHistory.Files(attached),
         };
         var fields = new List<FieldChange> { new("Email draft", null, id) };
         fields.AddRange(before.Select(pair => new FieldChange(pair.Key, pair.Value, after[pair.Key])));

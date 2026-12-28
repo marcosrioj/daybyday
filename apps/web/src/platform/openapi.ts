@@ -7666,10 +7666,13 @@ export interface components {
       returnTo?: null | string;
     };
     MailAttachmentDto: {
-      fileName: string;
+      fileName?: null | string;
       contentType?: null | string;
       text?: null | string;
       base64?: null | string;
+      attachmentId?: null | string;
+      messageId?: null | string;
+      partId?: null | string;
     };
     MailFailureDto: {
       messageId: string;

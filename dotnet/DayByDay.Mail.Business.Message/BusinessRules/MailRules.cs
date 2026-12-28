@@ -16,6 +16,7 @@ internal static partial class MailRules
     public const int MaxSubject = 250;
     public const int MaxBody = 16_000;
     public const int MaxFileName = 200;
+    private const string Binary = "application/octet-stream";
 
     // Mail providers refuse these types, Gmail among them. See https://support.google.com/mail/answer/6590.
     private static readonly FrozenSet<string> Blocked = new[]
@@ -87,11 +88,23 @@ internal static partial class MailRules
         string[] Bcc,
         string Subject,
         string Body,
-        Attachment[] Attachments
+        Upload[] Attachments
     );
 
     // Text marks content supplied as UTF-8 text, which is labelled with its charset.
     public sealed record Attachment(string FileName, string ContentType, byte[] Data, bool Text);
+
+    // A file of a DayByDay record, or of a message by its part. MailFiles reads it. FileName and ContentType replace its own.
+    public sealed record SavedFile(
+        string? AttachmentId,
+        string? MessageId,
+        string? PartId,
+        string? FileName,
+        string? ContentType
+    );
+
+    // A checked file of a request: the file itself, or where it is saved. Exactly one is set.
+    public sealed record Upload(Attachment? File, SavedFile? Saved);
 
     public static Message Validate(MailSendRequestDto request)
     {
@@ -154,7 +167,7 @@ internal static partial class MailRules
         }
     }
 
-    internal static Attachment[] Attachments(MailAttachmentDto[]? values)
+    internal static Upload[] Attachments(MailAttachmentDto[]? values)
     {
         if (values == null)
         {
@@ -164,31 +177,43 @@ internal static partial class MailRules
         {
             throw InvalidAttachment($"Use at most {MailLimits.MaxAttachments} files.");
         }
-        var result = new List<Attachment>();
+        var result = new List<Upload>();
         long total = 0;
         foreach (var value in values)
         {
-            var name = value?.FileName?.Trim() ?? "";
+            var saved = value?.AttachmentId != null || value?.MessageId != null || value?.PartId != null;
+            var name = value?.FileName?.Trim();
             // Quotes, slashes and control characters could escape a MIME parameter or imply a path.
             // A trailing dot would hide the real extension from the check below.
             if (
                 value == null
-                || name.Length is 0 or > MaxFileName
-                || name.Any(c => char.IsControl(c) || c is '/' or '\\' or '"')
-                || name.EndsWith('.')
-                || value.Text != null == (value.Base64 != null)
+                || (name == null ? !saved : !ValidName(name))
+                || Sources(value) != 1
+                || (value.MessageId == null) != (value.PartId == null)
             )
             {
                 throw InvalidAttachment(
-                    $"Each file needs a name of 1 to {MaxFileName} characters without quotes or slashes, and either text or base64."
+                    $"Each file needs a name of 1 to {MaxFileName} characters without quotes or slashes, and either text or base64. A saved file needs attachmentId, or messageId with partId, instead and may leave out the name."
                 );
             }
-            if (Blocked.Contains(Path.GetExtension(name)))
+            if (name != null)
             {
-                throw new ApiErrorException("blocked_mail_attachment")
+                RequireAllowed(name);
+            }
+            var given = value.ContentType?.Trim().ToLowerInvariant();
+            if (given != null && !MediaType().IsMatch(given))
+            {
+                throw InvalidAttachment("contentType must be a media type, such as text/csv.");
+            }
+            if (saved)
+            {
+                if (value.MessageId != null)
                 {
-                    Details = new Dictionary<string, object?> { ["field"] = "attachments" },
-                };
+                    MailboxRules.MessageId(value.MessageId);
+                    MailboxRules.Part(value.PartId);
+                }
+                result.Add(new(null, new(value.AttachmentId, value.MessageId, value.PartId, name, given)));
+                continue;
             }
             if (value.Text?.Contains('\0') == true)
             {
@@ -209,20 +234,42 @@ internal static partial class MailRules
             {
                 throw TooLarge();
             }
-            var type = value.ContentType?.Trim().ToLowerInvariant()
-                ?? (
-                    Types.TryGetContentType(name, out var found) ? found
-                    : value.Text != null ? "text/plain"
-                    : "application/octet-stream"
-                );
-            if (!MediaType().IsMatch(type))
-            {
-                throw InvalidAttachment("contentType must be a media type, such as text/csv.");
-            }
-            result.Add(new Attachment(name, type, data, value.Text != null));
+            var type = given ?? TypeOf(name!) ?? (value.Text != null ? "text/plain" : Binary);
+            result.Add(new(new Attachment(name!, type, data, value.Text != null), null));
         }
         return result.ToArray();
     }
+
+    private static bool ValidName(string name) =>
+        name.Length is > 0 and <= MaxFileName
+        && !name.Any(c => char.IsControl(c) || c is '/' or '\\' or '"')
+        && !name.EndsWith('.');
+
+    // How many places a file names for its content.
+    private static int Sources(MailAttachmentDto value) =>
+        new[] { value.Text, value.Base64, value.AttachmentId, value.MessageId ?? value.PartId }.Count(
+            source => source != null
+        );
+
+    internal static void RequireAllowed(string name)
+    {
+        if (Blocked.Contains(Path.GetExtension(name)))
+        {
+            throw new ApiErrorException("blocked_mail_attachment")
+            {
+                Details = new Dictionary<string, object?> { ["field"] = "attachments" },
+            };
+        }
+    }
+
+    // The type of a file saved in DayByDay. One that says nothing useful gives way to the type of the extension.
+    internal static string StoredType(string name, string? saved)
+    {
+        var type = saved?.ToLowerInvariant();
+        return type != null && type != Binary && MediaType().IsMatch(type) ? type : TypeOf(name) ?? Binary;
+    }
+
+    private static string? TypeOf(string name) => Types.TryGetContentType(name, out var found) ? found : null;
 
     private static byte[] Decode(string base64)
     {

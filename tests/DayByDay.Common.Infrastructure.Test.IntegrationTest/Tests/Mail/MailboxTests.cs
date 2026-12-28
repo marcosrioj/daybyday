@@ -7,6 +7,7 @@ using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Mail.Business.Message.Sync;
+using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
@@ -26,6 +27,7 @@ public sealed class MailboxTests : IDisposable
     private static readonly Guid Someone = Guid.NewGuid();
     private readonly MemoryDocuments documents = new();
     private readonly GmailFake gmail = new();
+    private readonly AttachmentsFake files = new();
     private readonly ChangeLogFake log = new();
     private readonly MailCredentials credentials = new() { Modify = true };
     private readonly List<(string Method, string Url, string Type, byte[] Body)> requests = [];
@@ -46,6 +48,7 @@ public sealed class MailboxTests : IDisposable
             .AddSingleton<IOpenAiService>(new OpenAiFake())
             .AddSingleton<ITasksService>(planner)
             .AddSingleton<ICalendarService>(planner)
+            .AddSingleton<IAttachmentService>(files)
             .AddSingleton<IActivityService>(new ActivityFake())
             .AddSingleton<IChangeLog>(log)
             .BuildServiceProvider();
@@ -214,6 +217,119 @@ public sealed class MailboxTests : IDisposable
         var fields = changes.ToDictionary(change => change.Field, change => change.After);
         Assert.Equal("plan.csv (text/csv, 20 bytes)", fields["Attachments"]);
         Assert.Equal(("m1", "Sample event"), (fields["Forwarded message"], fields["Linked event"]));
+    }
+
+    [Fact]
+    public async Task SavedFilesAreSentWithTheNewOnesInTheOrderAsked()
+    {
+        routes["POST /upload/messages/send"] = () =>
+            GmailFake.Reply(new { id = "sent5", threadId = "thread5" });
+        files.Files["resume"] = ("Résumé.pdf", "application/octet-stream", [37, 80, 68, 70]);
+        files.Files["notes"] = ("notes.md", "text/markdown; charset=utf-8", "Olá"u8.ToArray());
+
+        await service.SendMessage(
+            new(
+                ["next@example.test"],
+                "Files",
+                "See the files.",
+                Attachments:
+                [
+                    new(AttachmentId: "resume"),
+                    new("new.txt", Text: "New."),
+                    new("renamed.csv", MessageId: "m1", PartId: "1"),
+                    new(AttachmentId: "notes"),
+                ]
+            ),
+            default
+        );
+
+        var raw = Encoding.UTF8.GetString(Assert.Single(requests).Body);
+        Assert.Contains("JVBERg==", raw);
+        Assert.Contains(Convert.ToBase64String(Encoding.UTF8.GetBytes(Csv)), raw);
+        Assert.Contains("Content-Type: text/markdown; charset=\"UTF-8\";", raw);
+        var (_, _, changes) = Assert.Single(log.Records);
+        Assert.Equal(
+            "Résumé.pdf (application/pdf, 4 bytes); new.txt (text/plain, 4 bytes); renamed.csv (text/csv, 20 bytes); notes.md (text/markdown, 4 bytes)",
+            changes.Single(change => change.Field == "Attachments").After
+        );
+    }
+
+    [Fact]
+    public async Task AReplyAndAForwardTakeSavedFiles()
+    {
+        routes["POST /upload/messages/send"] = () =>
+            GmailFake.Reply(new { id = "sent6", threadId = "threadm1" });
+        files.Files["resume"] = ("resume.pdf", "application/pdf", [37, 80, 68, 70]);
+
+        await service.Reply(new("m1", "Attached.", Attachments: [new(AttachmentId: "resume")]), default);
+        Assert.Contains("JVBERg==", Encoding.UTF8.GetString(requests[^1].Body));
+
+        // The files of the original come first, then the added ones.
+        await service.Forward(
+            new("m1", ["next@example.test"], Attachments: [new(AttachmentId: "resume")]),
+            default
+        );
+        Assert.Equal(
+            "plan.csv (text/csv, 20 bytes); resume.pdf (application/pdf, 4 bytes)",
+            log.Records[^1].Changes.Single(change => change.Field == "Attachments").After
+        );
+    }
+
+    [Fact]
+    public async Task ADraftKeepsTheFilesThatAnEditNames()
+    {
+        routes["GET /drafts/r-7"] = () =>
+            GmailFake.Reply(new { id = "r-7", message = Full("m1", subject: "Plan") });
+        routes["PUT /upload/drafts/r-7"] = () => GmailFake.Reply(new { id = "r-7" });
+        routes["POST /upload/drafts"] = () => GmailFake.Reply(new { id = "r-7" });
+        files.Files["resume"] = ("resume.pdf", "application/pdf", [37, 80, 68, 70]);
+
+        await service.CreateDraft(new("Text.", "Plan", Attachments: [new(AttachmentId: "resume")]), default);
+        Assert.Contains("JVBERg==", Encoding.UTF8.GetString(requests[^1].Body));
+
+        await service.UpdateDraft(
+            "r-7",
+            new("Edited.", Attachments: [new(MessageId: "m1", PartId: "1"), new(AttachmentId: "resume")]),
+            default
+        );
+        Assert.Equal(
+            (
+                "plan.csv (text/csv, 20 bytes)",
+                "plan.csv (text/csv, 20 bytes); resume.pdf (application/pdf, 4 bytes)"
+            ),
+            Pair(log.Records[^1].Changes, "Attachments")
+        );
+    }
+
+    [Fact]
+    public async Task ASavedFileThatCannotBeSentSendsNothing()
+    {
+        files.Files["program"] = ("setup.exe", "application/octet-stream", [77, 90]);
+        files.Files["large"] = ("large.bin", "", new byte[MailLimits.MaxAttachmentBytes]);
+        files.Files["question"] = ("answer.txt", "text/plain", [65]);
+        Task<string> Send(string? missingScope, params MailAttachmentDto[] attachments) =>
+            service.SendMessage(
+                new(["next@example.test"], "Files", "Text.", Attachments: attachments),
+                default,
+                missingScope
+            );
+
+        await Rejected("attachment_missing", () => Send(null, new MailAttachmentDto(AttachmentId: "gone")));
+        await Rejected("mail_missing", () => Send(null, new MailAttachmentDto(MessageId: "m1", PartId: "9")));
+        await Rejected("blocked_mail_attachment", () =>
+            Send(null, new MailAttachmentDto(AttachmentId: "program"))
+        );
+        await Rejected("mail_attachments_too_large", () =>
+            Send(null, new(AttachmentId: "large"), new("one.txt", Text: "1"))
+        );
+        await Rejected("mail_attachments_too_large", () =>
+            Send(null, new(AttachmentId: "large"), new(MessageId: "m1", PartId: "1"))
+        );
+        await Assert.ThrowsAsync<ApiErrorException>(() =>
+            Send("knowledge:read", new MailAttachmentDto(AttachmentId: "question"))
+        );
+        Assert.Empty(requests);
+        Assert.Empty(log.Records);
     }
 
     [Fact]

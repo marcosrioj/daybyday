@@ -10,7 +10,7 @@ namespace DayByDay.Mail.Business.Message.Commands.ForwardMail;
 
 // Forward once with the original headers, text and, by default, its files. The 10-file and 10 MiB bounds
 // cover the original files and any added ones together. A lost response is never retried.
-internal sealed class ForwardMailCommandHandler(Mailboxes mailboxes, MailHistory history)
+internal sealed class ForwardMailCommandHandler(Mailboxes mailboxes, MailFiles files, MailHistory history)
     : IRequestHandler<ForwardMailCommand, string>
 {
     public async Task<string> Handle(ForwardMailCommand command, CancellationToken ct)
@@ -26,7 +26,7 @@ internal sealed class ForwardMailCommandHandler(Mailboxes mailboxes, MailHistory
             ct
         );
         var original = await access.Provider.Get(access.Token, request.MessageId, ct);
-        var added = composed.Attachments;
+        var added = await files.Read(access, composed.Attachments, command.MissingScope, ct);
         var copied = request.IncludeAttachments
             ? await MailCompose.Files(
                 access.Provider,
@@ -36,8 +36,8 @@ internal sealed class ForwardMailCommandHandler(Mailboxes mailboxes, MailHistory
                 ct
             )
             : [];
-        MailRules.Attachment[] files = [.. copied, .. added];
-        if (files.Length > MailLimits.MaxAttachments)
+        MailRules.Attachment[] attached = [.. copied, .. added];
+        if (attached.Length > MailLimits.MaxAttachments)
         {
             throw MailRules.TooLarge();
         }
@@ -45,7 +45,15 @@ internal sealed class ForwardMailCommandHandler(Mailboxes mailboxes, MailHistory
         var body = MailCompose.Forwarded(composed.Body, original);
 
         ct.ThrowIfCancellationRequested();
-        var raw = MailMime.Build(access.Email, composed.To, composed.Cc, composed.Bcc, subject, body, files);
+        var raw = MailMime.Build(
+            access.Email,
+            composed.To,
+            composed.Cc,
+            composed.Bcc,
+            subject,
+            body,
+            attached
+        );
         var sent = await access.Provider.Send(access.Token, raw, ct);
         // The log keeps the user's note. The forwarded text stays in the mailbox.
         var fields = MailHistory.Outgoing(
@@ -55,7 +63,7 @@ internal sealed class ForwardMailCommandHandler(Mailboxes mailboxes, MailHistory
             composed.Bcc,
             subject,
             composed.Body,
-            files
+            attached
         );
         fields.Add(new("Forwarded message", null, original.Id));
         if (link.Linked != null)
