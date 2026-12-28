@@ -25,14 +25,14 @@ internal sealed class GetMailAttachmentQueryHandler(Mailboxes mailboxes)
             .AttachmentParts(message.Payload)
             .FirstOrDefault(part => part.PartId == partId)
             ?? throw new ApiErrorException("mail_missing", 404);
-        if (part.Body!.Size > MailLimits.MaxAttachmentBytes)
+        if (part.Body!.Size > MailLimits.MaxReadBytes)
         {
-            throw MailRules.TooLarge();
+            throw MailRules.TooLarge("A file can be read up to 10 MiB.");
         }
         var data = await MailProjection.Content(access.Provider, access.Token, id, part, ct);
-        if (data.Length > MailLimits.MaxAttachmentBytes)
+        if (data.Length > MailLimits.MaxReadBytes)
         {
-            throw MailRules.TooLarge();
+            throw MailRules.TooLarge("A file can be read up to 10 MiB.");
         }
         var type = MailProjection.ContentType(part);
         var (text, base64) = MailProjection.Encode(type, data);

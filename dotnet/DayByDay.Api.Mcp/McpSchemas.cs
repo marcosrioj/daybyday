@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
+using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Security.Business.Session.Activity;
 using ModelContextProtocol.Protocol;
@@ -171,7 +172,7 @@ internal static class McpSchemas
             }
             Items(tool, prefix + "cc", null, 50);
             Items(tool, prefix + "bcc", null, 50);
-            Items(tool, prefix + "attachments", null, 10);
+            Items(tool, prefix + "attachments", null, MailLimits.MaxAttachments);
             Text(tool, prefix + "attachments[].fileName", 1, 200);
         }
 

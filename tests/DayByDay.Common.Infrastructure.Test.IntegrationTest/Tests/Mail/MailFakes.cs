@@ -8,6 +8,7 @@ using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Mail.Business.Message.Google;
 using DayByDay.Models.Assistant.Dtos.OpenAi;
 using DayByDay.Models.Planning.Dtos.Calendar;
+using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -433,4 +434,48 @@ internal sealed class ChangeLogFake : IChangeLog
         Records.Add((action, target, changes));
         return Task.CompletedTask;
     }
+}
+
+// Files saved in DayByDay, by ID. The one named "question" belongs to a question.
+internal sealed class AttachmentsFake : IAttachmentService
+{
+    public Dictionary<string, (string FileName, string ContentType, byte[] Content)> Files { get; } = [];
+    public List<string> Reads { get; } = [];
+
+    public Task<AttachmentContentDto> Read(string attachmentId, string? missingScope, CancellationToken ct)
+    {
+        Reads.Add(attachmentId);
+        if (attachmentId == "question" && missingScope != null)
+        {
+            throw ApiErrorException.MissingScope(missingScope);
+        }
+        if (!Files.TryGetValue(attachmentId, out var file))
+        {
+            throw new ApiErrorException("attachment_missing", 404);
+        }
+        var info = new AttachmentDto(
+            attachmentId,
+            attachmentId == "question" ? "question" : "task",
+            "owner",
+            file.FileName,
+            file.ContentType,
+            file.Content.Length,
+            "",
+            DateTimeOffset.UnixEpoch
+        );
+        return Task.FromResult(new AttachmentContentDto(info, Convert.ToBase64String(file.Content)));
+    }
+
+    public Task<string> Add(
+        string kind,
+        string ownerId,
+        AttachmentCreateRequestDto file,
+        CancellationToken ct
+    ) => throw new NotSupportedException();
+
+    public Task<AttachmentDto[]> List(string kind, string ownerId, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<bool> Delete(string attachmentId, string? missingScope, CancellationToken ct) =>
+        throw new NotSupportedException();
 }

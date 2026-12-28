@@ -7,7 +7,7 @@ public interface IMailService
     Task<MailStatusDto> Status(CancellationToken ct);
     Task<MailNotificationDto[]> Notifications(CancellationToken ct);
     Task<bool> MarkNotificationsRead(MailNotificationsReadRequestDto request, CancellationToken ct);
-    Task<string> SendMessage(MailSendRequestDto request, CancellationToken ct);
+    Task<string> SendMessage(MailSendRequestDto request, CancellationToken ct, string? missingScope = null);
     Task<bool> Configure(MailSettingsRequestDto request, CancellationToken ct);
     Task<bool> Watch(CancellationToken ct);
     Task<bool> StopWatch(CancellationToken ct);
@@ -22,14 +22,24 @@ public interface IMailService
     Task<MailDraftPageDto> Drafts(MailDraftSearchRequestDto request, CancellationToken ct);
     Task<MailDraftDto> GetDraft(string id, CancellationToken ct);
 
+    // missingScope is the permission that a file of a question needs and the caller does not hold.
     // Send in a conversation or pass a message on. These need the original send permission.
-    Task<string> Reply(MailReplyRequestDto request, CancellationToken ct);
-    Task<string> Forward(MailForwardRequestDto request, CancellationToken ct);
+    Task<string> Reply(MailReplyRequestDto request, CancellationToken ct, string? missingScope = null);
+    Task<string> Forward(MailForwardRequestDto request, CancellationToken ct, string? missingScope = null);
 
     // Drafts, labels and mailbox changes need the Gmail management permission.
     Task<string> SendDraft(MailDraftActionRequestDto request, CancellationToken ct);
-    Task<string> CreateDraft(MailDraftCreateRequestDto request, CancellationToken ct);
-    Task<bool> UpdateDraft(string id, MailDraftUpdateRequestDto request, CancellationToken ct);
+    Task<string> CreateDraft(
+        MailDraftCreateRequestDto request,
+        CancellationToken ct,
+        string? missingScope = null
+    );
+    Task<bool> UpdateDraft(
+        string id,
+        MailDraftUpdateRequestDto request,
+        CancellationToken ct,
+        string? missingScope = null
+    );
     Task<bool> DeleteDraft(MailDraftActionRequestDto request, CancellationToken ct);
     Task<string> CreateLabel(MailLabelCreateRequestDto request, CancellationToken ct);
     Task<bool> UpdateLabel(string id, MailLabelUpdateRequestDto request, CancellationToken ct);

@@ -8,7 +8,7 @@ using MediatR;
 namespace DayByDay.Mail.Business.Message.Commands.SendMail;
 
 // Send once from the user's mailbox. A linked record is read first so its history is exact.
-internal sealed class SendMailCommandHandler(Mailboxes mailboxes, MailHistory history)
+internal sealed class SendMailCommandHandler(Mailboxes mailboxes, MailFiles files, MailHistory history)
     : IRequestHandler<SendMailCommand, string>
 {
     public async Task<string> Handle(SendMailCommand command, CancellationToken ct)
@@ -17,6 +17,7 @@ internal sealed class SendMailCommandHandler(Mailboxes mailboxes, MailHistory hi
         var message = MailRules.Validate(request);
         var access = await mailboxes.Require(ct);
         var link = await history.Open(request.ListId, request.TaskId, request.EventId, "mail", ct);
+        var attached = await files.Read(access, message.Attachments, files.Current, command.MissingScope, ct);
 
         ct.ThrowIfCancellationRequested();
         var raw = MailMime.Build(
@@ -26,7 +27,7 @@ internal sealed class SendMailCommandHandler(Mailboxes mailboxes, MailHistory hi
             message.Bcc,
             message.Subject,
             message.Body,
-            message.Attachments
+            attached
         );
         var sent = await access.Provider.Send(access.Token, raw, ct);
         var fields = MailHistory.Outgoing(
@@ -36,7 +37,7 @@ internal sealed class SendMailCommandHandler(Mailboxes mailboxes, MailHistory hi
             message.Bcc,
             message.Subject,
             message.Body,
-            message.Attachments
+            attached
         );
         if (link.Linked != null)
         {

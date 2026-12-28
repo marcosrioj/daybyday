@@ -13,6 +13,8 @@ public static class Variables
     public const string UserTasks = "ENV_USER_TASKS";
     public const string UserEvents = "ENV_USER_EVENTS";
     public const string UserBackups = "ENV_USER_BACKUPS";
+    public const string MailFiles = "ENV_MAIL_FILES";
+    public const string MailFilesMib = "ENV_MAIL_FILES_MIB";
     public const string OAuth = "ENV_OAUTH";
     public const string Sync = "ENV_SYNC";
     public const string SyncWebhook = "ENV_SYNC_WEBHOOK";
@@ -26,6 +28,7 @@ public static class Variables
 
     public const string SignupGroup = "Sign-up";
     public const string LimitsGroup = "User limits";
+    public const string MailGroup = "Email attachments";
     public const string AssistantsGroup = "Assistant access";
     public const string SyncGroup = "Task and calendar sync";
     public const string GmailGroup = "Gmail notifications";
@@ -93,6 +96,26 @@ public static class Variables
             "Backup archives each user may keep (at most 100). 0 means 100.",
             0,
             10_000_000
+        ),
+        new(
+            MailFiles,
+            MailGroup,
+            VariableKind.Count,
+            "10",
+            "The most files one email or draft carries (1 to 50).",
+            1,
+            50,
+            Clamp: true
+        ),
+        new(
+            MailFilesMib,
+            MailGroup,
+            VariableKind.Count,
+            "10",
+            "The most MiB the files of one email or draft hold together (1 to 17). Gmail refuses larger messages.",
+            1,
+            17,
+            Clamp: true
         ),
         new(
             OAuth,

@@ -3,4 +3,6 @@ using MediatR;
 
 namespace DayByDay.Mail.Business.Message.Commands.ReplyMail;
 
-internal sealed record ReplyMailCommand(MailReplyRequestDto Request) : IRequest<string>;
+// MissingScope is the permission that a file of a question needs and the caller does not hold.
+internal sealed record ReplyMailCommand(MailReplyRequestDto Request, string? MissingScope = null)
+    : IRequest<string>;

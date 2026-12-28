@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 using DayByDay.Mail.Business.Message.BusinessRules;
 using DayByDay.Mail.Business.Message.Mailbox;
 using DayByDay.Mail.Business.Message.Projections;
-using DayByDay.Models.Mail.Constants;
 
 namespace DayByDay.Mail.Business.Message.Compose;
 
@@ -144,6 +143,7 @@ internal static partial class MailCompose
         IMailProvider provider,
         string token,
         MailItem original,
+        MailFiles.Limits limits,
         long budget,
         CancellationToken ct
     )
@@ -151,27 +151,35 @@ internal static partial class MailCompose
         var files = new List<MailRules.Attachment>();
         foreach (var part in MailProjection.AttachmentParts(original.Payload))
         {
-            if (files.Count == MailLimits.MaxAttachments || part.Body!.Size > budget)
+            if (files.Count == limits.Files || part.Body!.Size > budget)
             {
-                throw MailRules.TooLarge();
+                throw limits.Exceeded();
             }
-            var data = await MailProjection.Content(provider, token, original.Id, part, ct);
-            budget -= data.Length;
+            var file = await File(provider, token, original.Id, part, ct);
+            budget -= file.Data.Length;
             if (budget < 0)
             {
-                throw MailRules.TooLarge();
+                throw limits.Exceeded();
             }
-            files.Add(
-                new MailRules.Attachment(
-                    SafeName(part.Filename!),
-                    MailProjection.ContentType(part),
-                    data,
-                    Text: false
-                )
-            );
+            files.Add(file);
         }
         return files.ToArray();
     }
+
+    // One file of a message, with a name that is safe to send again.
+    public static async Task<MailRules.Attachment> File(
+        IMailProvider provider,
+        string token,
+        string messageId,
+        MailPart part,
+        CancellationToken ct
+    ) =>
+        new(
+            SafeName(part.Filename!),
+            MailProjection.ContentType(part),
+            await MailProjection.Content(provider, token, messageId, part, ct),
+            Text: false
+        );
 
     // The Message-ID without its angle brackets. Every provider has one, and every copy of a message keeps it.
     public static string? MessageId(MailPart? payload) =>

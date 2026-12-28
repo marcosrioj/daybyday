@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Models.Security.Constants;
 using ModelContextProtocol.Server;
 
 namespace DayByDay.Api.Mcp;
@@ -9,7 +11,23 @@ internal sealed class MailTools
 {
     private const string QueryHint =
         "The search syntax of the mailbox. In Gmail: from:name@example.com is:unread newer_than:7d has:attachment.";
-    private const string FilesHint = "A file has a fileName and either text, in UTF-8, or base64.";
+    private const string FilesHint =
+        "A new file has a fileName and either text, in UTF-8, or base64. "
+        + "A saved one has only its attachmentId from attachments_list, or the messageId and partId of a file in mail_get.";
+
+    // A file of a task or event needs planning:read, as attachment_get does, and one of a question also knowledge:read.
+    // The answer is the scope for a question that the connection does not hold, or null.
+    private static string? FileScope(McpInvocation call, MailAttachmentDto[]? files)
+    {
+        if (
+            files?.Any(file => file?.AttachmentId != null) == true
+            && !call.Scopes.Contains(McpScopes.PlanningRead)
+        )
+        {
+            throw ApiErrorException.MissingScope(McpScopes.PlanningRead);
+        }
+        return call.Scopes.Contains(McpScopes.KnowledgeRead) ? null : McpScopes.KnowledgeRead;
+    }
 
     [McpServerTool(
         Name = "mail_send",
@@ -28,7 +46,7 @@ internal sealed class MailTools
         string detail,
         CancellationToken ct,
         string? idempotencyKey = null
-    ) => call.SentMail(await service.SendMessage(email, ct));
+    ) => call.SentMail(await service.SendMessage(email, ct, FileScope(call, email.Attachments)));
 
     [McpServerTool(
         Name = "mail_search",
@@ -216,7 +234,7 @@ internal sealed class MailTools
         string detail,
         CancellationToken ct,
         string? idempotencyKey = null
-    ) => call.SentMail(await service.Reply(reply, ct), "Reply sent");
+    ) => call.SentMail(await service.Reply(reply, ct, FileScope(call, reply.Attachments)), "Reply sent");
 
     [McpServerTool(
         Name = "mail_forward",
@@ -236,7 +254,11 @@ internal sealed class MailTools
         string detail,
         CancellationToken ct,
         string? idempotencyKey = null
-    ) => call.SentMail(await service.Forward(forward, ct), "Message forwarded");
+    ) =>
+        call.SentMail(
+            await service.Forward(forward, ct, FileScope(call, forward.Attachments)),
+            "Message forwarded"
+        );
 
     [McpServerTool(
         Name = "mail_draft_send",
@@ -279,7 +301,7 @@ internal sealed class MailTools
         [Description(FilesHint)] MailDraftCreateRequestDto draft,
         string detail,
         CancellationToken ct
-    ) => call.CreatedDraft(await service.CreateDraft(draft, ct));
+    ) => call.CreatedDraft(await service.CreateDraft(draft, ct, FileScope(call, draft.Attachments)));
 
     [McpServerTool(
         Name = "mail_draft_update",
@@ -290,7 +312,8 @@ internal sealed class MailTools
     )]
     [Description(
         "Replace the recipients, text and files of a draft. "
-            + "Send everything that should stay, except a subject that does not change."
+            + "Send everything that should stay, except a subject that does not change, "
+            + "and name a file that stays by its messageId and partId from mail_draft_get."
     )]
     public static async Task<bool> UpdateDraft(
         IMailService service,
@@ -302,7 +325,7 @@ internal sealed class MailTools
     )
     {
         call.Outcome = "Draft updated.";
-        return await service.UpdateDraft(draftId, draft, ct);
+        return await service.UpdateDraft(draftId, draft, ct, FileScope(call, draft.Attachments));
     }
 
     [McpServerTool(

@@ -119,6 +119,44 @@ public sealed partial class McpTransportTests
         Assert.Contains("blocks this file type", activity.Last.Outcome);
     }
 
+    [Fact]
+    public async Task ASavedFileNeedsThePermissionToReadIt()
+    {
+        const string detail = "The user asked to send the saved file.";
+        object Email(object file) =>
+            new
+            {
+                to = new[] { "recipient@example.test" },
+                subject = "Sample files",
+                body = "Synthetic body.",
+                attachments = new[] { file },
+            };
+        var saved = Email(new { attachmentId = "8f7f7a52-5f0f-4a53-9d0a-0f3f3a1b2c4d" });
+
+        Configure(McpScopes.MailSend);
+        var refused = await Tool("mail_send", new { email = saved, detail });
+        Assert.True(refused.GetProperty("isError").GetBoolean());
+        Assert.Equal("failed", activity.Last.Status);
+        Assert.Contains(McpScopes.PlanningRead, refused.GetRawText());
+        Assert.Null(mail.Sent);
+
+        // The files of tasks and events are readable now. Those of a question still name the scope that is missing.
+        Configure(McpScopes.MailSend, McpScopes.PlanningRead);
+        await Tool("mail_send", new { email = saved, detail });
+        Assert.Equal("8f7f7a52-5f0f-4a53-9d0a-0f3f3a1b2c4d", mail.Sent!.Attachments![0].AttachmentId);
+        Assert.Null(mail.Sent.Attachments[0].FileName);
+        Assert.Equal(McpScopes.KnowledgeRead, mail.MissingScope);
+
+        Configure(McpScopes.MailSend, McpScopes.PlanningRead, McpScopes.KnowledgeRead);
+        await Tool("mail_send", new { email = saved, detail });
+        Assert.Null(mail.MissingScope);
+
+        // A file of a message needs nothing more, as when a message is forwarded with its files.
+        Configure(McpScopes.MailSend);
+        await Tool("mail_send", new { email = Email(new { messageId = "msg1", partId = "1" }), detail });
+        Assert.Equal(("msg1", "1"), (mail.Sent.Attachments![0].MessageId, mail.Sent.Attachments[0].PartId));
+    }
+
     private static readonly string[] MailReadTools =
     [
         "mail_search",
@@ -426,10 +464,16 @@ public sealed partial class McpTransportTests
     {
         public MailSendRequestDto? Sent { get; private set; }
         public int Sends { get; private set; }
+        public string? MissingScope { get; private set; }
         public ApiErrorException? Failure { get; set; }
 
-        public Task<string> SendMessage(MailSendRequestDto request, CancellationToken ct)
+        public Task<string> SendMessage(
+            MailSendRequestDto request,
+            CancellationToken ct,
+            string? missingScope = null
+        )
         {
+            MissingScope = missingScope;
             Sends++;
             if (Failure != null)
             {
@@ -533,20 +577,33 @@ public sealed partial class McpTransportTests
         public Task<MailDraftDto> GetDraft(string id, CancellationToken ct) =>
             Record(id, new MailDraftDto(id, Full("msg3")));
 
-        public Task<string> Reply(MailReplyRequestDto request, CancellationToken ct) =>
-            Record(request, "msg4");
+        public Task<string> Reply(
+            MailReplyRequestDto request,
+            CancellationToken ct,
+            string? missingScope = null
+        ) => Record(request, "msg4");
 
-        public Task<string> Forward(MailForwardRequestDto request, CancellationToken ct) =>
-            Record(request, "msg5");
+        public Task<string> Forward(
+            MailForwardRequestDto request,
+            CancellationToken ct,
+            string? missingScope = null
+        ) => Record(request, "msg5");
 
         public Task<string> SendDraft(MailDraftActionRequestDto request, CancellationToken ct) =>
             Record(request, "msg6");
 
-        public Task<string> CreateDraft(MailDraftCreateRequestDto request, CancellationToken ct) =>
-            Record(request, "r-7");
+        public Task<string> CreateDraft(
+            MailDraftCreateRequestDto request,
+            CancellationToken ct,
+            string? missingScope = null
+        ) => Record(request, "r-7");
 
-        public Task<bool> UpdateDraft(string id, MailDraftUpdateRequestDto request, CancellationToken ct) =>
-            Record((id, request), true);
+        public Task<bool> UpdateDraft(
+            string id,
+            MailDraftUpdateRequestDto request,
+            CancellationToken ct,
+            string? missingScope = null
+        ) => Record((id, request), true);
 
         public Task<bool> DeleteDraft(MailDraftActionRequestDto request, CancellationToken ct) =>
             Record(request, true);

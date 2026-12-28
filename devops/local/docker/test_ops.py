@@ -504,6 +504,8 @@ class InfrastructureTests(unittest.TestCase):
                     "ENV_USER_TASKS",
                     "ENV_USER_EVENTS",
                     "ENV_USER_BACKUPS",
+                    "ENV_MAIL_FILES",
+                    "ENV_MAIL_FILES_MIB",
                     "ENV_GMAIL_TOPIC",
                     "ENV_GMAIL_SUBSCRIPTION",
                     "ENV_GMAIL_SERVICE_ACCOUNT",

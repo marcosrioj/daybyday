@@ -9,7 +9,7 @@ namespace DayByDay.Mail.Business.Message.Commands.ReplyMail;
 
 // Reply once in the original conversation. Recipients, subject and threading headers come from the
 // original message, read from the mailbox just before sending. A lost response is never retried.
-internal sealed class ReplyMailCommandHandler(Mailboxes mailboxes, MailHistory history)
+internal sealed class ReplyMailCommandHandler(Mailboxes mailboxes, MailFiles files, MailHistory history)
     : IRequestHandler<ReplyMailCommand, string>
 {
     public async Task<string> Handle(ReplyMailCommand command, CancellationToken ct)
@@ -36,29 +36,19 @@ internal sealed class ReplyMailCommandHandler(Mailboxes mailboxes, MailHistory h
         }
         MailRules.Recipients(to, cc, bcc);
         var body = request.Quote ? MailCompose.Quote(composed.Body, original) : composed.Body;
+        var attached = await files.Read(
+            access,
+            composed.Attachments,
+            files.Current,
+            command.MissingScope,
+            ct
+        );
 
         ct.ThrowIfCancellationRequested();
-        var raw = MailMime.Build(
-            access.Email,
-            to,
-            cc,
-            bcc,
-            reply.Subject,
-            body,
-            composed.Attachments,
-            reply.Headers
-        );
+        var raw = MailMime.Build(access.Email, to, cc, bcc, reply.Subject, body, attached, reply.Headers);
         var sent = await access.Provider.Send(access.Token, raw, ct, original.ThreadId);
         // The log keeps the user's own text. The quoted original stays in the mailbox.
-        var fields = MailHistory.Outgoing(
-            access.Email,
-            to,
-            cc,
-            bcc,
-            reply.Subject,
-            composed.Body,
-            composed.Attachments
-        );
+        var fields = MailHistory.Outgoing(access.Email, to, cc, bcc, reply.Subject, composed.Body, attached);
         fields.Add(new("In reply to", null, original.Id));
         if (request.Quote)
         {

@@ -8,7 +8,7 @@ using MediatR;
 namespace DayByDay.Mail.Business.Message.Commands.CreateMailDraft;
 
 // Save a draft without sending it. A reply draft joins the original conversation.
-internal sealed class CreateMailDraftCommandHandler(Mailboxes mailboxes, MailHistory history)
+internal sealed class CreateMailDraftCommandHandler(Mailboxes mailboxes, MailFiles files, MailHistory history)
     : IRequestHandler<CreateMailDraftCommand, string>
 {
     public async Task<string> Handle(CreateMailDraftCommand command, CancellationToken ct)
@@ -33,6 +33,7 @@ internal sealed class CreateMailDraftCommandHandler(Mailboxes mailboxes, MailHis
             }
         }
         MailRules.Recipients(to, draft.Cc, draft.Bcc);
+        var attached = await files.Read(access, draft.Attachments, files.Current, command.MissingScope, ct);
 
         ct.ThrowIfCancellationRequested();
         var raw = MailMime.Build(
@@ -42,7 +43,7 @@ internal sealed class CreateMailDraftCommandHandler(Mailboxes mailboxes, MailHis
             draft.Bcc,
             subject!,
             draft.Body,
-            draft.Attachments,
+            attached,
             headers
         );
         var id = await access.Provider.CreateDraft(access.Token, raw, thread, ct);
@@ -53,7 +54,7 @@ internal sealed class CreateMailDraftCommandHandler(Mailboxes mailboxes, MailHis
             draft.Bcc,
             subject!,
             draft.Body,
-            draft.Attachments
+            attached
         );
         if (request.ReplyToMessageId != null)
         {

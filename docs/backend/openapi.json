@@ -9975,13 +9975,13 @@
         }
       },
       "MailAttachmentDto": {
-        "required": [
-          "fileName"
-        ],
         "type": "object",
         "properties": {
           "fileName": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "contentType": {
             "type": [
@@ -9996,6 +9996,24 @@
             ]
           },
           "base64": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attachmentId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "messageId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partId": {
             "type": [
               "null",
               "string"
