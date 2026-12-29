@@ -2,6 +2,8 @@
 
 import argparse
 import base64
+import hashlib
+import hmac
 import http.client
 import io
 import json
@@ -27,10 +29,18 @@ MCP_PORT = 18081
 MCP_HOST = "mcp.example.com"
 WEB_HOST = "web.example.com"
 EMAIL = "daybyday.fixture@gmail.com"
+# The access to Twilio of this check. Nothing here can reach Twilio, and no such account exists.
+TWILIO = dict(
+    zip(
+        cli.TWILIO_KEYS,
+        ("AC" + "0" * 32, "SK" + "0" * 32, "synthetic-api-secret", "synthetic-signing-secret"),
+        strict=True,
+    )
+)
 # An address in the right shape that belongs to nobody in this installation.
 OTHER_ADDRESS = "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22"
 # Every tool that the planning, activity and knowledge scopes open.
-TOOLS = 41
+TOOLS = 43
 SCOPES = tuple(
     f"{name}:{mode}" for name in ("planning", "activity", "knowledge") for mode in ("read", "write")
 )
@@ -168,7 +178,7 @@ class Client:
                                 cookies.pop(key, None)
             if status in (301, 302):
                 return response.getheader("Location")
-            if response.getheader("Content-Type", "").startswith("text/html"):
+            if response.getheader("Content-Type", "").startswith(("text/html", "text/xml")):
                 return payload
             if path in (self.address, OTHER_ADDRESS) and response.status == 401:
                 # An address points to its own metadata, which is how a client finds the sign-in page.
@@ -223,13 +233,23 @@ class Client:
             return None
         cli.check(bool(result.get("isError")) == failure, f"Unexpected result for {name}.")
         interaction = str(uuid.UUID(result["_meta"]["interactionId"]))
-        if failure:
-            return None, interaction
-        text = result["content"][0]["text"]
+        # A refusal has its message first and the stable code after it.
+        text = result["content"][1 if failure else 0]["text"]
         try:
             return json.loads(text), interaction
         except json.JSONDecodeError:
             return text, interaction
+
+
+def instructions(client):
+    return client.rpc(
+        "initialize",
+        {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "fixture", "version": "1"},
+        },
+    )["instructions"]
 
 
 def check_access(client):
@@ -285,15 +305,12 @@ def check_access(client):
         client.request(path, {}, bearer=True, connector=True, status=403)
     client.rpc("tools/list", {}, status=403, connector=True, headers={"Cookie": "fixture=1"})
     client.rpc("tools/list", {}, status=403, headers={"Origin": "https://other.example"})
-    result = client.rpc(
-        "initialize",
-        {
-            "protocolVersion": "2025-11-25",
-            "capabilities": {},
-            "clientInfo": {"name": "fixture", "version": "1"},
-        },
+    # The instructions name only the tools that a connection may use, and this one may not write.
+    guidance = instructions(client)
+    cli.check(
+        "changes_since" in guidance and "activity_append" not in guidance,
+        "Unexpected instructions for a connection that only reads.",
     )
-    cli.check("activity_append" in result["instructions"], "Missing interaction instructions.")
     # The address answers on local HTTPS and on the public hostname alike.
     for connector in (False, True):
         tools = client.rpc("tools/list", {}, connector=connector)
@@ -337,6 +354,7 @@ def check_access(client):
     client.rpc("tools/list", {}, status=401)
     client.rpc("tools/list", {}, status=401, headers={"Authorization": "Bearer " + first})
     client.assistant(SCOPES)
+    cli.check("activity_append" in instructions(client), "Missing interaction instructions.")
 
 
 def check_planning_and_activity(client):
@@ -355,7 +373,8 @@ def check_planning_and_activity(client):
         "dueDate": None,
         "completed": False,
     }
-    client.tool("task_create", task=draft, expected=422)
+    refused, _ = client.tool("task_create", task=draft, failure=True)
+    cli.check(refused["code"] == "VALIDATION_ERROR", "A write without a reason was not refused.")
     # Tasks are local records now, so a refusal needs a list that does not exist.
     _, failed = client.tool(
         "task_create",
@@ -386,7 +405,8 @@ def check_planning_and_activity(client):
         and all(row["status"] == "succeeded" and row["finishedUtc"] for row in rows),
         "Expected the original record and its new detail.",
     )
-    client.tool("activity_list", unknown="failed", expected=422)
+    refused, _ = client.tool("activity_list", unknown="failed", failure=True)
+    cli.check(refused["code"] == "VALIDATION_ERROR", "An unknown argument was not refused.")
     rows = client.tool("activity_list", source="mcp", action="task_create", status="failed")[0][
         "items"
     ]
@@ -665,6 +685,87 @@ def check_push(client, web_host, token):
     cli.check(client.request(path, push, connector=True, headers=headers) is True, "Push rejected.")
 
 
+def check_sms(client, web_host):
+    print("Checking the routes for text messages.")
+    page = client.browser("/api/admin/sms")
+    ready = {item["code"]: item["ready"] for item in page["checks"]}
+    cli.check(
+        page["mode"] == "disabled"
+        and page["held"] is False
+        and all(ready[name] for name in ("credentials", "signing", "hostname", "installation"))
+        and not ready["line"]
+        and page["endpoints"]["inboundUrl"] == f"https://{MCP_HOST}/api/sms/inbound"
+        and not any(value in json.dumps(page) for value in TWILIO.values()),
+        "Unexpected state of text messages in Admin.",
+    )
+    # Outside the numbers that are reserved for fiction, which the app refuses for a real line.
+    number, service = "+16045550200", "MG" + "0" * 32
+    client.browser(
+        "/api/admin/sms/lines",
+        {
+            "provider": "twilio",
+            "label": "Sample",
+            "number": number,
+            "phoneSid": "PN" + "0" * 32,
+            "serviceSid": service,
+        },
+        status=201,
+    )
+    path = "/api/sms/inbound"
+    message = {
+        "AccountSid": TWILIO["ENV_TWILIO_ACCOUNT_SID"],
+        "ApiVersion": "2010-04-01",
+        "Body": "STOP",
+        "From": "+14165550142",
+        "MessageSid": "SM" + "0" * 32,
+        "MessagingServiceSid": service,
+        "NumMedia": "0",
+        "NumSegments": "1",
+        "To": number,
+        "UnknownField": "kept in the signature",
+    }
+
+    def signed(target, fields, host=MCP_HOST):
+        # What Twilio signs: the public address, then the name and value of every field in order.
+        text = f"https://{host}{target}" + "".join(a + b for a, b in sorted(fields.items()))
+        secret = TWILIO["ENV_TWILIO_SIGNING_SECRET"].encode()
+        digest = hmac.new(secret, text.encode(), hashlib.sha1).digest()
+        return {"X-Twilio-Signature": base64.b64encode(digest).decode()}
+
+    def post(target, fields, status=200, **options):
+        return client.request(target, fields, connector=True, form=True, status=status, **options)
+
+    for target in cli.SMS_PATHS:
+        refused = post(target, {"Body": ""}, 401)
+        cli.check(refused["errorCode"] == "access_denied", "Unexpected refusal.")
+    # Twice, as a provider that saw no answer does. Then altered, signed for another address, and on the browser host.
+    for _ in range(2):
+        answer = post(path, message, headers=signed(path, message))
+        cli.check(answer == "<Response/>", "Unexpected answer to a signed message.")
+    post(path, {**message, "Body": "START"}, 401, headers=signed(path, message))
+    post(path, message, 401, headers=signed(path, message, "other.example.com"))
+    post(path + "/", message, 403, headers=signed(path + "/", message))
+    if web_host != MCP_HOST:
+        headers = {**signed(path, message, web_host), "Host": web_host}
+        post(path, message, 403, headers=headers)
+    # A message that this installation never sent changes nothing.
+    report = {
+        "AccountSid": TWILIO["ENV_TWILIO_ACCOUNT_SID"],
+        "MessageSid": "SM" + "1" * 32,
+        "MessageStatus": "delivered",
+    }
+    target = "/api/sms/status/" + "a" * 32
+    post(target, report, headers=signed(target, report))
+    (line,) = client.browser("/api/admin/sms")["lines"]
+    cli.check(
+        line["lastInboundUtc"] is not None
+        and number[2:] not in json.dumps(line)
+        and line["registration"] == "unverified"
+        and line["optOutReady"] is False,
+        "The signed message was not saved, or a new number is ready by itself.",
+    )
+
+
 def fixture(home):
     # Trust this certificate in the isolated test app only. The app has no egress
     # and its only peer handles both token exchange and signature verification keys.
@@ -706,6 +807,7 @@ def run(home, *, database_only, origin_port):
             "ENV_OPENAI_API_KEY": "sk-synthetic-placeholder-0000000000",
             "ENV_OPENAI_MODEL": "sample-model",
             "ENV_OPENAI_REASONING": "low",
+            **TWILIO,
         },
     )
     folder = fixture(home)
@@ -839,6 +941,7 @@ networks:
         check_object_store(home, compose, client, backup)
         check_admin(compose, client)
         check_push(client, web_host, token)
+        check_sms(client, web_host)
         print("Checking disconnection.")
         client.disconnect()
         for connector in (False, True):
@@ -847,7 +950,8 @@ networks:
         compose("down", "--volumes", "--timeout", "15")
     print(
         "Disposable HTTPS, Google sign-in, password authentication, migration, Settings backup, "
-        "object store, first admin, Admin, activity, OAuth, MCP and signed mail push checks passed."
+        "object store, first admin, Admin, activity, OAuth, MCP, signed mail push and signed text message "
+        "checks passed."
     )
 
 

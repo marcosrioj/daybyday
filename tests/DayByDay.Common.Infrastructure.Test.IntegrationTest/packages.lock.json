@@ -305,10 +305,24 @@
           "Microsoft.Extensions.AI.Abstractions": "10.11.0"
         }
       },
+      "Newtonsoft.Json": {
+        "type": "Transitive",
+        "resolved": "13.0.1",
+        "contentHash": "ppPFpBcvxdsfUonNcvITKqLl3bqxWbDCZIzDWHzjpdAHRFfZe0Dw9HmA0+za13IdyrgJwpkDTDA9fHaxOrt20A=="
+      },
       "System.Diagnostics.EventLog": {
         "type": "Transitive",
         "resolved": "11.0.1",
         "contentHash": "Wv979ZuULHO6tPZKue5W5BHfDUQ5CraE5R5YlcFyzruqTssOT4ePSmo1Y6aTCHZu3WF6LukqeXQ+OOKwsgvxXg=="
+      },
+      "System.IdentityModel.Tokens.Jwt": {
+        "type": "Transitive",
+        "resolved": "8.3.1",
+        "contentHash": "SxdCv+SmnKOhUvryKvrpWJnkuVHj3hU8pUwj7R8zthi73TlBUlMyavon9qfuJsjnqY+L7jusp3Zo0fWFX6mwtw==",
+        "dependencies": {
+          "Microsoft.IdentityModel.JsonWebTokens": "8.3.1",
+          "Microsoft.IdentityModel.Tokens": "8.3.1"
+        }
       },
       "System.IO.Hashing": {
         "type": "Transitive",
@@ -371,6 +385,7 @@
           "DayByDay.Security.Business.Session": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Sms.Business.Message": "[1.0.0, )",
           "DayByDay.Tools.Migration": "[1.0.0, )",
           "Microsoft.AspNetCore.OpenApi": "[11.0.1, )",
           "Microsoft.Bcl.Cryptography": "[11.0.1, )",
@@ -389,6 +404,7 @@
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
           "DayByDay.Security.Business.Session": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
+          "DayByDay.Sms.Business.Message": "[1.0.0, )",
           "ModelContextProtocol.AspNetCore": "[2.4.1, )"
         }
       },
@@ -479,6 +495,9 @@
           "MediatR.Contracts": "[2.0.1, )"
         }
       },
+      "daybyday.models.sms": {
+        "type": "Project"
+      },
       "daybyday.operations.business.backup": {
         "type": "Project",
         "dependencies": {
@@ -558,6 +577,29 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
+      "daybyday.sms.business.message": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
+          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
+          "DayByDay.Models.Sms": "[1.0.0, )",
+          "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
+          "DayByDay.Security.Business.Session": "[1.0.0, )",
+          "DayByDay.Sms.Common.Persistence": "[1.0.0, )",
+          "MediatR": "[12.5.0, )",
+          "Twilio": "[8.3.1, )"
+        }
+      },
+      "daybyday.sms.common.persistence": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
+          "DayByDay.Security.Common.Domain": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
+        }
+      },
       "daybyday.tools.migration": {
         "type": "Project",
         "dependencies": {
@@ -565,6 +607,7 @@
           "DayByDay.Knowledge.Common.Persistence": "[1.0.0, )",
           "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Sms.Common.Persistence": "[1.0.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
@@ -665,6 +708,17 @@
           "Microsoft.EntityFrameworkCore": "[11.0.0, 12.0.0)",
           "Microsoft.EntityFrameworkCore.Relational": "[11.0.0, 12.0.0)",
           "Npgsql": "11.0.0"
+        }
+      },
+      "Twilio": {
+        "type": "CentralTransitive",
+        "requested": "[8.3.1, )",
+        "resolved": "8.3.1",
+        "contentHash": "lBSZ+/WAOEfA+y0ifhaQuXkPi2nc9I1ifL9YOhUabcwInGfnDY+Zx3oXueK0QcYWW2kpZBQlXYVwBLOo3JFLgQ==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens": "8.3.1",
+          "Newtonsoft.Json": "13.0.1",
+          "System.IdentityModel.Tokens.Jwt": "8.3.1"
         }
       }
     }

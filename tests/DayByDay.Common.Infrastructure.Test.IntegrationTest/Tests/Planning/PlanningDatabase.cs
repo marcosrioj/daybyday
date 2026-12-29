@@ -5,6 +5,7 @@ using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
+using DayByDay.Sms.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit;
@@ -124,6 +125,8 @@ public sealed class PlanningDatabase : IAsyncLifetime
         await knowledge.Database.MigrateAsync();
         await using var security = SecurityContext(owner);
         await security.Database.MigrateAsync();
+        await using var sms = SmsContext(owner);
+        await sms.Database.MigrateAsync();
     }
 
     private Task Script(string database, string name) =>
@@ -207,6 +210,13 @@ public sealed class PlanningDatabase : IAsyncLifetime
         new(
             new DbContextOptionsBuilder<PlanningDbContext>()
                 .UseNpgsql(source, PlanningDbContext.ConfigurePostgres)
+                .Options
+        );
+
+    public static SmsDbContext SmsContext(NpgsqlDataSource source) =>
+        new(
+            new DbContextOptionsBuilder<SmsDbContext>()
+                .UseNpgsql(source, SmsDbContext.ConfigurePostgres)
                 .Options
         );
 

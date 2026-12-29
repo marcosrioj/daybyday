@@ -17,6 +17,7 @@
     <ProjectReference Include="../DayByDay.Api.Mcp/DayByDay.Api.Mcp.csproj" />
     <ProjectReference Include="../DayByDay.Assistant.Business.OpenAi/DayByDay.Assistant.Business.OpenAi.csproj" />
     <ProjectReference Include="../DayByDay.Mail.Business.Message/DayByDay.Mail.Business.Message.csproj" />
+    <ProjectReference Include="../DayByDay.Sms.Business.Message/DayByDay.Sms.Business.Message.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Npgsql" />
     <InternalsVisibleTo Include="DayByDay.Common.Infrastructure.Test.IntegrationTest" />

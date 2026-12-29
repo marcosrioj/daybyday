@@ -1,0 +1,436 @@
+using System.Text;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
+using DayByDay.Models.Sms.Constants;
+using DayByDay.Operations.Business.Backup.Abstractions;
+using DayByDay.Operations.Business.Backup.Archive;
+using DayByDay.Security.Business.Session.Encryption.Abstractions;
+using DayByDay.Security.Business.Session.Users.Abstractions;
+using DayByDay.Security.Common.Domain;
+using DayByDay.Sms.Business.Message.Abstractions;
+using DayByDay.Sms.Common.Persistence.Entities;
+using DayByDay.Tools.Migration.Runners;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Xunit;
+
+namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Sms;
+
+// What stays private, and what a new key, a backup, another installation, a removed account and the passing of time do to
+// messages that wait, to codes and to opt-outs.
+[Collection("planning")]
+public sealed class SmsRecoveryTests(PlanningDatabase database)
+{
+    private const string Ana = "+14165550110";
+    private const string Ben = "+14165550111";
+    private const string Sam = "+15145550120";
+    private const string Event = ConversationEntry.Event;
+    private static readonly DateTimeOffset Tomorrow = SmsHarness.Morning.AddHours(28);
+
+    // ---- encryption ----
+
+    [PlanningFact]
+    public async Task NothingReadableIsStoredLoggedOrWrittenToTheActivity()
+    {
+        await using var app = await SmsHarness.StartLive(database);
+        const string ana = "+14165550210";
+        const string sam = "+15145550220";
+        var owner = await app.LiveOwner(ana);
+        var guest = await owner.Friend("Samantha Quill", sam);
+        var visit = await owner.Event("Dentist with Quill", Tomorrow);
+        await owner.Remind(Event, visit);
+        await owner.Invite(visit, guest, "Bring the zebra papers", title: true);
+        await app.Tick();
+        var code = (await owner.Last(sam)).Code;
+        await app.Receive(sam, $"ASK {code} Is the zebra allowed?");
+        await app.Tick();
+        var second = (await owner.Last(ana)).Code;
+        await app.Receive(ana, $"REPLY {second} The zebra may come");
+        await app.Receive("+15145550229", "A zebra stranger");
+        await app.Receive(sam, "A zebra without a code");
+        app.Twilio.Answers.Enqueue(FakeTwilio.Broken(500, "zebra trouble"));
+        await app.Tick();
+        await app.Pass(TimeSpan.FromHours(2));
+
+        // The titles of events are encrypted by nobody else, so only the text message rows are looked at for them.
+        var dump = await app.Database.Dump();
+        var start = dump.IndexOf("COPY sms.", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        var rows = string.Concat(
+            dump[start..].Split("COPY ").Where(part => part.StartsWith("sms.", StringComparison.Ordinal))
+        );
+        string[] secrets =
+        [
+            "Quill",
+            "zebra",
+            "Ana Sample",
+            "Synthetic email",
+            code,
+            second,
+            FakeTwilio.PasscodeOfTheProvider,
+        ];
+        string[] phones = [ana, ana[2..], sam, sam[2..], "5145550229"];
+        foreach (var secret in secrets.Concat(phones))
+        {
+            Assert.DoesNotContain(secret, rows, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(secret, app.Log.Text, StringComparison.OrdinalIgnoreCase);
+        }
+        foreach (var secret in phones.Append(FakeTwilio.Secret).Append(FakeTwilio.Signing))
+        {
+            Assert.DoesNotContain(secret, dump);
+            Assert.DoesNotContain(secret, app.Log.Text);
+        }
+        // The log is not empty, so the test above says something.
+        Assert.NotEqual("", app.Log.Text);
+        var activity = System.Text.Json.JsonSerializer.Serialize(
+            (await app.Activity(owner.Id)).Items.Where(item => item.Action.StartsWith("sms_"))
+        );
+        Assert.Contains("sms_ask", activity);
+        foreach (var secret in new[] { "Samantha", "zebra", "Synthetic email", code, second }.Concat(phones))
+        {
+            Assert.DoesNotContain(secret, activity, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [PlanningFact]
+    public async Task ANewKeyChangesEveryRowAndNoConversationNotices()
+    {
+        await using var app = await SmsHarness.Start(database);
+        var ana = await app.Owner(Ana);
+        var sam = await ana.Friend("Sam Guest", Sam);
+        var sent = await ana.Invite(await ana.Event("Lunch", Tomorrow), sam);
+        await app.Settle();
+        await ana.Answer(sent.ThreadId, "Are you coming?");
+        // Someone removed long ago keeps empty columns.
+        var lee = await ana.Friend("Lee Guest", "+15145550121");
+        await ana.Do(service => service.RemoveParticipant(lee, default));
+        await using (var db = app.Db(ana.Id))
+        {
+            await db
+                .Participants.Where(row => row.Id == lee)
+                .ExecuteUpdateAsync(set =>
+                    set.SetProperty(row => row.Name, "").SetProperty(row => row.Number, "")
+                );
+        }
+        var before = await Sealed(app, ana.Id);
+        await app.As<IEncryptionService, bool>(ana.Id, service => service.ChangeKey(default));
+        var after = await Sealed(app, ana.Id);
+        Assert.Equal(before.Length, after.Length);
+        Assert.Empty(before.Intersect(after));
+
+        // The message that waited goes out, and the codes of before still work.
+        await app.Settle();
+        var last = await ana.Last(Sam);
+        Assert.Equal(SmsStates.Delivered, last.Letter.State);
+        Assert.Contains("Are you coming?", last.Letter.Text);
+        await ana.Says($"CONFIRM {last.Code}", sam);
+        Assert.NotNull((await ana.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
+        Assert.Equal("Sam Guest", Assert.Single((await ana.Status()).Participants).Name);
+        Assert.Equal(
+            "Synthetic email of today",
+            (await ana.Do(service => service.Consents(sam, default)))[0].Evidence
+        );
+    }
+
+    // Every encrypted value of a user, as it is stored.
+    private static async Task<string[]> Sealed(SmsHarness app, Guid user)
+    {
+        await using var db = app.Db(user);
+        string[][] all =
+        [
+            await db.Phones.Select(row => row.Number).ToArrayAsync(),
+            await db.Phones.Select(row => row.SenderName).ToArrayAsync(),
+            await db.Verifications.Select(row => row.Number).ToArrayAsync(),
+            await db.Participants.Where(row => row.Name != "").Select(row => row.Name).ToArrayAsync(),
+            await db.Participants.Where(row => row.Name != "").Select(row => row.Number).ToArrayAsync(),
+            await db.Consents.Where(row => row.Evidence != null).Select(row => row.Evidence!).ToArrayAsync(),
+            await db.Conversations.Select(row => row.Title).ToArrayAsync(),
+            await db.Messages.Select(row => row.Body).ToArrayAsync(),
+            await db.Dispatches.Select(row => row.Recipient).ToArrayAsync(),
+        ];
+        Assert.All(all, Assert.NotEmpty);
+        return [.. all.SelectMany(values => values)];
+    }
+
+    [PlanningFact]
+    public async Task AnAccountWithoutAKeyHasNoTextMessages()
+    {
+        await using var app = await SmsHarness.Start(database);
+        var ana = app.User(encrypted: false);
+        await app.Assign(await app.SimulatedLine(), ana);
+        Assert.Equal("no_key", (await ana.Status()).Problem);
+        await SmsHarness.Refused("sms_key_required", 409, () => ana.Ask(Ana));
+        await SmsHarness.Refused("sms_key_required", 409, () => ana.Guest("Sam", Sam));
+        await app.As<IEncryptionService, bool>(ana.Id, service => service.ChangeKey(default));
+        await ana.Connect(Ana);
+        Assert.Null((await ana.Status()).Problem);
+    }
+
+    // ---- backup and restore ----
+
+    [PlanningFact]
+    public async Task ABackupHoldsNothingOfTextMessagesAndARestoreReplaysNothing()
+    {
+        await using var app = await SmsHarness.Start(database);
+        var ana = await app.Owner(Ana);
+        var ben = await app.Owner(Ben);
+        var sam = await ana.Friend("Samantha Quill", Sam);
+        var visit = await ana.Event("Lunch", Tomorrow);
+        await ana.Remind(Event, visit);
+        var sent = await ana.Invite(visit, sam, "Bring the zebra papers");
+        await app.Settle();
+        var code = (await ana.Last(Sam)).Code;
+        var backup = await app.As<IBackupService, Guid>(ana.Id, service => service.Create(default));
+        var archive = await app.As<IBackupService, string>(ana.Id, async service =>
+        {
+            var file = await service.Download(backup, default);
+            await using var content = file.Content;
+            using var copy = new MemoryStream();
+            await content.CopyToAsync(copy);
+            // The archive is one that can be read, so what is missing below really is missing.
+            Assert.Single(BackupArchive.Decode(copy.ToArray()).Planning.Events);
+            return Encoding.UTF8.GetString(copy.ToArray());
+        });
+        // The activity says that a message was sent, without the person or the text.
+        foreach (var secret in new[] { Ana[2..], Sam[2..], "Quill", "zebra", "Synthetic email", code })
+        {
+            Assert.DoesNotContain(secret, archive, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Later a message waits, the person opts out at the other user's number, and then the backup comes back.
+        app.Settings[Variables.SmsStop] = "1";
+        await ana.Answer(sent.ThreadId, "Are you coming?");
+        var his = await ben.Friend("Sam", Sam);
+        await ben.Says("STOP", his);
+        await app.As<IBackupService, Guid>(ana.Id, service => service.Restore(backup, "RESTORE", default));
+        app.Settings[Variables.SmsStop] = "0";
+        var waiting = (await ana.Last(Sam)).Letter;
+        Assert.Contains(waiting.State, new[] { SmsStates.Cancelled, SmsStates.Suppressed });
+        var letters = (await ana.Letters()).Length;
+        await app.Pass(TimeSpan.FromMinutes(5));
+        Assert.Equal(letters, (await ana.Letters()).Length);
+        Assert.True(Assert.Single((await ana.Status()).Participants).Suppressed);
+        Assert.Equal("closed", (await ana.Thread(sent.ThreadId)).Problem);
+
+        // The code of the earlier event does nothing, and the reminder follows the event that came back.
+        await ana.Says($"CONFIRM {code}", sam);
+        Assert.Null((await ana.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
+        Assert.Equal("Lunch", (await ana.Event(visit)).Title);
+        await app.Pass(TimeSpan.FromHours(27));
+        Assert.StartsWith("DayByDay reminder:", (await ana.Last(Ana)).Letter.Text);
+        // Ben is another user, and nothing of theirs changed.
+        Assert.True((await ben.Status()).Phone!.Reminders);
+    }
+
+    [PlanningFact]
+    public async Task AnotherInstallationSendsNothingBeforeAnAdminReleasesIt()
+    {
+        await using var app = await SmsHarness.StartLive(database);
+        const string sam = "+15145550220";
+        const string lee = "+15145550221";
+        var ana = await app.LiveOwner("+14165550210");
+        var guest = await ana.Friend("Sam", sam);
+        var other = await ana.Friend("Lee", lee);
+        var sent = await ana.Invite(await ana.Event("Lunch", Tomorrow), guest);
+        await app.Tick();
+        var code = (await ana.Last(sam)).Code;
+        await app.Receive(lee, "STOP");
+        await ana.Answer(sent.ThreadId, "Are you coming?");
+        await ana.Ask("+14165550210");
+
+        // The database starts in a second installation, while the first one may have sent all of it.
+        await using var second = app.Another("second");
+        var owner = new SmsOwner(second, ana.Id);
+        await second.Tick(maintain: true);
+        await second.Pass(TimeSpan.FromMinutes(10));
+        Assert.Single(app.Twilio.Outbound);
+        var status = await owner.Status();
+        Assert.Equal(("stopped", null, null), (status.Problem, status.Phone, status.Verification));
+        Assert.Equal((SmsStates.Cancelled, "restored"), State((await owner.Last(sam)).Letter));
+        Assert.True(status.Participants.Single(item => item.Id == other).Suppressed);
+        var overview = await second.Admin(service => service.Overview(default));
+        Assert.True(overview.Held);
+        Assert.False(overview.Checks.Single(check => check.Code == "installation").Ready);
+        await SmsHarness.Refused("sms_stopped", 409, () => owner.Ask("+14165550210"));
+
+        // Released only when the opt-outs since the copy are known.
+        app.Twilio.Arrived(sam, "+16045550200", "STOP");
+        app.Twilio.Unreachable = true;
+        await SmsHarness.Refused("sms_provider_unavailable", 502, () =>
+            second.Admin(service => service.Release(default))
+        );
+        Assert.True((await second.Admin(service => service.Overview(default))).Held);
+        app.Twilio.Unreachable = false;
+        Assert.True(await second.Admin(service => service.Release(default)));
+        Assert.False(await second.Admin(service => service.Release(default)));
+        Assert.All((await owner.Status()).Participants, item => Assert.True(item.Suppressed));
+
+        // The phone is proved again, and no earlier code works.
+        await second.Receive("+15145550220", $"CONFIRM {code}");
+        await second.Tick(maintain: true);
+        Assert.Null((await owner.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
+        await owner.Connect("+14165550210", FakeTwilio.PasscodeOfTheProvider);
+        await second.Tick(maintain: true);
+        Assert.Single(app.Twilio.Outbound);
+        Assert.Null((await owner.Status()).Problem);
+    }
+
+    private static (string, string?) State(SmsHarness.Letter letter) => (letter.State, letter.Reason);
+
+    // ---- accounts ----
+
+    [PlanningFact]
+    public async Task ARemovedAccountLeavesOnlyTheOptOutsOfOtherPeople()
+    {
+        await using var app = await SmsHarness.StartLive(database);
+        var ana = await app.LiveOwner("+14165550210");
+        var ben = await app.LiveOwner("+14165550211", "+16045550201");
+        var sam = await ana.Friend("Sam", "+15145550220");
+        var lee = await ana.Friend("Lee", "+15145550221");
+        await ben.Friend("Lee", "+15145550221");
+        await ana.Remind(Event, await ana.Event("Walk", Tomorrow));
+        await ana.Invite(await ana.Event("Lunch", Tomorrow), sam);
+        await app.Tick();
+        var message = Assert.Single(app.Twilio.Outbound);
+        await app.Receive("+15145550221", "STOP");
+        await ana.Invite(await ana.Event("Dinner", Tomorrow), sam);
+        await ana.Agreed(lee, granted: false);
+
+        await app.As<IUserService, bool>(app.AdminId, service => service.Remove(ana.Id, default));
+        await using var db = app.Db(ana.Id);
+        int[] left =
+        [
+            await db.Phones.CountAsync(),
+            await db.Verifications.CountAsync(),
+            await db.Participants.CountAsync(),
+            await db.Consents.CountAsync(),
+            await db.Conversations.CountAsync(),
+            await db.Codes.CountAsync(),
+            await db.Messages.CountAsync(),
+            await db.Dispatches.CountAsync(),
+            await db.Attempts.CountAsync(),
+            await db.Transitions.CountAsync(),
+            await db.Receipts.CountAsync(),
+            await db.Reminders.CountAsync(),
+            await db.Assignments.CountAsync(),
+        ];
+        Assert.All(left, count => Assert.Equal(0, count));
+        await app.Tick(maintain: true);
+        Assert.Single(app.Twilio.Outbound);
+        // A status that comes now belongs to nobody.
+        Assert.False(await app.Report(message, "delivered"));
+        // The opt-out still counts for the number of someone else, and the number of the account waits.
+        Assert.True(Assert.Single((await ben.Status()).Participants).Suppressed);
+        var line = (await app.Admin(service => service.Overview(default))).Lines[0];
+        Assert.Equal((2, null), (line.Generation, line.Assignment));
+        Assert.NotNull(line.QuarantineUntilUtc);
+    }
+
+    [PlanningFact]
+    public async Task ADisabledAccountNeitherSendsNorReadsAnything()
+    {
+        await using var app = await SmsHarness.Start(database);
+        var ana = await app.Owner(Ana);
+        var sam = await ana.Friend("Sam", Sam);
+        await ana.Remind(Event, await ana.Event("Walk", Tomorrow));
+        await ana.Invite(await ana.Event("Lunch", Tomorrow), sam);
+        await app.As<IUserService, bool>(app.AdminId, service => service.Disable(ana.Id, true, default));
+        await app.Settle();
+        Assert.Equal((SmsStates.Cancelled, "account_disabled"), State((await ana.Last(Sam)).Letter));
+        await app.Pass(TimeSpan.FromHours(27));
+        Assert.Single(await ana.Letters());
+        // Enabled again, the reminder still comes, because the walk has not begun.
+        await app.As<IUserService, bool>(app.AdminId, service => service.Disable(ana.Id, false, default));
+        await app.Pass(TimeSpan.FromMinutes(1));
+        Assert.Equal(MessageEntry.Reminder, (await ana.Last(Ana)).Letter.Kind);
+    }
+
+    // ---- the passing of time ----
+
+    [PlanningFact]
+    public async Task WhatIsOldGoesAndTheProofOfConsentStays()
+    {
+        await using var app = await SmsHarness.Start(database);
+        var ana = await app.Owner(Ana);
+        var sam = await ana.Friend("Sam", Sam);
+        var lee = await ana.Friend("Lee", "+15145550121");
+        await ana.Invite(await ana.Event("Lunch", Tomorrow), sam);
+        await app.Settle();
+        await ana.Says("Hello?", sam);
+        await ana.Says($"CONFIRM {(await ana.Last(Sam)).Code}", sam);
+        await ana.Do(service => service.RemoveParticipant(lee, default));
+        await ana.Do(service => service.Disconnect(default));
+        // Typed once and never proved.
+        app.Caller.SignedInUtc = app.Clock.Now;
+        await ana.Ask("+14165550119");
+
+        await app.Pass(TimeSpan.FromDays(179));
+        Assert.Single((await ana.Threads()).Items);
+        await app.Pass(TimeSpan.FromDays(2));
+        Assert.Empty((await ana.Threads()).Items);
+        Assert.Empty(await ana.Reviews());
+        await using var db = app.Db(ana.Id);
+        Assert.Equal(
+            (0, 0, 0, 0, 0, 0),
+            (
+                await db.Messages.CountAsync(),
+                await db.Codes.CountAsync(),
+                await db.Attempts.CountAsync(),
+                await db.Receipts.CountAsync(),
+                await db.Verifications.CountAsync(),
+                await db.Phones.CountAsync()
+            )
+        );
+        Assert.Equal("", (await db.Participants.SingleAsync(row => row.Id == lee)).Number);
+        Assert.Single((await ana.Status()).Participants);
+        Assert.Contains(await db.Consents.ToArrayAsync(), row => row.ParticipantId == lee && row.Granted);
+        // Nothing is left to do for this account.
+        Assert.Empty(await app.Machine<ISmsWorkService, Guid[]>(service => service.Users(true, default)));
+    }
+
+    // ---- an update of an earlier installation ----
+
+    [PlanningFact]
+    public async Task ADatabaseFromBeforeTextMessagesGetsThemAndKeepsItsRows()
+    {
+        var user = Guid.NewGuid();
+        await using var isolated = await database.Isolated(async owner =>
+        {
+            await Earlier(owner);
+            PlanningDatabase.AddUser(owner, user);
+            await DatabaseMigrationRunner.Update(owner);
+            // Once more changes nothing.
+            await DatabaseMigrationRunner.Update(owner);
+        });
+        await using var security = PlanningDatabase.SecurityContext(isolated.Source);
+        Assert.Equal(user, await security.Users.Select(row => row.Id).SingleAsync());
+        await using var sms = PlanningDatabase.SmsContext(isolated.Source);
+        Assert.Equal(0, await sms.Lines.CountAsync());
+    }
+
+    [PlanningFact]
+    public async Task ADatabaseWithOnlyAPartOfTheFirstModulesIsLeftAlone()
+    {
+        await using var isolated = await database.Isolated(async owner =>
+        {
+            await using (var security = PlanningDatabase.SecurityContext(owner))
+            {
+                await security.Database.MigrateAsync();
+            }
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                DatabaseMigrationRunner.Update(owner)
+            );
+            Assert.StartsWith("Incomplete database.", error.Message);
+        });
+    }
+
+    // The three modules that every earlier installation has.
+    private static async Task Earlier(NpgsqlDataSource owner)
+    {
+        await using var planning = PlanningDatabase.Context(owner);
+        await planning.Database.MigrateAsync();
+        await using var knowledge = PlanningDatabase.KnowledgeContext(owner);
+        await knowledge.Database.MigrateAsync();
+        await using var security = PlanningDatabase.SecurityContext(owner);
+        await security.Database.MigrateAsync();
+    }
+}

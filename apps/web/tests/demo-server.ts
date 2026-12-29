@@ -4,8 +4,8 @@ import type { CalendarRecord, TaskRecord } from "../src/shared/types/contracts";
 
 // Answers a page from the sample records of the demo, which follow the rules of the server. The test can read and change
 // them behind the page, as another tab or an assistant would.
-export async function demoServer(page: Page, today: string) {
-  const handle = createDemo(today);
+export async function demoServer(page: Page, today: string, options?: { messages: boolean }) {
+  const handle = createDemo(today, options);
   const writes: { method: string; path: string; body: unknown }[] = [];
   const send = (path: string, method = "GET", body?: unknown, headers?: HeadersInit) =>
     handle(

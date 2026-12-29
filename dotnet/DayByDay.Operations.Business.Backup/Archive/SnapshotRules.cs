@@ -33,8 +33,8 @@ internal static class SnapshotRules
         foreach (var entry in snapshot.Activity)
         {
             Require(entry != null && entry.Id != Guid.Empty && ids.Add(entry.Id));
-            // Mail marks tasks and events that mail sorting created.
-            Require(entry.Source is "mcp" or "web" or "mail");
+            // Mail marks tasks and events that mail sorting created, and sms what the owner did by text message.
+            Require(entry.Source is "mcp" or "web" or "mail" or "sms");
             Require(Agent(entry.Agent, entry.Source));
             Require(Text(entry.Action, 64) && entry.Action.Length > 0);
             Require(entry.Action.All(c => char.IsAsciiLetterLower(c) || c == '_'));

@@ -33,7 +33,15 @@ internal static class ConsentRules
             || value.Any(c => c is < '!' or > '~')
             || Uri.UnescapeDataString(value).Any(c => c == '\\' || char.IsControl(c))
             || value[3..].Split(['/', '?'], 2)[0]
-                is not ("today" or "calendar" or "questions" or "activity" or "admin" or "settings")
+                is not (
+                    "today"
+                    or "calendar"
+                    or "questions"
+                    or "messages"
+                    or "activity"
+                    or "admin"
+                    or "settings"
+                )
         )
         {
             throw new ApiErrorException("invalid_input", 400);

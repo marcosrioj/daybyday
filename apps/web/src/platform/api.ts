@@ -25,6 +25,14 @@ import type {
   MailNotification,
   MailSettings,
   OpenAiStatus,
+  SmsAdmin,
+  SmsItem,
+  SmsPreview,
+  SmsPreviewRequest,
+  SmsSettings,
+  SmsStatus,
+  SmsThread,
+  SmsThreadFilters,
 } from "../shared/types/contracts";
 // The most hits of each kind that one search answers.
 export const searchLimit = 25;
@@ -227,6 +235,92 @@ export function message(error: unknown) {
         return "OpenAI gave no usable answer. It is not retried automatically.";
       case "openai_refused":
         return "OpenAI declined to answer.";
+      case "sms_disabled":
+        return "Text messages are turned off on this installation.";
+      case "sms_not_ready":
+        return "Text messages are not fully set up on this installation yet. An admin sees what is missing under Admin, SMS.";
+      case "sms_provider_unavailable":
+        return "The text message provider is not answering. Nothing was sent. Try again later.";
+      case "sms_key_required":
+        return "Create your encryption key first, under Settings → Encryption. It protects your messages and numbers.";
+      case "sms_stopped":
+        return "Text messages are stopped on this installation for now.";
+      case "sms_budget":
+        return "The text message budget of this month is spent. An admin can raise it.";
+      case "sms_limit":
+        return "You reached a limit for text messages or codes. Wait before you try again.";
+      case "sms_verification_refused":
+        return "The provider could not text this number. Check that it is a mobile phone that receives texts.";
+      case "sms_verification_ended":
+        return "This code is no longer valid. Ask for a new one.";
+      case "sms_code_unavailable":
+        return "DayByDay could not prepare this message. Try again.";
+      case "sms_simulation_only":
+        return "This works only while text messages are simulated.";
+      case "sms_number_required":
+        return "You have no service number yet. An admin assigns one under Admin, SMS.";
+      case "sms_phone_required":
+        return "Connect your phone first, under Settings → Integrations → SMS.";
+      case "sms_number_invalid":
+        return "Enter a Canadian mobile number with its area code, such as +1 604 555 0142. Other countries that share +1 are not supported. While messages are simulated, only the fictional numbers 555-0100 to 555-0199 work.";
+      case "sms_notice_changed":
+        return "The text you agree to has changed. Refresh and read it again.";
+      case "sms_sign_in_again":
+        return "To change your number, sign out, sign in again and connect the new number within 10 minutes.";
+      case "sms_opted_out":
+        return "This phone opted out by text. It has to text START to the service number first. Then you can choose again.";
+      case "sms_participant_missing":
+        return "This person is no longer in your list. Refresh the page.";
+      case "sms_participant_exists":
+        return "This number already belongs to someone in your list, or is your own.";
+      case "sms_participant_limit":
+        return "Your list of people is full. Remove someone to add another one.";
+      case "sms_own_number":
+        return "This is your own number. Add the number of the other person.";
+      case "sms_item_missing":
+        return "This task or event no longer exists.";
+      case "sms_occurrence_required":
+        return "Choose one date of this repeating event.";
+      case "sms_item_completed":
+        return "It is already completed.";
+      case "sms_no_time":
+        return "Give it a date first. Without one there is no time for a reminder.";
+      case "sms_reminders_off":
+        return "Turn on reminders by text first, under Settings → Integrations → SMS.";
+      case "sms_reminder_limit":
+        return "You have reached the most reminders by text. Turn some off to add more.";
+      case "sms_draft_limit":
+        return "You have too many drafts. Send or delete some first.";
+      case "sms_draft_missing":
+        return "This draft no longer exists. Refresh the page.";
+      case "sms_draft_sent":
+        return "This message was already sent, so it cannot change.";
+      case "sms_conversation_missing":
+      case "sms_message_missing":
+        return "This conversation is no longer available. Refresh the list.";
+      case "sms_own_conversation":
+        return "These are reminders to your own phone. Nobody else is in this conversation.";
+      case "sms_blocked":
+        return "This message cannot be sent now. Look at the reason beside it.";
+      case "sms_approval_required":
+      case "sms_approval_changed":
+        return "Something changed since you saw this message. Nothing was sent. Read it again and approve it.";
+      case "invalid_sms":
+        return "Check the fields and try again.";
+      case "sms_line_exists":
+        return "This number is already in the list.";
+      case "sms_line_missing":
+        return "This number is no longer in the list. Refresh the page.";
+      case "sms_line_assigned":
+        return "Someone uses this number. End its assignment first.";
+      case "sms_line_not_active":
+        return "Only an active number can be assigned.";
+      case "sms_line_quarantined":
+        return "This number rests after its last assignment, so that late answers reach nobody else.";
+      case "sms_user_has_number":
+        return "This person already has a number. End that assignment first.";
+      case "sms_user_missing":
+        return "This account does not exist or is disabled.";
     }
   }
   if (status === 404) return "The record was not found. Refresh the list.";
@@ -723,6 +817,127 @@ export function client(
     saveMailSettings: (data: MailSettings) => send<boolean>("mail/settings", data, "PUT"),
     watchMail: () => send<boolean>("mail/watch", undefined, "POST"),
     stopMailWatch: () => send<boolean>("mail/watch", undefined, "DELETE"),
+    sms: (signal: AbortSignal) =>
+      send<SmsStatus>(
+        "sms",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    startSmsVerification: (draft: Schema["SmsVerificationRequestDto"]) =>
+      send<string>("sms/verifications", draft),
+    resendSmsVerification: (id: string) =>
+      send<boolean>("sms/verifications/" + encodeURIComponent(id) + "/resend", undefined, "POST"),
+    // False for a wrong code.
+    checkSmsVerification: (id: string, draft: Schema["SmsVerificationCheckRequestDto"]) =>
+      send<boolean>("sms/verifications/" + encodeURIComponent(id) + "/check", draft),
+    disconnectSmsPhone: () => send<boolean>("sms/phone", undefined, "DELETE"),
+    saveSmsSettings: (draft: SmsSettings) => send<boolean>("sms/settings", draft, "PUT"),
+    smsItem: (kind: string, id: string, signal: AbortSignal) =>
+      send<SmsItem>(
+        "sms/items/" + encodeURIComponent(kind) + "/" + encodeURIComponent(id),
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    setSmsReminder: (kind: string, id: string, draft: Schema["SmsReminderRequestDto"]) =>
+      send<boolean>(
+        "sms/items/" + encodeURIComponent(kind) + "/" + encodeURIComponent(id) + "/reminder",
+        draft,
+        "PUT",
+      ),
+    // Shows a message as it would be sent. It saves and sends nothing.
+    previewSms: (draft: SmsPreviewRequest) => send<SmsPreview>("sms/preview", draft),
+    createSmsParticipant: (draft: Schema["SmsParticipantRequestDto"]) =>
+      send<string>("sms/participants", draft),
+    updateSmsParticipant: (id: string, draft: Schema["SmsParticipantUpdateRequestDto"]) =>
+      send<boolean>("sms/participants/" + encodeURIComponent(id), draft, "PUT"),
+    removeSmsParticipant: (id: string) =>
+      send<boolean>("sms/participants/" + encodeURIComponent(id), undefined, "DELETE"),
+    smsConsents: (id: string, signal: AbortSignal) =>
+      send<Schema["SmsConsentDto"][]>(
+        "sms/participants/" + encodeURIComponent(id) + "/consents",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    recordSmsConsent: (id: string, draft: Schema["SmsConsentRequestDto"]) =>
+      send<string>("sms/participants/" + encodeURIComponent(id) + "/consents", draft),
+    smsThreads: ({ search, ...filters }: SmsThreadFilters, signal: AbortSignal) =>
+      // A name or a word of a message travels in a header, so it stays out of request addresses. A header holds plain
+      // ASCII, so the words are escaped.
+      filtered<Schema["SmsThreadPageDto"]>(
+        "sms/threads",
+        filters,
+        signal,
+        search ? { "DayByDay-Search": encodeURIComponent(search) } : undefined,
+      ),
+    smsThread: (id: string, signal: AbortSignal) =>
+      send<SmsThread>(
+        "sms/threads/" + encodeURIComponent(id),
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    changeSmsThread: (id: string, change: Schema["SmsThreadChangeRequestDto"]) =>
+      send<boolean>("sms/threads/" + encodeURIComponent(id), change, "PATCH"),
+    replySmsThread: (id: string, text: string, approval: string) =>
+      send<Schema["SmsSendResultDto"]>("sms/threads/" + encodeURIComponent(id) + "/reply", {
+        text,
+        approval,
+      } satisfies Schema["SmsReplyRequestDto"]),
+    smsReviews: (offset: number, limit: number, signal: AbortSignal) =>
+      filtered<Schema["SmsReviewPageDto"]>("sms/reviews", { offset, limit }, signal),
+    reviewSmsMessage: (id: string) =>
+      send<boolean>("sms/messages/" + encodeURIComponent(id) + "/review", undefined, "POST"),
+    smsDelivery: (id: string, signal: AbortSignal) =>
+      send<Schema["SmsDeliveryDto"]>(
+        "sms/messages/" + encodeURIComponent(id) + "/delivery",
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    // A saved message with its final text and the approval that belongs to it.
+    smsDraft: (id: string, signal: AbortSignal) =>
+      send<Schema["SmsDraftDto"]>(
+        "sms/drafts/" + encodeURIComponent(id),
+        undefined,
+        "GET",
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      ),
+    createSmsDraft: (draft: Schema["SmsDraftRequestDto"]) =>
+      send<Schema["SmsDraftResultDto"]>("sms/drafts", draft),
+    updateSmsDraft: (id: string, draft: Schema["SmsDraftUpdateRequestDto"]) =>
+      send<Schema["SmsDraftResultDto"]>("sms/drafts/" + encodeURIComponent(id), draft, "PUT"),
+    deleteSmsDraft: (id: string) =>
+      send<boolean>("sms/drafts/" + encodeURIComponent(id), undefined, "DELETE"),
+    // The approval names the message that the person saw. The server refuses it for any other text.
+    sendSmsDraft: (id: string, approval: string) =>
+      send<Schema["SmsSendResultDto"]>("sms/drafts/" + encodeURIComponent(id) + "/send", {
+        approval,
+      } satisfies Schema["SmsSendRequestDto"]),
+    runSms: () => send<boolean>("sms/run", undefined, "POST"),
+    simulateSms: (text: string, participantId: string | null) =>
+      send<boolean>("sms/simulation/inbound", {
+        text,
+        participantId,
+      } satisfies Schema["SmsSimulationRequestDto"]),
+    adminSms: () => send<SmsAdmin>("admin/sms"),
+    createSmsLine: (draft: Schema["SmsLineRequestDto"]) => send<string>("admin/sms/lines", draft),
+    updateSmsLine: (id: string, draft: Schema["SmsLineUpdateRequestDto"]) =>
+      send<boolean>("admin/sms/lines/" + encodeURIComponent(id), draft, "PUT"),
+    assignSmsLine: (id: string, draft: Schema["SmsAssignmentRequestDto"]) =>
+      send<boolean>("admin/sms/lines/" + encodeURIComponent(id) + "/assignment", draft, "PUT"),
+    endSmsAssignment: (id: string) =>
+      send<boolean>(
+        "admin/sms/lines/" + encodeURIComponent(id) + "/assignment",
+        undefined,
+        "DELETE",
+      ),
+    releaseSms: () => send<boolean>("admin/sms/release", undefined, "POST"),
+    recordSmsCharge: (draft: Schema["SmsChargeRequestDto"]) =>
+      send<boolean>("admin/sms/charges", draft, "PUT"),
+    maintainSms: () => send<boolean>("admin/sms/maintenance", undefined, "POST"),
     openAi: (signal: AbortSignal) =>
       send<OpenAiStatus>(
         "openai",

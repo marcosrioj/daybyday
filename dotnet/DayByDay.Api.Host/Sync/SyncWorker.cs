@@ -9,8 +9,7 @@ using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Api.Host.Sync;
 
-// The only background worker. It syncs the tasks and events of every user who connected an account. ENV_SYNC=0 turns
-// it off.
+// Syncs the tasks and events of every user who connected an account. ENV_SYNC=0 turns it off.
 // Each tick it asks the sync service for a run that is due (a poll, a calendar notification or a retry). A user's run
 // holds a lease for that user, so a restore of that user waits for it (the run stops at its next step) and a run never
 // starts under a restore. Other users keep syncing while one is restored.

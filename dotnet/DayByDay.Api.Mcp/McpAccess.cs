@@ -117,6 +117,15 @@ public static class McpAccess
         ["mail_label_update"] = new(McpScopes.MailWrite),
         ["mail_label_delete"] = new(McpScopes.MailWrite),
         ["mail_modify"] = new(McpScopes.MailWrite),
+        // Text messages stay out of the tools that cover several areas. Writing a draft never includes sending it.
+        ["sms_status"] = new(McpScopes.SmsRead),
+        ["sms_threads"] = new(McpScopes.SmsRead),
+        ["sms_search"] = new(McpScopes.SmsRead),
+        ["sms_get"] = new(McpScopes.SmsRead),
+        ["sms_draft_create"] = new(McpScopes.SmsWrite),
+        ["sms_draft_update"] = new(McpScopes.SmsWrite),
+        ["sms_send"] = new(McpScopes.SmsSend),
+        ["sms_reply"] = new(McpScopes.SmsSend),
         ["today_context"] = new(McpScopes.PlanningRead) { Any = OverviewScopes },
         ["search_all"] = new(McpScopes.PlanningRead) { Any = OverviewScopes },
         ["changes_since"] = new(McpScopes.PlanningRead) { Any = [.. OverviewScopes, McpScopes.ActivityRead] },
@@ -296,9 +305,10 @@ public static class McpAccess
 
         var key = Text(args, "idempotencyKey");
         var detail = Text(args, "detail");
-        // mail:send sends and deletes as the user and mail:write changes the mailbox, so both need a reason.
+        // mail:send and sms:send act as the user towards other people, so they need a reason as every change does.
         var required =
-            tool.Scope.EndsWith(":write", StringComparison.Ordinal) || tool.Scope == McpScopes.MailSend;
+            tool.Scope.EndsWith(":write", StringComparison.Ordinal)
+            || tool.Scope is McpScopes.MailSend or McpScopes.SmsSend;
         // The tool answers with what is wrong instead of failing the request, so the assistant can correct it and retry.
         var rejected =
             (required || Sent(args, "detail")) && !ActivityDetail.Valid(detail)

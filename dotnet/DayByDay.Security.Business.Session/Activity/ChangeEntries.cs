@@ -11,7 +11,8 @@ internal static class ChangeEntries
     // Who made the change and why, when an MCP call or mail sorting made it.
     public sealed record Origin(string Source, string? Agent, string Detail)
     {
-        public static readonly Origin Web = new("web", null, "");
+        // A change by background work names its own channel. Any other change without an open entry is from the web app.
+        public static Origin Of(ICurrentUser user) => new(user.Source ?? "web", null, "");
     }
 
     // A change to a tag can touch tens of thousands of questions, so the rows are saved in parts.

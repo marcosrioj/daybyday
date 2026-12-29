@@ -31,24 +31,25 @@ A question has 1–500 characters, an answer up to 8,000 and at most 12 tags. A 
 
 - **An account** under **Settings → Integrations** copies tasks and events both ways. [How sync works](../integrations/README.md#two-way-sync).
 - **Mail** can become tasks and events, and assistants can read and send it if allowed. [Mail](../integrations/mail.md).
+- **Your phone** can get reminders by SMS and answer them, and you can text somebody about an appointment, when an admin offers it. Connect it under **Settings → Integrations → SMS**. The conversations are under **Messages**. [Text messages](../integrations/sms.md).
 - **An assistant** connects at your own address under **Settings → MCP access**. There you say for each one whether DayByDay is your central memory, and write rules for all of them. After a no, DayByDay asks again in 30 days, or when you choose. A yes is not asked again. [MCP](../integrations/mcp.md).
 
 ## Check what changed
 
-- **Activity** lists what you, your assistants and mail sorting did. A change by an assistant shows its name after the source, such as **MCP - Claude**. Filter it by source, action or status, or search for an assistant's name. **Changes only** shows what was created, edited or deleted, and an edit with its old and new text. You can add a note to an entry. The page of each task, event and question has the **Activity** of that record: every change to it, by you or an assistant, in a batch or alone. It includes checklist, files, undo and moves to another list. A date of a repeating event also shows changes to the whole series.
+- **Activity** lists what you, your assistants, mail sorting and your text messages did. It says that a message was sent and never what it said. A change by an assistant shows its name after the source, such as **MCP - Claude**. Filter it by source, action or status, or search for an assistant's name. **Changes only** shows what was created, edited or deleted, and an edit with its old and new text. You can add a note to an entry. The page of each task, event and question has the **Activity** of that record: every change to it, by you or an assistant, in a batch or alone. It includes checklist, files, undo and moves to another list. A date of a repeating event also shows changes to the whole series.
 - The **bell** lists the records created from email. Browser alerts are optional and never show the title.
 - **Settings → Backups** saves and restores [your own records](../operations/recovery.md#backups-in-settings).
 
 ## Settings
 
-| Tab              | Contents                                                    |
-| ---------------- | ----------------------------------------------------------- |
-| **Integrations** | Connected accounts, permissions, import, sync and conflicts |
-| **Mail**         | Email sorting and notifications                             |
-| **MCP access**   | Your address, connected assistants and your rules for them  |
-| **Encryption**   | Your key, what it protects and who can read it              |
-| **Backups**      | Create, download, upload and restore                        |
-| **Privacy**      | The [statement](../security/privacy.md) and account removal |
-| **Preferences**  | Time zone and theme                                         |
+| Tab              | Contents                                                                   |
+| ---------------- | -------------------------------------------------------------------------- |
+| **Integrations** | Connected accounts, permissions, import, sync, conflicts and text messages |
+| **Mail**         | Email sorting and notifications                                            |
+| **MCP access**   | Your address, connected assistants and your rules for them                 |
+| **Encryption**   | Your key, what it protects and who can read it                             |
+| **Backups**      | Create, download, upload and restore                                       |
+| **Privacy**      | The [statement](../security/privacy.md) and account removal                |
+| **Preferences**  | Time zone and theme                                                        |
 
 Admins also see [Admin](../operations/admin.md).

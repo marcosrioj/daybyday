@@ -19,6 +19,7 @@ import { ProviderImport } from "./provider-import";
 import { ProviderSync } from "./provider-sync";
 import { stillReviewing } from "./settings-route";
 import { useIntegrations } from "./use-integrations";
+import { SmsCard } from "../sms/sms-card";
 
 // What a connection can do. The server lists the ones each provider offers and the ones the user allowed.
 const capabilities = new Map<string, { title: string; detail: string; icon: LucideIcon }>([
@@ -221,6 +222,7 @@ export function IntegrationSettings({
             connect={() => connect(item.provider)}
           />
         ))}
+        <SmsCard />
       </State>
       {!import.meta.env.DEV &&
         items

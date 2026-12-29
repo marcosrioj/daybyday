@@ -1,0 +1,87 @@
+using DayByDay.Sms.Business.Message.BusinessRules;
+using DayByDay.Sms.Business.Message.Compose;
+using DayByDay.Sms.Business.Message.Persistence;
+using DayByDay.Sms.Business.Message.Provider;
+using DayByDay.Sms.Business.Message.Receive;
+using DayByDay.Sms.Business.Message.Recording;
+using DayByDay.Sms.Common.Persistence.Entities;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace DayByDay.Sms.Business.Message.Commands.SnoozeBySms;
+
+// It moves the reminder and nothing else. The task or event keeps its time. A reminder that would come after the start of
+// its event helps nobody, so it is not planned.
+internal sealed class SnoozeBySmsCommandHandler(
+    SmsStore store,
+    SmsReceipts receipts,
+    SmsPolicy policy,
+    SmsHistory history,
+    TimeProvider clock
+) : IRequestHandler<SnoozeBySmsCommand, bool>
+{
+    public async Task<bool> Handle(SnoozeBySmsCommand command, CancellationToken ct)
+    {
+        await using var db = await store.Open(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.LockUser(ct);
+        if (await receipts.Open(db, command.ReceiptId, ct) is not { } letter)
+        {
+            return false;
+        }
+        var now = clock.GetUtcNow();
+        var minutes = letter.Command!.Minutes;
+        // The minutes count from when the person wrote, also when the message waited here.
+        var later = letter.Receipt.CreatedUtc.AddMinutes(minutes);
+        ReminderEntry? reminder = null;
+        ReminderRules.Plan? plan = null;
+        var (match, problem) = await receipts.Find(db, letter, MessageEntry.Owner, CodeEntry.Item, ct);
+        if (match != null)
+        {
+            problem = await receipts.OwnerProblem(db, letter, match, ct)
+                ?? (policy.ActionsOn ? null : "not_enabled");
+            reminder = await db.Reminders.SingleOrDefaultAsync(
+                row =>
+                    row.ItemKind == match.Item.Kind
+                    && row.ItemId == match.Item.Id
+                    && row.State == ReminderEntry.Active,
+                ct
+            );
+            if (problem == null && reminder == null)
+            {
+                problem = "reminder_off";
+            }
+            else if (problem == null)
+            {
+                var phone = (await store.Phone(db, ct))!;
+                plan = ReminderRules.Next(
+                    match.Item,
+                    SmsReminders.Settings(phone, reminder!),
+                    reminder!.CreatedUtc,
+                    reminder.AnnouncedUtc,
+                    later < now ? now : later,
+                    now
+                );
+                problem = plan.DueUtc == null ? "too_late" : null;
+            }
+        }
+        if (problem != null || !await receipts.Use(db, letter, match!, ct))
+        {
+            await receipts.Review(db, letter, problem ?? "used_code", ct);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return true;
+        }
+        reminder!.SnoozedUtc = later < now ? now : later;
+        reminder.DueUtc = plan!.DueUtc;
+        reminder.Reason = null;
+        reminder.CheckUtc = now;
+        reminder.Version++;
+        reminder.UpdatedUtc = now;
+        receipts.Keep(db, letter, MessageEntry.Snooze, MessageEntry.Owner, match!.Thread, null);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await history.Record("sms_snooze", match.Item, "Text reminder", null, $"Again in {minutes} minutes");
+        return true;
+    }
+}

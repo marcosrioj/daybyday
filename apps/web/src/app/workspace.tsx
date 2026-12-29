@@ -83,6 +83,10 @@ const Activity = lazy(() =>
   import("../domains/activity/activity").then((mod) => ({ default: mod.ActivityPage })),
 );
 
+const Messages = lazy(() =>
+  import("../domains/sms/messages").then((mod) => ({ default: mod.MessagesPage })),
+);
+
 const Admin = lazy(() =>
   import("../domains/admin/admin").then((mod) => ({ default: mod.AdminPage })),
 );
@@ -232,8 +236,10 @@ export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
     page === "calendar"
       ? JSON.stringify(calendarSection(base, today))
       : page === "settings"
-        ? path[0]
-        : "";
+        ? path.slice(0, path[1] === "sms" ? 2 : 1).join("/")
+        : page === "messages"
+          ? path.slice(0, 2).join("/")
+          : "";
   const lastView = useRef<{
     page: Page;
     section: string;
@@ -360,6 +366,8 @@ export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
             updatedTo={questionFilter.updatedTo}
           />
         );
+      case "messages":
+        return <Messages />;
       case "activity":
         return <Activity />;
       case "admin":

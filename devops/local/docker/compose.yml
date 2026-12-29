@@ -158,6 +158,12 @@ services:
       ENV_OPENAI_REASONING: "${ENV_OPENAI_REASONING:-}"
       ENV_GOOGLE_CLIENT_ID: "${ENV_GOOGLE_CLIENT_ID:-}"
       ENV_GOOGLE_CLIENT_SECRET: "${ENV_GOOGLE_CLIENT_SECRET:-}"
+      # The name of this installation. A database that comes from another one sends no text message until an admin says so.
+      ENV_INSTALLATION: "${ENV_PROJECT}"
+      ENV_TWILIO_ACCOUNT_SID: "${ENV_TWILIO_ACCOUNT_SID:-}"
+      ENV_TWILIO_API_KEY: "${ENV_TWILIO_API_KEY:-}"
+      ENV_TWILIO_API_SECRET: "${ENV_TWILIO_API_SECRET:-}"
+      ENV_TWILIO_SIGNING_SECRET: "${ENV_TWILIO_SIGNING_SECRET:-}"
       ASPNETCORE_URLS: https://+:8443
       HOME: /tmp
 

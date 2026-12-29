@@ -7209,6 +7209,2915 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/admin/sms": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsAdminDto"];
+            "application/json": components["schemas"]["SmsAdminDto"];
+            "text/json": components["schemas"]["SmsAdminDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/sms/lines": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsLineRequestDto"];
+          "text/json": components["schemas"]["SmsLineRequestDto"];
+          "application/*+json": components["schemas"]["SmsLineRequestDto"];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": string;
+            "application/json": string;
+            "text/json": string;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/sms/lines/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsLineUpdateRequestDto"];
+          "text/json": components["schemas"]["SmsLineUpdateRequestDto"];
+          "application/*+json": components["schemas"]["SmsLineUpdateRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/sms/lines/{id}/assignment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsAssignmentRequestDto"];
+          "text/json": components["schemas"]["SmsAssignmentRequestDto"];
+          "application/*+json": components["schemas"]["SmsAssignmentRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/sms/release": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Bad Gateway */
+        502: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/sms/charges": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsChargeRequestDto"];
+          "text/json": components["schemas"]["SmsChargeRequestDto"];
+          "application/*+json": components["schemas"]["SmsChargeRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/sms/maintenance": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsStatusDto"];
+            "application/json": components["schemas"]["SmsStatusDto"];
+            "text/json": components["schemas"]["SmsStatusDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/verifications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsVerificationRequestDto"];
+          "text/json": components["schemas"]["SmsVerificationRequestDto"];
+          "application/*+json": components["schemas"]["SmsVerificationRequestDto"];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": string;
+            "application/json": string;
+            "text/json": string;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/verifications/{id}/resend": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/verifications/{id}/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsVerificationCheckRequestDto"];
+          "text/json": components["schemas"]["SmsVerificationCheckRequestDto"];
+          "application/*+json": components["schemas"]["SmsVerificationCheckRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Bad Gateway */
+        502: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/phone": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsSettingsRequestDto"];
+          "text/json": components["schemas"]["SmsSettingsRequestDto"];
+          "application/*+json": components["schemas"]["SmsSettingsRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/items/{itemKind}/{itemId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          itemKind: string;
+          itemId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsItemDto"];
+            "application/json": components["schemas"]["SmsItemDto"];
+            "text/json": components["schemas"]["SmsItemDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/items/{itemKind}/{itemId}/reminder": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          itemKind: string;
+          itemId: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsReminderRequestDto"];
+          "text/json": components["schemas"]["SmsReminderRequestDto"];
+          "application/*+json": components["schemas"]["SmsReminderRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsPreviewRequestDto"];
+          "text/json": components["schemas"]["SmsPreviewRequestDto"];
+          "application/*+json": components["schemas"]["SmsPreviewRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsPreviewResultDto"];
+            "application/json": components["schemas"]["SmsPreviewResultDto"];
+            "text/json": components["schemas"]["SmsPreviewResultDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/participants": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsParticipantRequestDto"];
+          "text/json": components["schemas"]["SmsParticipantRequestDto"];
+          "application/*+json": components["schemas"]["SmsParticipantRequestDto"];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": string;
+            "application/json": string;
+            "text/json": string;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/participants/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsParticipantUpdateRequestDto"];
+          "text/json": components["schemas"]["SmsParticipantUpdateRequestDto"];
+          "application/*+json": components["schemas"]["SmsParticipantUpdateRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/participants/{id}/consents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsConsentDto"][];
+            "application/json": components["schemas"]["SmsConsentDto"][];
+            "text/json": components["schemas"]["SmsConsentDto"][];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsConsentRequestDto"];
+          "text/json": components["schemas"]["SmsConsentRequestDto"];
+          "application/*+json": components["schemas"]["SmsConsentRequestDto"];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": string;
+            "application/json": string;
+            "text/json": string;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/threads": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          unread?: boolean;
+          needsReview?: boolean;
+          participantId?: string;
+          itemKind?: string;
+          itemId?: string;
+          offset?: number | string;
+          limit?: number | string;
+        };
+        header?: {
+          "DayByDay-Search"?: string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsThreadPageDto"];
+            "application/json": components["schemas"]["SmsThreadPageDto"];
+            "text/json": components["schemas"]["SmsThreadPageDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/threads/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsThreadDto"];
+            "application/json": components["schemas"]["SmsThreadDto"];
+            "text/json": components["schemas"]["SmsThreadDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsThreadChangeRequestDto"];
+          "text/json": components["schemas"]["SmsThreadChangeRequestDto"];
+          "application/*+json": components["schemas"]["SmsThreadChangeRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  "/api/sms/threads/{id}/reply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsReplyRequestDto"];
+          "text/json": components["schemas"]["SmsReplyRequestDto"];
+          "application/*+json": components["schemas"]["SmsReplyRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsSendResultDto"];
+            "application/json": components["schemas"]["SmsSendResultDto"];
+            "text/json": components["schemas"]["SmsSendResultDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/reviews": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          offset?: number | string;
+          limit?: number | string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsReviewPageDto"];
+            "application/json": components["schemas"]["SmsReviewPageDto"];
+            "text/json": components["schemas"]["SmsReviewPageDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/messages/{id}/review": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/messages/{id}/delivery": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsDeliveryDto"];
+            "application/json": components["schemas"]["SmsDeliveryDto"];
+            "text/json": components["schemas"]["SmsDeliveryDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/drafts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsDraftRequestDto"];
+          "text/json": components["schemas"]["SmsDraftRequestDto"];
+          "application/*+json": components["schemas"]["SmsDraftRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsDraftResultDto"];
+            "application/json": components["schemas"]["SmsDraftResultDto"];
+            "text/json": components["schemas"]["SmsDraftResultDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/drafts/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsDraftDto"];
+            "application/json": components["schemas"]["SmsDraftDto"];
+            "text/json": components["schemas"]["SmsDraftDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsDraftUpdateRequestDto"];
+          "text/json": components["schemas"]["SmsDraftUpdateRequestDto"];
+          "application/*+json": components["schemas"]["SmsDraftUpdateRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsDraftResultDto"];
+            "application/json": components["schemas"]["SmsDraftResultDto"];
+            "text/json": components["schemas"]["SmsDraftResultDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/drafts/{id}/send": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsSendRequestDto"];
+          "text/json": components["schemas"]["SmsSendRequestDto"];
+          "application/*+json": components["schemas"]["SmsSendRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["SmsSendResultDto"];
+            "application/json": components["schemas"]["SmsSendResultDto"];
+            "text/json": components["schemas"]["SmsSendResultDto"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/simulation/inbound": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsSimulationRequestDto"];
+          "text/json": components["schemas"]["SmsSimulationRequestDto"];
+          "application/*+json": components["schemas"]["SmsSimulationRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/inbound": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/xml": string;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/status/{reference}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          reference: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/xml": string;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7940,6 +10849,490 @@ export interface components {
     SignInProviderDto: {
       id: string;
       name: string;
+    };
+    SmsAdminDto: {
+      mode: string;
+      stopped: boolean;
+      held: boolean;
+      checks: components["schemas"]["SmsCheckDto"][];
+      endpoints: components["schemas"]["SmsEndpointsDto"];
+      lines: components["schemas"]["SmsLineDto"][];
+      backlog: components["schemas"]["SmsBacklogDto"];
+      errors: components["schemas"]["SmsErrorDto"][];
+      spending: components["schemas"]["SmsSpendingDto"];
+      usage: components["schemas"]["SmsUsageDto"][];
+    };
+    SmsAssignmentDto: {
+      /** Format: uuid */
+      userId: string;
+      email: string;
+      /** Format: date-time */
+      createdUtc: string;
+      suspended: boolean;
+    };
+    SmsAssignmentRequestDto: {
+      /** Format: uuid */
+      userId: string;
+      /** @default false */
+      suspended: boolean;
+    };
+    SmsAttemptDto: {
+      state: string;
+      /** Format: int32 */
+      errorCode: null | number | string;
+      conflicted: boolean;
+      /** Format: date-time */
+      createdUtc: string;
+      transitions: components["schemas"]["SmsTransitionDto"][];
+    };
+    SmsBacklogDto: {
+      /** Format: int32 */
+      queued: number | string;
+      /** Format: int32 */
+      received: number | string;
+      /** Format: int32 */
+      uncertain: number | string;
+      /** Format: date-time */
+      oldestUtc: null | string;
+    };
+    SmsChargeRequestDto: {
+      month: string;
+      category: string;
+      currency: string;
+      /** Format: int64 */
+      amountMicros: number | string;
+    };
+    SmsCheckDto: {
+      code: string;
+      ready: boolean;
+      summary: string;
+    };
+    SmsConsentDto: {
+      /** Format: uuid */
+      id: string;
+      purpose: string;
+      granted: boolean;
+      method: string;
+      evidence: null | string;
+      noticeVersion: string;
+      /** Format: date-time */
+      obtainedUtc: string;
+      /** Format: date-time */
+      recordedUtc: string;
+    };
+    SmsConsentRequestDto: {
+      granted: boolean;
+      method: string;
+      /** Format: date-time */
+      obtainedUtc: string;
+      evidence: string;
+      noticeVersion: string;
+    };
+    SmsDeliveryDto: {
+      /** Format: uuid */
+      messageId: string;
+      state: string;
+      reason: null | string;
+      maskedDestination: null | string;
+      /** Format: date-time */
+      notBeforeUtc: null | string;
+      /** Format: date-time */
+      expiresUtc: null | string;
+      attempts: components["schemas"]["SmsAttemptDto"][];
+    };
+    SmsDraftDto: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      threadId: string;
+      text: string;
+      includeTitle: boolean;
+      /** Format: int32 */
+      version: number | string;
+      preview: components["schemas"]["SmsPreviewResultDto"];
+    };
+    SmsDraftRequestDto: {
+      itemKind: string;
+      itemId: string;
+      /** Format: uuid */
+      participantId: string;
+      text: string;
+      /** @default false */
+      includeTitle: boolean;
+    };
+    SmsDraftResultDto: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      threadId: string;
+      /** Format: int32 */
+      version: number | string;
+      preview: components["schemas"]["SmsPreviewResultDto"];
+    };
+    SmsDraftUpdateRequestDto: {
+      /** Format: int32 */
+      version: number | string;
+      text: string;
+      /** @default false */
+      includeTitle: boolean;
+    };
+    SmsEndpointsDto: {
+      inboundUrl: null | string;
+      statusUrl: null | string;
+    };
+    SmsErrorDto: {
+      reason: string;
+      /** Format: int32 */
+      code: null | number | string;
+      /** Format: int32 */
+      count: number | string;
+      /** Format: date-time */
+      lastUtc: string;
+    };
+    SmsFeaturesDto: {
+      reminders: boolean;
+      actions: boolean;
+      participants: boolean;
+      replies: boolean;
+    };
+    SmsItemDto: {
+      itemKind: string;
+      itemId: string;
+      title: string;
+      /** Format: date-time */
+      startUtc: null | string;
+      /** Format: date */
+      date: null | string;
+      problem: null | string;
+      reminder: null | components["schemas"]["SmsReminderDto"];
+      threads: components["schemas"]["SmsThreadSummaryDto"][];
+    };
+    SmsLineDto: {
+      /** Format: uuid */
+      id: string;
+      provider: string;
+      label: string;
+      maskedNumber: string;
+      status: string;
+      /** Format: int32 */
+      generation: number | string;
+      registration: string;
+      registrationReference: string;
+      /** Format: date-time */
+      registrationCheckedUtc: null | string;
+      optOutReady: boolean;
+      /** Format: date-time */
+      optOutCheckedUtc: null | string;
+      /** Format: date-time */
+      quarantineUntilUtc: null | string;
+      /** Format: date-time */
+      lastInboundUtc: null | string;
+      /** Format: date-time */
+      lastStatusUtc: null | string;
+      assignment: null | components["schemas"]["SmsAssignmentDto"];
+      /** Format: int32 */
+      version: number | string;
+    };
+    SmsLineRequestDto: {
+      provider: string;
+      label: string;
+      number?: null | string;
+      phoneSid?: null | string;
+      serviceSid?: null | string;
+    };
+    SmsLineUpdateRequestDto: {
+      /** Format: int32 */
+      version: number | string;
+      label: string;
+      status: string;
+      registration: string;
+      registrationReference: string;
+      optOutReady: boolean;
+    };
+    SmsMessageDto: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      threadId: null | string;
+      direction: string;
+      leg: string;
+      participant: null | string;
+      kind: string;
+      text: string;
+      state: string;
+      reason: null | string;
+      /** Format: int32 */
+      segments: number | string;
+      currency: string;
+      /** Format: int64 */
+      estimateMicros: number | string;
+      /** Format: int64 */
+      priceMicros: null | number | string;
+      source: string;
+      agent: null | string;
+      needsReview: boolean;
+      /** Format: int32 */
+      version: number | string;
+      /** Format: date-time */
+      createdUtc: string;
+      /** Format: date-time */
+      acceptedUtc: null | string;
+      /** Format: date-time */
+      deliveredUtc: null | string;
+    };
+    SmsParticipantDto: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      maskedNumber: string;
+      language: string;
+      consented: boolean;
+      suppressed: boolean;
+      consent: null | components["schemas"]["SmsConsentDto"];
+      /** Format: int32 */
+      version: number | string;
+    };
+    SmsParticipantRequestDto: {
+      name: string;
+      number: string;
+      language: string;
+    };
+    SmsParticipantUpdateRequestDto: {
+      /** Format: int32 */
+      version: number | string;
+      name: string;
+      language: string;
+      number?: null | string;
+    };
+    SmsPhoneDto: {
+      maskedNumber: string;
+      /** Format: date-time */
+      verifiedUtc: string;
+      zone: string;
+      quietFrom: string;
+      quietTo: string;
+      /** Format: int32 */
+      leadMinutes: number | string;
+      dayTime: string;
+      senderName: string;
+      reminders: boolean;
+      commands: boolean;
+      forwarding: boolean;
+      previews: boolean;
+      paused: boolean;
+      suppressed: boolean;
+      /** Format: int32 */
+      version: number | string;
+    };
+    SmsPreviewRequestDto: {
+      itemKind?: null | string;
+      itemId?: null | string;
+      /** Format: uuid */
+      participantId?: null | string;
+      /** Format: uuid */
+      threadId?: null | string;
+      text?: null | string;
+      /** @default false */
+      includeTitle: boolean;
+    };
+    SmsPreviewResultDto: {
+      text: string;
+      maskedRecipient: string;
+      /** Format: int32 */
+      characters: number | string;
+      /** Format: int32 */
+      segments: number | string;
+      encoding: string;
+      currency: string;
+      /** Format: int64 */
+      estimateMicros: number | string;
+      approval: string;
+      problem: null | string;
+    };
+    SmsReminderDto: {
+      /** Format: uuid */
+      id: string;
+      itemKind: string;
+      itemId: string;
+      title: string;
+      /** Format: int32 */
+      leadMinutes: number | string;
+      ownLead: boolean;
+      /** Format: date-time */
+      dueUtc: null | string;
+      /** Format: date-time */
+      snoozedUtc: null | string;
+      reason: null | string;
+      lastState: null | string;
+    };
+    SmsReminderRequestDto: {
+      enabled: boolean;
+      /** Format: int32 */
+      leadMinutes?: null | number | string;
+    };
+    SmsReplyRequestDto: {
+      text: string;
+      approval?: null | string;
+    };
+    SmsReviewPageDto: {
+      items: components["schemas"]["SmsMessageDto"][];
+      hasMore: boolean;
+      /** Format: int32 */
+      total: number | string;
+    };
+    SmsSendRequestDto: {
+      approval: string;
+    };
+    SmsSendResultDto: {
+      /** Format: uuid */
+      messageId: string;
+      /** Format: uuid */
+      threadId: string;
+      state: string;
+      message: components["schemas"]["SmsPreviewResultDto"];
+    };
+    SmsServiceNumberDto: {
+      number: string;
+      label: string;
+      suspended: boolean;
+    };
+    SmsSettingsRequestDto: {
+      /** Format: int32 */
+      version: number | string;
+      zone: string;
+      quietFrom: string;
+      quietTo: string;
+      /** Format: int32 */
+      leadMinutes: number | string;
+      dayTime: string;
+      senderName: string;
+      reminders: boolean;
+      commands: boolean;
+      forwarding: boolean;
+      previews: boolean;
+      paused: boolean;
+      noticeVersion: string;
+    };
+    SmsSimulationRequestDto: {
+      text: string;
+      /** Format: uuid */
+      participantId?: null | string;
+    };
+    SmsSpendingDto: {
+      currency: string;
+      /** Format: int64 */
+      limitMicros: number | string;
+      /** Format: int64 */
+      spentMicros: number | string;
+      exhausted: boolean;
+    };
+    SmsStatusDto: {
+      mode: string;
+      stopped: boolean;
+      problem: null | string;
+      noticeVersion: string;
+      features: components["schemas"]["SmsFeaturesDto"];
+      serviceNumber: null | components["schemas"]["SmsServiceNumberDto"];
+      phone: null | components["schemas"]["SmsPhoneDto"];
+      earlierPhone: null | string;
+      verification: null | components["schemas"]["SmsVerificationDto"];
+      participants: components["schemas"]["SmsParticipantDto"][];
+      currency: string;
+      /** Format: int32 */
+      sentToday: number | string;
+      /** Format: int32 */
+      dailyLimit: number | string;
+      /** Format: int32 */
+      unread: number | string;
+      /** Format: int32 */
+      needsReview: number | string;
+      /** Format: int32 */
+      waiting: number | string;
+      /** Format: int32 */
+      keepDays: number | string;
+    };
+    SmsThreadChangeRequestDto: {
+      read?: null | boolean;
+      closed?: null | boolean;
+      reviewed?: null | boolean;
+    };
+    SmsThreadDto: {
+      thread: components["schemas"]["SmsThreadSummaryDto"];
+      messages: components["schemas"]["SmsMessageDto"][];
+      hasEarlier: boolean;
+      problem: null | string;
+      /** Format: date-time */
+      expiresUtc: string;
+    };
+    SmsThreadPageDto: {
+      items: components["schemas"]["SmsThreadSummaryDto"][];
+      hasMore: boolean;
+      /** Format: int32 */
+      total: number | string;
+    };
+    SmsThreadSummaryDto: {
+      /** Format: uuid */
+      id: string;
+      kind: string;
+      itemKind: string;
+      itemId: string;
+      title: string;
+      /** Format: date-time */
+      startUtc: null | string;
+      /** Format: uuid */
+      participantId: null | string;
+      participant: null | string;
+      state: string;
+      /** Format: date-time */
+      confirmedUtc: null | string;
+      needsReview: boolean;
+      /** Format: int32 */
+      unread: number | string;
+      lastText: null | string;
+      lastState: null | string;
+      /** Format: date-time */
+      updatedUtc: string;
+    };
+    SmsTransitionDto: {
+      status: string;
+      source: string;
+      /** Format: int32 */
+      errorCode: null | number | string;
+      /** Format: date-time */
+      timeUtc: string;
+    };
+    SmsUsageDto: {
+      month: string;
+      provider: string;
+      category: string;
+      currency: string;
+      /** Format: int64 */
+      units: number | string;
+      /** Format: int64 */
+      estimatedMicros: number | string;
+      /** Format: int64 */
+      actualMicros: number | string;
+    };
+    SmsVerificationCheckRequestDto: {
+      code: string;
+      zone: string;
+    };
+    SmsVerificationDto: {
+      /** Format: uuid */
+      id: string;
+      maskedNumber: string;
+      /** Format: date-time */
+      expiresUtc: string;
+      /** Format: date-time */
+      resendUtc: string;
+      /** Format: int32 */
+      checksLeft: number | string;
+      simulatedCode: null | string;
+    };
+    SmsVerificationRequestDto: {
+      number: string;
+      agreed: boolean;
+      noticeVersion: string;
     };
     StorageAreaDto: {
       name: string;

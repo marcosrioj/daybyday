@@ -16,6 +16,7 @@ from backup_checks import check_backups, sql
 from memory_checks import check_memory
 from oauth_client import connect
 from question_checks import check_questions
+from sms_checks import check_sms
 
 root = Path(sys.argv[1])
 if (
@@ -360,7 +361,11 @@ assert mail_row["action"] == "mail_send" and mail_row["source"] == "mcp"
 assert mail_row["id"] == sent["_meta"]["interactionId"]
 assert not request("activity?source=mail")["items"]
 request("activity?source=api", 422)
+check_sms(request, local, person["id"], assistant, invoke, disconnect)
 assert request("session/logout", 200, {}, **local)
 request("activity", 401)
 assert not request("session")["authenticated"]
-print("Sign-in, CSRF, first admin, OAuth, scoped MCP, revocation, activity and logout passed.")
+print(
+    "Sign-in, CSRF, first admin, OAuth, scoped MCP, revocation, activity, simulated text messages and "
+    "logout passed."
+)

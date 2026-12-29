@@ -1,0 +1,58 @@
+using DayByDay.Models.Planning.Dtos.TaskItem;
+using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Sms.Business.Message.Persistence;
+using DayByDay.Sms.Business.Message.Provider;
+using DayByDay.Sms.Business.Message.Receive;
+using DayByDay.Sms.Common.Persistence.Entities;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace DayByDay.Sms.Business.Message.Commands.CompleteBySms;
+
+// Only the owner, only a task that is still what the reminder said, and only when completing it means one thing. A repeating
+// task, one with open steps or one that belongs to another calendar is left for the owner to complete in DayByDay.
+internal sealed class CompleteBySmsCommandHandler(
+    SmsStore store,
+    SmsReceipts receipts,
+    SmsPolicy policy,
+    ITasksService tasks
+) : IRequestHandler<CompleteBySmsCommand, bool>
+{
+    public async Task<bool> Handle(CompleteBySmsCommand command, CancellationToken ct)
+    {
+        await using var db = await store.Open(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.LockUser(ct);
+        if (await receipts.Open(db, command.ReceiptId, ct) is not { } letter)
+        {
+            return false;
+        }
+        var (match, problem) = await receipts.Find(db, letter, MessageEntry.Owner, CodeEntry.Item, ct);
+        if (match != null)
+        {
+            problem = await receipts.OwnerProblem(db, letter, match, ct)
+                ?? (
+                    !policy.ActionsOn ? "not_enabled"
+                    : !match.Item.Simple ? "needs_sign_in"
+                    : null
+                );
+        }
+        if (problem != null || !await receipts.Use(db, letter, match!, ct))
+        {
+            await receipts.Review(db, letter, problem ?? "used_code", ct);
+        }
+        else
+        {
+            var item = match!.Item;
+            // After an interruption the task can be complete already. Then there is nothing left to do.
+            if (!item.Completed)
+            {
+                await tasks.SetCompletion(item.Id, new(item.Version, item.ListId!, item.Date, true), ct);
+            }
+            receipts.Keep(db, letter, MessageEntry.Done, MessageEntry.Owner, match.Thread, null);
+        }
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+}

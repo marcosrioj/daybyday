@@ -7,6 +7,7 @@ Only what is open. Cross an item off in the change that closes it. The [verifica
 - **Google.** Sign in, connect with and without each mail permission, sync both ways, move a task to another list and under another task on each side, undo a deletion that was already sent, resolve conflicts, find the join links of Meet, Zoom and Teams events, delete a list, receive a calendar notification, and disconnect, with two disposable accounts. Every automated check uses synthetic answers.
 - **Google's app verification.** Publish the app and complete the review of the restricted mail scopes. Until then only listed test users can connect.
 - **Mail.** Pub/Sub delivery through the tunnel for two mailboxes, renewal of the watch, calendar notices and newsletters that sorting must leave alone, and the quality and cost of sorting with the chosen model.
+- **Text messages.** Nothing reached Twilio yet. Still open are Twilio's written answer about the registration of Canadian local numbers, a legal check of the consent and its words, and the [pilot with two phones](../operations/sms.md#pilot-with-two-phones). Only the pilot shows delivery and filtering by Canadian carriers, delays and the order of long texts, French accents, the opt-out answers of Twilio in both languages, a repeated webhook after an outage, the price that Twilio reports, and what the carriers charge.
 - **MCP.** Connect a real assistant at a personal address: discovery, registration, approval with and without sending and deleting email, renewal after 15 minutes and disconnection.
 - **Central memory.** With ChatGPT, Claude and Codex on a disposable account, and without naming DayByDay: ask about the week, mention a dated commitment, state a lasting preference, contradict a saved answer, continue in one assistant the work started in another, and ask it not to keep something. Note which client shows the form and keeps the instructions whole.
 - **Tunnel.** Both public hostnames from another network, a file of the largest size from the browser, and the address headers that the real connector sends.
@@ -15,6 +16,8 @@ Only what is open. Cross an item off in the change that closes it. The [verifica
 
 ## Known limits
 
+- Text messages work with one provider, SMS and Canadian numbers only, and with one number for each person. An admin records the registration and the opt-out answers by hand, because DayByDay cannot read them at Twilio. Carrier fees stay estimates until an admin enters the invoice.
+- The area codes of Canada are a list in [PhoneRules](../../dotnet/DayByDay.Sms.Business.Message/BusinessRules/PhoneRules.cs), with the dates of the three that start in 2027 and 2028. A code that is approved later needs a new version of DayByDay.
 - One process serves everyone. The [list of process state](../architecture/README.md#state-kept-in-the-process) is the work for several servers. It starts with sessions and database locks for each person.
 - Two providers for one person need a confirmed step to [join accounts](../integrations/README.md#add-a-provider). Today an existing address is refused.
 - The web app loads all tasks at once. Beyond about 20,000 it should move to the search routes.

@@ -3,10 +3,11 @@
 DayByDay is one ASP.NET Core application with a React web app, a PostgreSQL database and an S3-compatible object store. It serves many people, and each one works in a private workspace.
 
 ```text
-browser ──┐                    ┌── PostgreSQL (security, knowledge, planning)
+browser ──┐                    ┌── PostgreSQL (security, knowledge, planning, sms)
 assistant ├── DayByDay.Api.Host ┼── object store (attachments, backups)
 provider ─┘   web · API · MCP   ├── providers (Google): sign-in, sync, mail
-              sync worker       └── OpenAI: email sorting only
+              sync and SMS      ├── OpenAI: email sorting only
+              workers           └── Twilio: text messages, when an admin turns them on
 ```
 
 ## Decisions
@@ -20,18 +21,20 @@ provider ─┘   web · API · MCP   ├── providers (Google): sign-in, syn
 - **Questions and answers are encrypted for each person.** The app encrypts them, their history and the activity texts with [a key for each person](../security/encryption.md), which the database holds only encrypted. The app and not the browser opens them, because search and assistants need the text on the server.
 - **The application keeps no file.** Records are rows, files are objects, host settings are environment variables and run-time settings are [variables](../operations/admin.md#variables) in the database. The container has no volume, so it can be replaced or copied.
 - **One key sorts email.** OpenAI is a service of the installation. Everything else about AI belongs to the person's own assistant, over MCP.
+- **Text messages belong to a task or an event.** The number belongs to the installation and is lent to one person. [What to send](../integrations/sms.md#how-a-message-travels) is an order in the database, and everything is checked again before the one request to the provider. An uncertain answer is looked up and never sent again.
 - **Assistants remember in Knowledge.** Their [central memory](../integrations/mcp.md#central-memory) is the person's questions and answers. There is no other table or search for it.
 
 ## Who owns what
 
-| Module     | Owns                                                                                         | Schema      |
-| ---------- | -------------------------------------------------------------------------------------------- | ----------- |
-| Security   | People, identities, integrations, sessions, OAuth, activity, variables and private documents | `security`  |
-| Knowledge  | Questions, answers, tags and their history                                                   | `knowledge` |
-| Planning   | Lists, tasks, checklists, events, attachments, history and the sync state                    | `planning`  |
-| Mail       | Reading, sending and sorting mail. Its small state is a document in Security                 | none        |
-| Assistant  | The request to OpenAI. It keeps nothing                                                      | none        |
-| Operations | Backups, through the contexts of the other modules                                           | none        |
+| Module     | Owns                                                                                                                                                     | Schema      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Security   | People, identities, integrations, sessions, OAuth, activity, variables and private documents                                                             | `security`  |
+| Knowledge  | Questions, answers, tags and their history                                                                                                               | `knowledge` |
+| Planning   | Lists, tasks, checklists, events, attachments, history and the sync state                                                                                | `planning`  |
+| Mail       | Reading, sending and sorting mail. Its small state is a document in Security                                                                             | none        |
+| Sms        | Phones, consents, the people to text, conversations, reminders by text, service numbers and their costs. It reads and completes records through Planning | `sms`       |
+| Assistant  | The request to OpenAI. It keeps nothing                                                                                                                  | none        |
+| Operations | Backups, through the contexts of the other modules                                                                                                       | none        |
 
 - A write and its history entry share one transaction. An operation, including a batch, is undone as a whole. History is kept for 180 days.
 - Concurrency uses an etag on planning records and a version on questions. A stale write answers 409.
@@ -41,15 +44,16 @@ provider ─┘   web · API · MCP   ├── providers (Google): sign-in, syn
 
 DayByDay runs as one process today. Everything durable is already in PostgreSQL or the object store. What follows lives in memory. It is the full list of what a release with several servers has to move or coordinate, and nothing of that release is built yet.
 
-| State                                                                                                                                                         | If the process restarts     | With several servers                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------- |
-| Browser sessions ([BrowserAuthentication](../../dotnet/DayByDay.Api.Host/Configuration/BrowserAuthentication.cs))                                             | People sign in again        | Move to the database or a shared cache                  |
-| Open sign-ins and consents ([ConsentAttempts](../../dotnet/DayByDay.Security.Business.Session/Integrations/ConsentAttempts.cs))                               | The person starts again     | Move with the sessions                                  |
-| One sync run for each person ([SyncRuns](../../dotnet/DayByDay.Planning.Business.TaskItem/Sync/SyncRuns.cs))                                                  | The next tick runs again    | Use a database lock for each person                     |
-| The sync timer ([SyncWorker](../../dotnet/DayByDay.Api.Host/Sync/SyncWorker.cs))                                                                              | Starts again                | Run it on one server, or share the people among servers |
-| One mailbox window for each person ([MailGate](../../dotnet/DayByDay.Mail.Business.Message/Sync/MailGate.cs), MailStore)                                      | The provider delivers again | Use a database lock for each person                     |
-| Pausing a person for a restore, removal or new key ([BackupGate](../../dotnet/DayByDay.Operations.Business.Backup/Persistence/BackupGate.cs), BackupFiles)    | The change rolls back       | Use a database lock for each person                     |
-| Rate limits ([OAuthRateLimits](../../dotnet/DayByDay.Api.Host/Configuration/OAuthRateLimits.cs) and the host's limiter)                                       | Counters start at zero      | Count in a shared cache or at the edge                  |
-| Copies: access tokens ([ProviderTokens](../../dotnet/DayByDay.Security.Business.Session/Integrations/ProviderTokens.cs)), variables (5 seconds), signing keys | Read again                  | Safe on each server                                     |
+| State                                                                                                                                                         | If the process restarts                                          | With several servers                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------- |
+| Browser sessions ([BrowserAuthentication](../../dotnet/DayByDay.Api.Host/Configuration/BrowserAuthentication.cs))                                             | People sign in again                                             | Move to the database or a shared cache                  |
+| Open sign-ins and consents ([ConsentAttempts](../../dotnet/DayByDay.Security.Business.Session/Integrations/ConsentAttempts.cs))                               | The person starts again                                          | Move with the sessions                                  |
+| One sync run for each person ([SyncRuns](../../dotnet/DayByDay.Planning.Business.TaskItem/Sync/SyncRuns.cs))                                                  | The next tick runs again                                         | Use a database lock for each person                     |
+| The sync timer ([SyncWorker](../../dotnet/DayByDay.Api.Host/Sync/SyncWorker.cs))                                                                              | Starts again                                                     | Run it on one server, or share the people among servers |
+| The timer of text messages ([SmsWorker](../../dotnet/DayByDay.Api.Host/Sync/SmsWorker.cs))                                                                    | Starts again. What is due and who works on it is in the database | Safe on each server                                     |
+| One mailbox window for each person ([MailGate](../../dotnet/DayByDay.Mail.Business.Message/Sync/MailGate.cs), MailStore)                                      | The provider delivers again                                      | Use a database lock for each person                     |
+| Pausing a person for a restore, removal or new key ([BackupGate](../../dotnet/DayByDay.Operations.Business.Backup/Persistence/BackupGate.cs), BackupFiles)    | The change rolls back                                            | Use a database lock for each person                     |
+| Rate limits ([OAuthRateLimits](../../dotnet/DayByDay.Api.Host/Configuration/OAuthRateLimits.cs) and the host's limiter)                                       | Counters start at zero                                           | Count in a shared cache or at the edge                  |
+| Copies: access tokens ([ProviderTokens](../../dotnet/DayByDay.Security.Business.Session/Integrations/ProviderTokens.cs)), variables (5 seconds), signing keys | Read again                                                       | Safe on each server                                     |
 
-Question and planning writes already use PostgreSQL locks. New work should do the same instead of adding to this table.
+Question and planning writes and text messages already use PostgreSQL locks. New work should do the same instead of adding to this table.

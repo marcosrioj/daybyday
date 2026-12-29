@@ -23,6 +23,7 @@
 @import "formatted-text.css";
 @import "reading-list.css";
 @import "reading-table.css";
+@import "sms.css";
 @source "..";
 
 @font-face {

@@ -9,7 +9,7 @@ Keep the files private. A downloaded backup is not encrypted. In an export, the 
 
 ## Backups in Settings
 
-Open **Settings → Backups** and choose **Create backup**, then **Download**. The file holds questions, tasks, events, lists, checklists, attachments, their history, the activity log, the mail sorting settings and the rules for assistants. It holds no password, token, connected account, assistant connection with its answer about the central memory, or variable. It carries no user ID and no key, so another person can restore it into their own account, on any installation. DayByDay encrypts the copy that it keeps, not the file that you download.
+Open **Settings → Backups** and choose **Create backup**, then **Download**. The file holds questions, tasks, events, lists, checklists, attachments, their history, the activity log, the mail sorting settings and the rules for assistants. It holds no password, token, connected account, assistant connection with its answer about the central memory, or variable, and nothing of [text messages](sms.md#after-a-restore): no message, phone, person or consent. It carries no user ID and no key, so another person can restore it into their own account, on any installation. DayByDay encrypts the copy that it keeps, not the file that you download.
 
 To restore:
 
@@ -21,7 +21,7 @@ To restore:
 - The records are replaced in one transaction. If it fails, nothing changes. The settings are written separately, so check **Settings → Mail** and **Settings → MCP access** after an error.
 - A backup from before the rules for assistants leaves the current rules as they are.
 - `backup_busy` means that your own requests, sync run or another restore are still finishing. Try again.
-- After a restore, sync reads the provider again before it sends anything, and connections stay as they were.
+- After a restore, sync reads the provider again before it sends anything, and connections stay as they were. Reminders by text are planned again from the restored records.
 - A file holds up to 32 MiB. Use the database export for more.
 
 ## Export the database
@@ -45,8 +45,9 @@ export ENV_HOME="$HOME/.local/share/daybyday-restored"
 
 1. Stop the original installation from a shell that has its own `ENV_HOME` (`./daybyday down`), because both use port 7443.
 2. Replace `app/vault-key` in the new folder with the saved one (mode `0600`) before the first `up`. If you forget it, questions and answers return `encryption_unavailable`. Replace the file then and run `up` again.
-3. Run the two `configure` commands of [setup](../setup.md#3-install-and-start), then `./daybyday up`.
+3. Run the `configure` commands of [setup](../setup.md#3-install-and-start), also the one for [Twilio](../setup.md#8-send-text-messages-optional) if you use it, then `./daybyday up`.
 4. Trust the new certificate, sign in and check the records.
+5. Text messages are held until an admin [lets this installation send](sms.md#after-a-restore). Do it only when the original no longer runs.
 
 Rehearse this from time to time. An export that was never restored is not a proven backup. The [Compose drill](../quality/local-verification.md#drills) does it with synthetic data.
 

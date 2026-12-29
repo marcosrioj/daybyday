@@ -29,6 +29,28 @@ export type ActivityFilters = {
   changesOnly?: boolean;
 };
 
+export type SmsStatus = Schema["SmsStatusDto"];
+export type SmsPhone = Schema["SmsPhoneDto"];
+export type SmsSettings = Schema["SmsSettingsRequestDto"];
+export type SmsVerification = Schema["SmsVerificationDto"];
+export type SmsParticipant = Schema["SmsParticipantDto"];
+export type SmsConsent = Schema["SmsConsentDto"];
+export type SmsItem = Schema["SmsItemDto"];
+export type SmsPreview = Schema["SmsPreviewResultDto"];
+export type SmsPreviewRequest = Schema["SmsPreviewRequestDto"];
+export type SmsThread = Schema["SmsThreadDto"];
+export type SmsThreadSummary = Schema["SmsThreadSummaryDto"];
+export type SmsMessage = Schema["SmsMessageDto"];
+export type SmsAdmin = Schema["SmsAdminDto"];
+export type SmsLine = Schema["SmsLineDto"];
+export type SmsThreadFilters = PageFilters & {
+  unread?: boolean;
+  needsReview?: boolean;
+  participantId?: string;
+  itemKind?: string;
+  itemId?: string;
+};
+
 export type QuestionDraft = Schema["QuestionCreateRequestDto"];
 export type Question = Schema["QuestionDto"];
 export type QuestionPage = Schema["QuestionPageDto"];

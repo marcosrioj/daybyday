@@ -16,6 +16,8 @@ public sealed class RequestUser(IHttpContextAccessor http, ActingUser acting) : 
 
     public string? Agent => acting.Id == null ? http.HttpContext?.User.FindFirstValue(AgentClaim) : null;
 
+    public string? Source => acting.Id == null ? null : acting.Source;
+
     // The user a signed-in principal names, or null.
     public static Guid? Of(ClaimsPrincipal? principal) =>
         principal?.Identity?.IsAuthenticated == true

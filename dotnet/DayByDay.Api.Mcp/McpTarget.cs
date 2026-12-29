@@ -80,6 +80,14 @@ internal static class McpTarget
                         ? Mail("thread", Field("threadId", "trash"))
                         : Mail("message", Field("messageId", "trash"))
                 ),
+            "sms_status" or "sms_threads" or "sms_search" => "sms",
+            "sms_draft_create" when Field("itemKind", "draft") == "task" =>
+                $"task={Field("itemId", "draft")}",
+            "sms_draft_create" when Field("itemKind", "draft") == "event" =>
+                $"primary event={Field("itemId", "draft")}",
+            "sms_draft_create" => "sms",
+            "sms_draft_update" or "sms_send" => Text("draft", Field("draftId")),
+            "sms_get" or "sms_reply" => Text("thread", Field("threadId")),
             _ => "",
         };
 
@@ -114,6 +122,8 @@ internal static class McpTarget
         list == "" ? $"task={id}" : $"list={list} task={id}";
 
     private static string Mail(string kind, string id) => id == "" ? "mail" : $"mail {kind}={id}";
+
+    private static string Text(string kind, string id) => id == "" ? "sms" : $"sms {kind}={id}";
 
     internal static string Identifier(string? value) =>
         value is { Length: > 0 and <= 1200 }

@@ -109,6 +109,21 @@ SELECT bool_and(
   AND NOT has_column_privilege('security.oauth_tokens', 'token_hash', 'UPDATE')
   AND NOT has_column_privilege('security.oauth_codes', 'code_challenge', 'UPDATE')
   AND NOT has_table_privilege('security.oauth_audit', 'UPDATE')
+  AND has_column_privilege('sms.phones', 'number', 'UPDATE')
+  AND NOT has_column_privilege('sms.phones', 'digest', 'UPDATE')
+  AND NOT has_column_privilege('sms.phones', 'user_id', 'UPDATE')
+  AND has_column_privilege('sms.codes', 'used_utc', 'UPDATE')
+  AND NOT has_column_privilege('sms.codes', 'sender', 'UPDATE')
+  AND NOT has_column_privilege('sms.codes', 'expires_utc', 'UPDATE')
+  AND has_column_privilege('sms.consents', 'evidence', 'UPDATE')
+  AND NOT has_column_privilege('sms.consents', 'granted', 'UPDATE')
+  AND has_column_privilege('sms.dispatches', 'state', 'UPDATE')
+  AND NOT has_column_privilege('sms.dispatches', 'destination', 'UPDATE')
+  AND NOT has_column_privilege('sms.attempts', 'reference', 'UPDATE')
+  AND NOT has_any_column_privilege('sms.transitions', 'UPDATE')
+  AND NOT has_column_privilege('sms.assignments', 'user_id', 'UPDATE')
+  AND NOT has_column_privilege('sms.lines', 'phone', 'UPDATE')
+  AND NOT has_column_privilege('sms.suppressions', 'recipient', 'UPDATE')
 FROM (VALUES
     ('knowledge.questions', true), ('knowledge.tags', true), ('knowledge.question_tags', true),
     ('security.activity', true), ('knowledge.question_versions', true),
@@ -123,7 +138,13 @@ FROM (VALUES
     ('security.variables', true),
     ('knowledge.ef_migrations', false), ('knowledge.migrations', false),
     ('planning.ef_migrations', false), ('planning.migrations', false),
-    ('security.ef_migrations', false), ('security.migrations', false)
+    ('security.ef_migrations', false), ('security.migrations', false),
+    ('sms.phones', true), ('sms.verifications', true), ('sms.participants', true), ('sms.consents', true),
+    ('sms.conversations', true), ('sms.messages', true), ('sms.codes', true), ('sms.reminders', true),
+    ('sms.dispatches', true), ('sms.attempts', true), ('sms.transitions', true), ('sms.receipts', true),
+    ('sms.assignments', true), ('sms.counters', true),
+    ('sms.lines', false), ('sms.suppressions', false), ('sms.contacts', false), ('sms.usage', false),
+    ('sms.installation', false), ('sms.ef_migrations', false), ('sms.migrations', false)
 ) AS expected(relation, editable);
 SQL
 )

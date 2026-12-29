@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 BEGIN;
 SELECT pg_catalog.pg_advisory_xact_lock(7443001);
-GRANT USAGE ON SCHEMA security, knowledge, planning TO dayapp;
+GRANT USAGE ON SCHEMA security, knowledge, planning, sms TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (question, answer, digest, version, updated_utc, source, agent)
     ON knowledge.questions TO dayapp;
 GRANT SELECT, INSERT, DELETE ON knowledge.tags, knowledge.question_tags TO dayapp;
@@ -56,4 +56,39 @@ GRANT SELECT, INSERT, DELETE, UPDATE (state, attempts, next_attempt_utc, last_er
     ON planning.sync_queue TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (value, updated_utc) ON planning.sync_cursors TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (resource_id, expires_utc) ON planning.sync_channels TO dayapp;
+-- Text messages. Texts, names and phones are encrypted with the key of their user, and a digest finds a phone. What a row
+-- belongs to never changes: its user, number, conversation and recipient.
+GRANT SELECT, INSERT, DELETE, UPDATE (number, sender_name, zone, quiet_from, quiet_to, day_minute, lead_minutes,
+    reminders, commands, forwarding, previews, paused_utc, revoked_utc, version, updated_utc) ON sms.phones TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (number, reference, state, checks, sends, sent_utc, expires_utc, finished_utc)
+    ON sms.verifications TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (name, number, digest, language, removed_utc, version, updated_utc)
+    ON sms.participants TO dayapp;
+-- A consent and its withdrawal are rows of their own. A new key of the user encrypts the evidence again.
+GRANT SELECT, INSERT, DELETE, UPDATE (evidence) ON sms.consents TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (title, start_utc, item_date, item_version, facts, state, confirmed_utc,
+    introduced_utc, needs_review, unread, expires_utc, version, updated_utc) ON sms.conversations TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (kind, body, include_title, state, reason, segments, currency, estimate_micros,
+    price_micros, needs_review, version, updated_utc, accepted_utc, delivered_utc) ON sms.messages TO dayapp;
+-- A code can be used up or revoked. What it allows, and for whom, never changes.
+GRANT SELECT, INSERT, DELETE, UPDATE (used_utc, used_by, revoked_utc) ON sms.codes TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (lead_minutes, state, reason, round, due_utc, announced_utc, snoozed_utc,
+    message_id, check_utc, version, updated_utc) ON sms.reminders TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (recipient, state, not_before_utc, attempts, claim_id, claimed_until_utc)
+    ON sms.dispatches TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (message_sid, status, error_code, conflicted, settled, checks, next_check_utc,
+    updated_utc) ON sms.attempts TO dayapp;
+GRANT SELECT, INSERT, DELETE ON sms.transitions TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (payload, state, outcome, attempts, next_attempt_utc, finished_utc)
+    ON sms.receipts TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (suspended_utc, ended_utc) ON sms.assignments TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (count) ON sms.counters TO dayapp;
+-- These rows name no user. Service numbers, opt-outs, first contacts and costs are never deleted.
+GRANT SELECT, INSERT, UPDATE (label, status, generation, quarantine_until_utc, registration, registration_reference,
+    registration_checked_utc, opt_out_ready, opt_out_checked_utc, last_inbound_utc, last_status_utc, version,
+    updated_utc) ON sms.lines TO dayapp;
+GRANT SELECT, INSERT, UPDATE (lifted_utc) ON sms.suppressions TO dayapp;
+GRANT SELECT, INSERT, UPDATE (last_utc) ON sms.contacts TO dayapp;
+GRANT SELECT, INSERT, UPDATE (units, estimated_micros, settled_micros, actual_micros) ON sms.usage TO dayapp;
+GRANT SELECT, INSERT, UPDATE (identity, held_utc, inbound_checked_utc, updated_utc) ON sms.installation TO dayapp;
 COMMIT;

@@ -27,8 +27,8 @@ internal sealed class TaskStore(
 
     public Guid UserId => user.UserId;
 
-    // The channel of a new task: web, mcp, mail or system.
-    public string Source => WriteSource.Of(http);
+    // The channel of a new task: web, mcp, mail, sms or system.
+    public string Source => user.Source ?? WriteSource.Of(http);
 
     public async Task<PlanningDbContext> Open(CancellationToken ct) => await factory.CreateDbContextAsync(ct);
 

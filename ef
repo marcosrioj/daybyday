@@ -10,7 +10,7 @@ Usage: ./ef <command> [Module] [Name]
   migrations-check [Module]      Fail on a model change without a migration
   migrations-script [Module]     Print the idempotent SQL for review
   database-update                Apply every schema with the Compose migrator
-Choose Security (default), Knowledge or Planning.
+Choose Security (default), Knowledge, Planning or Sms.
 Before the first design-time command, run dotnet tool restore and
 dotnet restore DayByDay.slnx --locked-mode.
 HELP
@@ -23,7 +23,7 @@ esac
 shift
 module=Security
 case "${1:-}" in
-    Security|Knowledge|Planning) module=$1; shift ;;
+    Security|Knowledge|Planning|Sms) module=$1; shift ;;
 esac
 case "$command" in
     migrations-add)

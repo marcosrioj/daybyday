@@ -11,9 +11,12 @@ public static class McpScopes
     public const string MailRead = "mail:read";
     public const string MailSend = "mail:send";
     public const string MailWrite = "mail:write";
+    public const string SmsRead = "sms:read";
+    public const string SmsWrite = "sms:write";
+    public const string SmsSend = "sms:send";
 
     public static bool IsValid(string[]? scopes) =>
-        scopes is { Length: > 0 and <= 9 }
+        scopes is { Length: > 0 and <= 12 }
         && scopes.All(scope =>
             scope
                 is ActivityRead
@@ -25,6 +28,9 @@ public static class McpScopes
                     or MailRead
                     or MailSend
                     or MailWrite
+                    or SmsRead
+                    or SmsWrite
+                    or SmsSend
         )
         && scopes.Distinct(StringComparer.Ordinal).Count() == scopes.Length;
 }

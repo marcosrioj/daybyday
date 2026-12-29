@@ -5,6 +5,7 @@ import {
   Mail,
   MessageSquareText,
   MessagesSquare,
+  Smartphone,
   Tags,
 } from "lucide-react";
 
@@ -75,6 +76,34 @@ export const actions = new Map([
   ["mail_label_delete", "Delete mail label"],
   ["mail_modify", "Organize email"],
   ["mail_trash", "Move email to or from Trash"],
+  ["sms_status", "Read text message status"],
+  ["sms_threads", "List text conversations"],
+  ["sms_search", "Search text conversations"],
+  ["sms_get", "Read text conversation"],
+  ["sms_draft_create", "Create text message draft"],
+  ["sms_draft_update", "Update text message draft"],
+  ["sms_draft_delete", "Delete text message draft"],
+  ["sms_send", "Send text message"],
+  ["sms_reply", "Reply by text message"],
+  ["sms_confirm", "Confirm by text message"],
+  ["sms_ask", "Ask by text message"],
+  ["sms_snooze", "Snooze text message reminder"],
+  ["sms_opt_out", "Opt out of text messages"],
+  ["sms_opt_in", "Opt in to text messages"],
+  ["sms_reminder_update", "Change text message reminder"],
+  ["sms_phone_connect", "Connect phone"],
+  ["sms_phone_disconnect", "Disconnect phone"],
+  ["sms_settings_update", "Change text message settings"],
+  ["sms_participant_create", "Add participant"],
+  ["sms_participant_update", "Update participant"],
+  ["sms_participant_delete", "Remove participant"],
+  ["sms_consent_record", "Record consent"],
+  ["sms_line_create", "Add service number"],
+  ["sms_line_update", "Update service number"],
+  ["sms_line_assign", "Assign service number"],
+  ["sms_line_release", "Take back service number"],
+  ["sms_release", "Release held text messages"],
+  ["sms_charge_record", "Record text message cost"],
   ["mcp_settings_update", "Change assistant rules"],
   ["encryption_key_change", "Change encryption key"],
 ]);
@@ -86,6 +115,7 @@ export function actionIcon(action: string) {
   if (action.startsWith("question")) return MessagesSquare;
   if (action.startsWith("tag_")) return Tags;
   if (action.startsWith("mail")) return Mail;
+  if (action.startsWith("sms")) return Smartphone;
   if (action.startsWith("encryption")) return LockKeyhole;
   return MessageSquareText;
 }

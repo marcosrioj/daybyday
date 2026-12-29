@@ -12,13 +12,20 @@ const defaults = {
   history: 25,
   record: 5,
   backups: 10,
+  messages: 25,
+  reviews: 5,
 };
 export type ListName = keyof typeof defaults;
 
 // Only persist a numeric preference under a fixed key. Never store the search or record IDs.
 export function usePageSize(name: ListName) {
   const key = "dbd.rows." + name;
-  const options = name === "schedules" ? [5, 10, 20, 25, 50, 100] : [5, 10, 25, 50, 100];
+  const options =
+    name === "schedules"
+      ? [5, 10, 20, 25, 50, 100]
+      : name === "messages" || name === "reviews"
+        ? [5, 10, 25, 50]
+        : [5, 10, 25, 50, 100];
   const [size, setSize] = useState(() => {
     try {
       const saved = Number(localStorage.getItem(key));

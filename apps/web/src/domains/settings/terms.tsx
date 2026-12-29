@@ -5,7 +5,7 @@ export function TermsOfService() {
       <div>
         <h2 id="terms-title">Terms of service</h2>
         <p>
-          Last updated December 22, 2026. These terms apply to this DayByDay installation. By
+          Last updated December 28, 2026. These terms apply to this DayByDay installation. By
           signing in, you accept them. If you do not accept them, do not use it.
         </p>
       </div>
@@ -39,6 +39,13 @@ export function TermsOfService() {
         <li>Trying to reach another person’s data, or getting around limits and protections.</li>
         <li>Disturbing the service for others.</li>
       </ul>
+      <h3>Text messages</h3>
+      <p>
+        Where this installation offers them, text only people who agreed to it in writing, and only
+        about an appointment or a task that you share with them. Do not use them for marketing, for
+        personal chat or in an emergency. A text message can arrive late or not at all, and the
+        phone companies may charge you and the other person for it.
+      </p>
       <h3>Connected services</h3>
       <p>
         Accounts you connect, such as Google, and assistants you approve have their own terms. You

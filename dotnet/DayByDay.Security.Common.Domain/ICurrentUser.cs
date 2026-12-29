@@ -8,4 +8,7 @@ public interface ICurrentUser
 
     // The name of the connected assistant that makes the request, or null when the user or background work does.
     string? Agent => null;
+
+    // The channel that background work acts through, such as a text message, or null when the request itself says it.
+    string? Source => null;
 }

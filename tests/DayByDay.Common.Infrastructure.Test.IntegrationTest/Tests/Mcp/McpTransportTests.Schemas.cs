@@ -17,7 +17,10 @@ public sealed partial class McpTransportTests
             McpScopes.ActivityWrite,
             McpScopes.MailRead,
             McpScopes.MailSend,
-            McpScopes.MailWrite
+            McpScopes.MailWrite,
+            McpScopes.SmsRead,
+            McpScopes.SmsWrite,
+            McpScopes.SmsSend
         );
         return (await Call("tools/list", new { })).GetProperty("tools").EnumerateArray().ToArray();
     }
@@ -40,7 +43,7 @@ public sealed partial class McpTransportTests
     public async Task EveryToolDeclaresAnOutputSchemaAndReturnsMatchingStructuredContent()
     {
         var tools = await AllTools();
-        Assert.Equal(62, tools.Length);
+        Assert.Equal(70, tools.Length);
         foreach (var tool in tools)
         {
             var name = tool.GetProperty("name").GetString();
@@ -120,6 +123,21 @@ public sealed partial class McpTransportTests
         Assert.Equal(16_000, Input("mail_reply", "reply.body").GetProperty("maxLength").GetInt32());
         Assert.Equal(50, Input("mail_send", "email.to").GetProperty("maxItems").GetInt32());
         Assert.Equal(500, Input("mail_search", "query").GetProperty("maxLength").GetInt32());
+        Assert.Equal(480, Input("sms_draft_create", "draft.text").GetProperty("maxLength").GetInt32());
+        Assert.Equal(480, Input("sms_draft_update", "draft.text").GetProperty("maxLength").GetInt32());
+        Assert.Equal(480, Input("sms_reply", "reply.text").GetProperty("maxLength").GetInt32());
+        Assert.Equal(32, Input("sms_send", "approval").GetProperty("minLength").GetInt32());
+        Assert.Equal(100, Input("sms_search", "query").GetProperty("maxLength").GetInt32());
+        Assert.Equal(50, Input("sms_threads", "limit").GetProperty("maximum").GetInt32());
+        // A text message is never sent or drafted twice by a repeated call, so its key is not optional.
+        foreach (var tool in new[] { "sms_draft_create", "sms_send", "sms_reply" })
+        {
+            var required = tools[tool].GetProperty("inputSchema").GetProperty("required").EnumerateArray();
+            Assert.Subset(
+                required.Select(item => item.GetString()!).ToHashSet(),
+                new HashSet<string> { "detail", "idempotencyKey" }
+            );
+        }
         foreach (
             var (tool, path) in new[]
             {

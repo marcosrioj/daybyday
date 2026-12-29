@@ -10,5 +10,6 @@
     <ProjectReference Include="../DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
     <ProjectReference Include="../DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />
+    <ProjectReference Include="../DayByDay.Sms.Business.Message/DayByDay.Sms.Business.Message.csproj" />
   </ItemGroup>
 </Project>

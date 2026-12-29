@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Host.Google;
+using DayByDay.Api.Host.Sync;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Security.Business.Session.Integrations.Abstractions;
@@ -68,6 +69,8 @@ public sealed class NativeHttpsTests
             .AddWebServices()
             .RemoveAll<IAccountProvider>()
             .AddSingleton<IAccountProvider>(new RecordedGoogle());
+        // The worker of text messages runs with the restricted database role, as it does in an installation.
+        SmsWorker.AddSms(builder.Services);
         await using var app = builder.Build();
         HostProgram.ConfigurePipeline(app);
         await app.StartAsync();

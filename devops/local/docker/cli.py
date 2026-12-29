@@ -30,6 +30,8 @@ HOME = Path(os.getenv("ENV_HOME", Path.home() / ".local/share/daybyday"))
 FORMAT = 3
 # An address in the shape every user has. It belongs to nobody, so it can only answer with the sign-in challenge.
 PROBE_PATH = "/00000000-0000-4000-8000-000000000000"
+# The two addresses that the provider of text messages calls. The second one ends with a reference that no message has.
+SMS_PATHS = ("/api/sms/inbound", "/api/sms/status/" + "0" * 32)
 
 
 def check(condition, message):
@@ -379,10 +381,25 @@ def mcp_challenge(hostname):
         client.close()
 
 
-def public_dns_challenge(hostname):
+def sms_refusal(hostname, path):
+    client = http.client.HTTPSConnection(hostname, timeout=10, context=ssl.create_default_context())
+    try:
+        client.request(
+            "POST",
+            path,
+            body=b"Body=",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        response = client.getresponse()
+        return response.status, response.read(4096)
+    finally:
+        client.close()
+
+
+def public_dns_post(url, content_type, data, *, output, report):
     # Ignore curl configuration so it cannot add credentials or follow redirects.
     try:
-        result = call(
+        return call(
             "curl",
             "--disable",
             "--silent",
@@ -393,14 +410,14 @@ def public_dns_challenge(hostname):
             "--doh-url",
             "https://cloudflare-dns.com/dns-query",
             "--output",
-            os.devnull,
+            output,
             "--write-out",
-            "%{response_code}\n%header{www-authenticate}",
+            report,
             "--header",
-            "Content-Type: application/json",
+            f"Content-Type: {content_type}",
             "--data",
-            "{}",
-            f"https://{hostname}{PROBE_PATH}",
+            data,
+            url,
             capture=True,
             stderr=sp.DEVNULL,
         )
@@ -408,9 +425,36 @@ def public_dns_challenge(hostname):
         raise SystemExit(
             "Public DNS check failed. Check curl 7.84+ with DNS over HTTPS, TLS and network access."
         ) from None
-    code, _, challenge = result.partition(b"\n")
+
+
+def curl_status(code):
     check(len(code) == 3 and code.isdigit(), "Unexpected status from curl.")
-    return int(code), challenge.decode("ascii", errors="replace")
+    return int(code)
+
+
+def public_dns_challenge(hostname):
+    result = public_dns_post(
+        f"https://{hostname}{PROBE_PATH}",
+        "application/json",
+        "{}",
+        output=os.devnull,
+        report="%{response_code}\n%header{www-authenticate}",
+    )
+    code, _, challenge = result.partition(b"\n")
+    return curl_status(code), challenge.decode("ascii", errors="replace")
+
+
+def public_dns_refusal(hostname, path):
+    # curl writes the body first and the status after it.
+    result = public_dns_post(
+        f"https://{hostname}{path}",
+        "application/x-www-form-urlencoded",
+        "Body=",
+        output="-",
+        report="\n%{response_code}",
+    )
+    body, _, code = result.rpartition(b"\n")
+    return curl_status(code), body[:4096]
 
 
 def check_tunnel(hostname, *, public_dns=False):
@@ -439,6 +483,32 @@ def check_tunnel(hostname, *, public_dns=False):
     print(
         "The MCP address returned HTTP 401 with the DayByDay sign-in challenge. No token was sent."
     )
+
+
+def refused_by_app(status, body):
+    try:
+        return status == 401 and json.loads(body).get("errorCode") == "access_denied"
+    except (ValueError, AttributeError, TypeError):
+        return False
+
+
+def check_sms_routes(hostname, *, public_dns=False):
+    probe = public_dns_refusal if public_dns else sms_refusal
+    for path in SMS_PATHS:
+        try:
+            status, body = probe(hostname, path)
+        except (OSError, http.client.HTTPException):
+            raise SystemExit(
+                f"The route {path} did not respond. Check DNS, TLS and ./daybyday tunnel status."
+            ) from None
+        # Only the app itself refuses a request without a signature like this. A login page, a browser challenge or a
+        # rewrite on the way would also stop the provider.
+        check(
+            refused_by_app(status, body),
+            f"Unexpected response from {path} (HTTP {status}). Turn off logins, browser challenges and "
+            "rewrites on the MCP hostname in Cloudflare. See docs/setup.md.",
+        )
+    print("Both routes for text messages refused a request without a signature. Nothing was saved.")
 
 
 def read_hidden(prompt):
@@ -485,6 +555,10 @@ def show_tunnel_routes(hostname):
         f"https://{hostname}/<user ID>, shown in Settings → MCP access."
     )
     print(f"Mail notifications arrive at https://{hostname}/api/mail/push.")
+    print(
+        f"Text messages arrive at https://{hostname}{SMS_PATHS[0]}, and their delivery reports under "
+        f"https://{hostname}/api/sms/status/."
+    )
     web = configured_web(HOME)
     if web:
         print(f"Saved browser route: https://{web}/ via http://app:{tunnel_port(HOME)}")
@@ -514,7 +588,11 @@ def tunnel(args):
         print("Run ./setup.sh to apply the private port.")
         return
     if args.action == "check":
-        return check_tunnel(configured_tunnel(HOME), public_dns=args.public_dns)
+        hostname = configured_tunnel(HOME)
+        check_tunnel(hostname, public_dns=args.public_dns)
+        if args.sms:
+            check_sms_routes(hostname, public_dns=args.public_dns)
+        return
     if args.action == "status":
         hostname = configured_tunnel(HOME)
         if hostname:
@@ -608,6 +686,11 @@ def add_tunnel_commands(command):
         action="store_true",
         help="Use Cloudflare DNS over HTTPS and a direct curl connection for this check only.",
     )
+    probe.add_argument(
+        "--sms",
+        action="store_true",
+        help="Also test the two routes for text messages with a request that has no signature.",
+    )
     command(
         "disable",
         "Stop the local connector and remove its saved token and hostname.",
@@ -672,6 +755,12 @@ RUNTIME_FILES = {
     "ENV_DB_MIGRATOR_PASSWORD": "database-migrator-password",
     "ENV_VAULT_KEY": "vault-key",
 }
+TWILIO_KEYS = (
+    "ENV_TWILIO_ACCOUNT_SID",
+    "ENV_TWILIO_API_KEY",
+    "ENV_TWILIO_API_SECRET",
+    "ENV_TWILIO_SIGNING_SECRET",
+)
 # The values an administrator of this computer chooses, one NAME=value line each in ENV_HOME/day.env. Nothing else is
 # accepted there.
 OPERATOR_KEYS = (
@@ -680,6 +769,7 @@ OPERATOR_KEYS = (
     "ENV_OPENAI_REASONING",
     "ENV_GOOGLE_CLIENT_ID",
     "ENV_GOOGLE_CLIENT_SECRET",
+    *TWILIO_KEYS,
 )
 
 
@@ -839,6 +929,43 @@ def configure_openai(model, reasoning):
         values["ENV_OPENAI_REASONING"] = reasoning
     write_operator_settings(HOME, values)
     print("OpenAI settings saved in ENV_HOME/day.env. Run ./daybyday up to apply them.")
+
+
+def configure_twilio():
+    check(
+        sys.stdin.isatty() and sys.stdout.isatty(),
+        "Use an interactive terminal to enter the Twilio access.",
+    )
+    # The two identifiers can be shown. The two secrets are typed at hidden prompts.
+    account = input("Account SID, which starts with AC > ").strip()
+    check(re.fullmatch("AC[0-9a-f]{32}", account), "That is not a Twilio Account SID.")
+    key = input("SID of the API key, which starts with SK > ").strip()
+    check(re.fullmatch("SK[0-9a-f]{32}", key), "That is not the SID of a Twilio API key.")
+    secret = read_hidden("Paste the secret of that API key")
+    signing = read_hidden("Paste the auth token of the account, or the shared key it signs with")
+    for value in (secret, signing):
+        check(
+            re.fullmatch(r"[A-Za-z0-9_+/=.-]{16,256}", value),
+            "That is not a Twilio secret. Paste only the value.",
+        )
+    values = read_operator_settings(HOME)
+    values.update(zip(TWILIO_KEYS, (account, key, secret, signing), strict=True))
+    write_operator_settings(HOME, values)
+    print(
+        "Twilio access saved in ENV_HOME/day.env. Run ./daybyday up to apply it. An admin decides in "
+        "Admin → SMS whether anything is sent."
+    )
+
+
+def remove_twilio():
+    values = read_operator_settings(HOME)
+    kept = {name: value for name, value in values.items() if name not in TWILIO_KEYS}
+    if kept != values:
+        write_operator_settings(HOME, kept)
+    print(
+        "Twilio access removed from ENV_HOME/day.env. Run ./daybyday up to apply it, and delete the API "
+        "key in the Twilio Console."
+    )
 
 
 def wait_for_tls(home):
@@ -1210,6 +1337,15 @@ def command_parser():
     configure.add_argument(
         "--reasoning", choices=["none", "minimal", "low", "medium", "high", "xhigh", "max"]
     )
+    twilio = command("twilio", "Manage the access to Twilio for text messages.").add_subparsers(
+        dest="action", required=True
+    )
+    command(
+        "configure",
+        "Save the account, the API key and the two secrets (entered at hidden prompts).",
+        group=twilio,
+    )
+    command("remove", "Remove the saved access to Twilio.", group=twilio)
     return parser
 
 
@@ -1245,6 +1381,8 @@ def main():
         return configure_google(args.client)
     if cmd == "openai":
         return configure_openai(args.model, args.reasoning)
+    if cmd == "twilio":
+        return configure_twilio() if args.action == "configure" else remove_twilio()
     if cmd == "tunnel":
         return tunnel(args)
     if cmd == "status":

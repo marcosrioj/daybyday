@@ -88,6 +88,57 @@ test("sending and deleting email is never selected for the user, even when it is
   expect(decision?.scopes.toSorted()).toEqual(scopes.toSorted());
 });
 
+test("text messages are offered only where the installation has them, and never selected", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  const scopes = ["planning:read", "sms:read", "sms:send", "sms:write"];
+  let decision: { approve: boolean; scopes: string[] } | undefined;
+  let mode = "disabled";
+  await page.route("**/api/sms", (route) => route.fulfill({ json: { mode } }));
+  await page.route("**/api/mcp-access", (route) => route.fulfill({ json: access() }));
+  await page.route("**/api/oauth/requests/abc123", async (route) => {
+    if (route.request().method() === "POST") {
+      decision = route.request().postDataJSON();
+      return route.fulfill({ json: "com.example.assistant:/done?code=issued" });
+    }
+    await route.fulfill({
+      json: {
+        id: "abc123",
+        clientName: "Planner assistant",
+        redirectHost: "assistant.example.invalid",
+        requested: scopes,
+        available: scopes,
+        expiresUtc: "2026-12-17T20:10:00Z",
+      },
+    });
+  });
+  await page.goto("/#/settings/mcp/connect/abc123");
+  await expect(page.getByRole("checkbox", { name: /Read tasks and events/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /text messages/i })).toHaveCount(0);
+  await expect(page.getByText(/also asked to/)).toHaveCount(0);
+
+  mode = "simulation";
+  await page.reload();
+  const texts = page.getByRole("checkbox", { name: /text messages/i });
+  await expect(texts).toHaveCount(3);
+  for (const box of await texts.all()) await expect(box).not.toBeChecked();
+  const notice = page.getByText(/^Planner assistant also asked to/);
+  await expect(notice).toHaveText(
+    "Planner assistant also asked to read your text messages, send text messages and write drafts of text messages. Select them only if you want that.",
+  );
+  await page.getByRole("checkbox", { name: /Read your text messages/ }).check();
+  await page.getByRole("checkbox", { name: /Write drafts of text messages/ }).check();
+  await expect(notice).toHaveText(
+    "Planner assistant also asked to send text messages. Select it only if you want that.",
+  );
+  await page.getByRole("radio", { name: /^No, only when I ask/ }).check();
+  await page.getByRole("button", { name: "Allow" }).click();
+  await expect.poll(() => decision?.approve).toBe(true);
+  expect(decision?.scopes.toSorted()).toEqual(["planning:read", "sms:read", "sms:write"]);
+});
+
 test("declining sends the user's answer and grants nothing", async ({ page, context }) => {
   await fixtures(context);
   let decision: { approve: boolean; scopes: string[] } | undefined;

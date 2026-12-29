@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
 using DayByDay.Models.Mail.Constants;
 using DayByDay.Models.Planning.Dtos.TaskItem;
+using DayByDay.Models.Sms.Constants;
 using DayByDay.Security.Business.Session.Activity;
 using ModelContextProtocol.Protocol;
 
@@ -272,6 +273,17 @@ internal static class McpSchemas
         Items("mail_modify", "change.messageIds", 1, 100);
         Text("mail_label_create", "label.name", 1, 225);
         Text("mail_label_update", "label.name", 1, 225);
+
+        Number("sms_threads", "offset", 0, null);
+        Number("sms_threads", "limit", 1, SmsLimits.MaxPage);
+        Text("sms_search", "query", 1, SmsLimits.MaxSearch);
+        Number("sms_search", "offset", 0, null);
+        Number("sms_search", "limit", 1, SmsLimits.MaxPage);
+        Text("sms_draft_create", "draft.text", null, SmsLimits.MaxText);
+        Text("sms_draft_update", "draft.text", null, SmsLimits.MaxText);
+        Text("sms_send", "approval", 32, 32);
+        Text("sms_reply", "reply.text", 1, SmsLimits.MaxText);
+        Text("sms_reply", "reply.approval", 32, 32);
 
         return rows.ToLookup(row => row.Tool, StringComparer.Ordinal);
     }

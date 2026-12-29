@@ -6,6 +6,7 @@ using DayByDay.Mail.Business.Message;
 using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Common.Domain;
+using DayByDay.Sms.Business.Message;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace DayByDay.Api.Host.Configuration;
@@ -106,6 +107,7 @@ public sealed class McpIngress(
                 || post && McpAddress.TryParse(raw, out _) && request.Path.Value == McpAccess.Path
                 || post && raw == MailPush.Path && request.Path.Value == MailPush.Path
                 || post && raw == SyncPush.Path && request.Path.Value == SyncPush.Path
+                || post && SmsWebhook.Matches(raw) && request.Path.Value == raw
             );
     }
 
@@ -169,6 +171,7 @@ public sealed class McpIngress(
             || request.Path.StartsWithSegments(McpAccess.Path)
             || request.Path.StartsWithSegments(MailPush.Path)
             || request.Path.StartsWithSegments(SyncPush.Path)
+            || SmsWebhook.IsNear(request.Path.Value)
             || !await TrustedConnector(context)
         )
         {

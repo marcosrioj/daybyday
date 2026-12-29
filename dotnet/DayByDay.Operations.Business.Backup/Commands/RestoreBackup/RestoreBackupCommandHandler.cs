@@ -30,6 +30,7 @@ internal sealed class RestoreBackupCommandHandler(
     IObjectStore store,
     UserLimits limits,
     ICurrentUser user,
+    IEnumerable<IUserRestoreListener> listeners,
     TimeProvider clock
 ) : IRequestHandler<RestoreBackupCommand, Guid>
 {
@@ -111,6 +112,11 @@ internal sealed class RestoreBackupCommandHandler(
         await knowledge.Tags.ExecuteDeleteAsync(ct);
         await knowledge.QuestionVersions.ExecuteDeleteAsync(ct);
         await PlanningRows.Clear(planning, knowledge.UserScope, ct);
+        // Work that was planned about the records above ends with them.
+        foreach (var listener in listeners)
+        {
+            await listener.Reset(knowledge.UserScope, tx.GetDbTransaction(), ct);
+        }
 
         await Insert(knowledge, snapshot.Questions, ct);
         await Insert(knowledge, snapshot.Tags, ct);

@@ -21,6 +21,8 @@ public static class ApiErrorCatalog
     public const string TaskListNotEmpty = "TASK_LIST_NOT_EMPTY";
     public const string LimitReached = "LIMIT_REACHED";
     public const string ContextRequired = "CONTEXT_REQUIRED";
+    public const string ApprovalRequired = "APPROVAL_REQUIRED";
+    public const string MessageBlocked = "MESSAGE_BLOCKED";
     public const string InternalError = "INTERNAL_ERROR";
 
     public const string DefaultMessage = "Tool failed. Check the current state before retrying.";
@@ -159,6 +161,39 @@ public static class ApiErrorCatalog
                 "The mail provider did not answer. Check the current state before trying again.",
                 "unavailable"
             ),
+            "sms_approval_required" => new(
+                ApprovalRequired,
+                "Nothing was sent. Show the user the text, recipient and cost in details, and repeat the call with details.approval once they agree.",
+                api.Details
+            ),
+            "sms_approval_changed" => new(
+                ApprovalRequired,
+                "Nothing was sent, because the message is not the one that was approved. Show the user the one in details and ask again.",
+                api.Details
+            ),
+            "invalid_sms" => Invalid(api, "The text message was rejected."),
+            "sms_draft_limit" => new(
+                LimitReached,
+                "The user holds as many text message drafts as the limit allows. They can send or delete some.",
+                api.Details
+            ),
+            "sms_item_missing" => new(
+                NotFound,
+                "The planner has no such task or event. Read it again and send its ID.",
+                api.Details
+            ),
+            "sms_participant_missing" => new(
+                NotFound,
+                "The user has no such participant. Read their IDs with sms_status. Only the user can add one.",
+                api.Details
+            ),
+            "sms_conversation_missing" => new(NotFound, "Text conversation not found.", api.Details),
+            "sms_draft_missing" => new(NotFound, "Text message draft not found.", api.Details),
+            var code when SmsReason(code, api) is { } reason => new(
+                MessageBlocked,
+                $"Nothing was sent. {SmsRule(reason)}",
+                With(api, ("reason", reason))
+            ),
             "interaction_not_found" => new(NotFound, "Interaction not found.", api.Details),
             "encryption_unavailable" => new(
                 InternalError,
@@ -190,6 +225,46 @@ public static class ApiErrorCatalog
             api.Details?.GetValueOrDefault("reason") is string reason ? $"{message} {reason}" : message,
             api.Details
         );
+
+    // Why a text message cannot go out. A blocked one names its reason itself.
+    private static string? SmsReason(string code, ApiErrorException api) =>
+        code switch
+        {
+            "sms_blocked" => api.Details?.GetValueOrDefault("reason") as string ?? "unavailable",
+            "sms_disabled" => "disabled",
+            "sms_stopped" => "stopped",
+            "sms_key_required" => "no_key",
+            "sms_number_required" => "no_number",
+            "sms_phone_required" => "no_phone",
+            "sms_occurrence_required" => "choose_occurrence",
+            "sms_own_conversation" => "own_conversation",
+            "sms_draft_sent" => "already_sent",
+            "sms_opted_out" => "opted_out",
+            _ => null,
+        };
+
+    private static string SmsRule(string reason) =>
+        reason switch
+        {
+            "disabled" => "Text messages are off in this installation, and only an admin can turn them on.",
+            "stopped" => "An admin stopped every text message for now.",
+            "no_key" => "The user must create their encryption key first, under Settings → Encryption.",
+            "no_number" => "The user has no service number. An admin assigns one.",
+            "no_phone" => "The user must connect their phone first, under Settings → Integrations.",
+            "no_sender" =>
+                "The user must enter the name that participants see, under Settings → Integrations.",
+            "choose_occurrence" => "The event repeats. Send the ID of one occurrence.",
+            "own_conversation" =>
+                "This conversation is between the user and DayByDay and has no participant.",
+            "already_sent" => "This draft was sent before. Read its state with sms_get.",
+            "closed" => "The conversation is closed, or the appointment is over.",
+            "opted_out" => "The person opted out. Never look for another way to reach them.",
+            "no_consent" => "The participant has no written consent on record. Only the user can add it.",
+            "not_enabled" => "An admin has not turned on messages of this kind.",
+            "country" => "Messages to this number are not allowed.",
+            "too_long" => "The message needs too many segments. Shorten it.",
+            _ => "Read sms_status for what is missing.",
+        };
 
     private static bool IsProvider(string code) =>
         code.StartsWith("provider_", StringComparison.Ordinal)

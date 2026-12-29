@@ -23,6 +23,27 @@ public sealed partial class HandlerArchitectureTests
             "EditTaskCommand",
             "SignInUserCommand",
         ],
+        ["A step of api/sms/run, which the host repeats for every user with text messages to handle"] =
+        [
+            "AnswerBySmsCommand",
+            "ApplySmsReceiptCommand",
+            "AskBySmsCommand",
+            "CheckSmsAttemptCommand",
+            "CompleteBySmsCommand",
+            "ConfirmBySmsCommand",
+            "ControlSmsCommand",
+            "DispatchSmsCommand",
+            "ListSmsUsersQuery",
+            "PlanSmsReminderCommand",
+            "PurgeSmsCommand",
+            "SnoozeBySmsCommand",
+        ],
+        ["What api/sms/inbound, api/sms/status and api/admin/sms/maintenance save from the provider"] =
+        [
+            "AcceptSmsCommand",
+            "CatchUpSmsCommand",
+            "RecordSmsReportCommand",
+        ],
         ["Part of a copy with a provider, which api/planning/sync starts and the host repeats"] =
         [
             "CopyProviderRecordsCommand",
@@ -100,6 +121,12 @@ public sealed partial class HandlerArchitectureTests
             "MailStore",
             "ProviderPush",
             "QuestionTags",
+            "SmsAttempts",
+            "SmsLedger",
+            "SmsOptOuts",
+            "SmsReceipts",
+            "SmsRoutes",
+            "SmsThreads",
             "SyncLinks",
             "TagWrites",
         ],
@@ -115,8 +142,10 @@ public sealed partial class HandlerArchitectureTests
             "KnowledgeEraser",
             "PlanningEraser",
             "PlanningRows",
+            "SmsRows",
             "UserEraser",
         ],
+        ["Ends what waited in a module when a user restores a backup"] = ["SmsRestore"],
         ["Encrypts the rows of one user with a new key, for every module"] = ["RowRewriter"],
         ["Removes unused files for the storage page of Admin, one class for each area"] =
         [

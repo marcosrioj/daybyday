@@ -2,23 +2,25 @@
 
 Start with [setup](setup.md) to run DayByDay and with [AGENTS.md](../AGENTS.md) to change it. Each subject has one guide.
 
-| Use DayByDay                                       | Contents                                                                |
-| -------------------------------------------------- | ----------------------------------------------------------------------- |
-| [Set up from zero](setup.md)                       | The only configuration guide: host, Google, OpenAI, tunnel, first admin |
-| [Daily use](business/README.md)                    | Tasks, events, questions, mail sorting, activity and undo               |
-| [Integrations](integrations/README.md)             | Providers, two-way sync, conflicts, and how to add a provider           |
-| [Mail](integrations/mail.md)                       | Mail permissions, assistant mail tools and sorting                      |
-| [MCP](integrations/mcp.md)                         | Connect an assistant, central memory, permissions, tools and OAuth      |
-| [OpenAI](integrations/openai.md)                   | The one Platform key that sorts email                                   |
-| [Privacy statement and terms](security/privacy.md) | What is kept, what leaves, how to delete it and the terms of service    |
+| Use DayByDay                                       | Contents                                                                        |
+| -------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [Set up from zero](setup.md)                       | The only configuration guide: host, Google, OpenAI, tunnel, first admin, Twilio |
+| [Daily use](business/README.md)                    | Tasks, events, questions, mail sorting, activity and undo                       |
+| [Integrations](integrations/README.md)             | Providers, two-way sync, conflicts, and how to add a provider                   |
+| [Mail](integrations/mail.md)                       | Mail permissions, assistant mail tools and sorting                              |
+| [Text messages](integrations/sms.md)               | Reminders by SMS, answers by text, consent, states and the rules behind them    |
+| [MCP](integrations/mcp.md)                         | Connect an assistant, central memory, permissions, tools and OAuth              |
+| [OpenAI](integrations/openai.md)                   | The one Platform key that sorts email                                           |
+| [Privacy statement and terms](security/privacy.md) | What is kept, what leaves, how to delete it and the terms of service            |
 
-| Operate DayByDay                              | Contents                                           |
-| --------------------------------------------- | -------------------------------------------------- |
-| [Commands](operations/README.md)              | Daily commands, updates and incidents              |
-| [Admin](operations/admin.md)                  | People, variables, limits and storage              |
-| [Backup and recovery](operations/recovery.md) | Backups in Settings, database exports and restores |
-| [Security](security/README.md)                | Accounts, roles, boundaries, threats and response  |
-| [Encryption](security/encryption.md)          | The key of each person, and what it protects       |
+| Operate DayByDay                              | Contents                                                  |
+| --------------------------------------------- | --------------------------------------------------------- |
+| [Commands](operations/README.md)              | Daily commands, updates and incidents                     |
+| [Admin](operations/admin.md)                  | People, variables, limits and storage                     |
+| [Run text messages](operations/sms.md)        | Readiness, stages, costs, stopping, numbers and the pilot |
+| [Backup and recovery](operations/recovery.md) | Backups in Settings, database exports and restores        |
+| [Security](security/README.md)                | Accounts, roles, boundaries, threats and response         |
+| [Encryption](security/encryption.md)          | The key of each person, and what it protects              |
 
 | Change DayByDay                                     | Contents                                                  |
 | --------------------------------------------------- | --------------------------------------------------------- |

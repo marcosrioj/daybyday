@@ -20,8 +20,8 @@ internal sealed class EventStore(
 {
     public Guid UserId => user.UserId;
 
-    // The channel of a new event: web, mcp, mail or system.
-    public string Source => WriteSource.Of(http);
+    // The channel of a new event: web, mcp, mail, sms or system.
+    public string Source => user.Source ?? WriteSource.Of(http);
 
     public async Task<PlanningDbContext> Open(CancellationToken ct) => await factory.CreateDbContextAsync(ct);
 

@@ -1,0 +1,18 @@
+using System.Text.Json;
+using DayByDay.Security.Common.Domain;
+
+namespace DayByDay.Sms.Business.Message.Receive;
+
+// The text of a message between its arrival and the moment the user's own key protects it. Answered says that the provider
+// already replied to a control word. The installation key encrypts it for exactly one receipt.
+internal sealed record SmsPayload(string Text, int Files, bool Answered)
+{
+    public byte[] Seal(IFileVault vault, Guid receipt) =>
+        vault.Seal(JsonSerializer.SerializeToUtf8Bytes(this), Name(receipt));
+
+    public static SmsPayload Open(IFileVault vault, Guid receipt, byte[] sealedText) =>
+        JsonSerializer.Deserialize<SmsPayload>(vault.Open(sealedText, Name(receipt)))
+        ?? throw UserKey.Unavailable;
+
+    private static string Name(Guid receipt) => $"sms/{receipt:N}";
+}

@@ -24,6 +24,14 @@ export function webHostName({ hostname }: URL) {
   return webHosts.get(hostname.split(".").slice(-2).join(".")) ?? null;
 }
 
+// Who carries text messages, by the name that the server uses. Simulation has nobody.
+const smsProviders = new Map([
+  ["twilio", "Twilio"],
+  ["simulated", "Simulation"],
+]);
+export const smsProvider = "Twilio";
+export const smsProviderName = (provider: string) => smsProviders.get(provider) ?? provider;
+
 // A message in the provider's own mail page, or null when it has none that opens one message.
 export function mailLink(provider: string | null, account: string | null, messageId: string) {
   if (provider !== "google") return null;

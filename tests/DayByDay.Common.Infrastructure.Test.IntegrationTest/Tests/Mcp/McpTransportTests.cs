@@ -20,6 +20,7 @@ using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Business.Session.Encryption.Abstractions;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
+using DayByDay.Sms.Business.Message.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +36,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     private readonly Calendar calendar = new();
     private readonly Questions questions = new();
     private readonly Mail mail = new();
+    private readonly Texts sms = new();
     private readonly Tasks tasks;
     private readonly FakeOAuth oauth = new();
     private readonly FakeMcpAccess access = new();
@@ -64,6 +66,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         builder.Services.AddSingleton<IQuestionService>(questions);
         builder.Services.AddSingleton<IQuestionPatchService>(questions);
         builder.Services.AddSingleton<IMailService>(mail);
+        builder.Services.AddSingleton<ISmsService>(sms);
         builder.Services.AddSingleton<TimeProvider>(clock);
         builder.Services.AddOverviewBusiness();
         builder.Services.AddDayByDayMcp();

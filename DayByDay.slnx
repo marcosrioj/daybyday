@@ -45,6 +45,7 @@
     <Project Path="dotnet/DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
     <Project Path="dotnet/DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
     <Project Path="dotnet/DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
+    <Project Path="dotnet/DayByDay.Models.Sms/DayByDay.Models.Sms.csproj" />
   </Folder>
   <Folder Name="/Operations/" />
   <Folder Name="/Operations/Business/">
@@ -69,6 +70,14 @@
   </Folder>
   <Folder Name="/Security/Common/Persistence/">
     <Project Path="dotnet/DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/Sms/" />
+  <Folder Name="/Sms/Business/">
+    <Project Path="dotnet/DayByDay.Sms.Business.Message/DayByDay.Sms.Business.Message.csproj" />
+  </Folder>
+  <Folder Name="/Sms/Common/" />
+  <Folder Name="/Sms/Common/Persistence/">
+    <Project Path="dotnet/DayByDay.Sms.Common.Persistence/DayByDay.Sms.Common.Persistence.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="AGENTS.md" />

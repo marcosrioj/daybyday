@@ -3,6 +3,7 @@ import {
   Activity,
   CalendarDays,
   Menu,
+  MessageSquareText,
   MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { useSession } from "../providers/session";
 import { useConnections } from "../domains/settings/use-integrations";
+import { smsOn, useSms } from "../domains/sms/use-sms";
 import { pages, type Page } from "../shared/constants/app";
 import { IconButton, Mark } from "../shared/ui/controls";
 import { UserMenu, Notifications, type Tools } from "./workspace-tools";
@@ -29,6 +31,12 @@ export const screens = {
     icon: CalendarDays,
     group: "Modules",
     detail: "Plan events and tasks by day, week or list.",
+  },
+  messages: {
+    title: "Messages",
+    icon: MessageSquareText,
+    group: "Modules",
+    detail: "Text messages about your tasks and events, with each person who shares them.",
   },
   questions: {
     title: "Knowledge",
@@ -56,8 +64,9 @@ export const screens = {
       "Manage integrations, mail, MCP access, encryption, backups, privacy and display preferences.",
   },
 };
-// Only an admin sees Admin, and the server refuses it to anyone else.
-export const visiblePages = (admin: boolean) => pages.filter((page) => admin || page !== "admin");
+// Only an admin sees Admin, and the server refuses it to anyone else. Messages shows where the installation has them.
+export const visiblePages = (admin: boolean, messages: boolean) =>
+  pages.filter((page) => (page === "admin" ? admin : page !== "messages" || messages));
 
 type Props = Tools & {
   page: Page;
@@ -78,7 +87,10 @@ function Sidebar({ page, compact, go, toggle, settings, close }: Props & { close
   const { session } = useSession();
   const toggleLabel = compact ? "Expand sidebar" : "Collapse sidebar";
   const { connected, label } = useConnections();
-  const shown = visiblePages(session.role === "admin");
+  const sms = useSms().data;
+  const messages = smsOn(sms);
+  const waiting = messages ? Number(sms?.waiting) : 0;
+  const shown = visiblePages(session.role === "admin", messages);
   const groups = [...new Set(shown.map((page) => screens[page].group))];
   return (
     <aside className="sidebar" data-compact={compact}>
@@ -102,16 +114,18 @@ function Sidebar({ page, compact, go, toggle, settings, close }: Props & { close
               .filter((key) => screens[key].group === group)
               .map((key) => {
                 const { icon: Icon, title } = screens[key];
+                const count = key === "messages" ? waiting : 0;
                 return (
                   <button
                     key={key}
                     aria-current={page === key ? "page" : undefined}
-                    aria-label={title}
+                    aria-label={count ? `${title}, ${count} waiting for you` : title}
                     title={compact ? title : undefined}
                     onClick={() => go(key)}
                   >
                     <Icon aria-hidden />
                     {!compact && title}
+                    {count > 0 && <span className="nav-count">{count}</span>}
                   </button>
                 );
               })}

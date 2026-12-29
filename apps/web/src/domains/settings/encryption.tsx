@@ -146,6 +146,7 @@ function Protection() {
       </div>
       <ul>
         <li>Your questions and answers, with their history</li>
+        <li>Your text messages, and the names and phone numbers in them</li>
         <li>The details and the changes in your activity log, also those of tasks and events</li>
         <li>The backups that DayByDay keeps for you</li>
       </ul>
@@ -153,6 +154,7 @@ function Protection() {
       <ul>
         <li>Tags and dates, and how many questions you have and how long they are</li>
         <li>Your tasks, events and attached files</li>
+        <li>When a text message was sent, how far it came and which task or event it is about</li>
         <li>A backup after you download it, and copies made before you had a key</li>
       </ul>
       <h3>Who can read them</h3>

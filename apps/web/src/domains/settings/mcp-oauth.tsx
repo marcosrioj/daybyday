@@ -6,7 +6,8 @@ import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
 import { MemoryAnswer, memoryEvent, MemoryQuestion } from "./mcp-memory";
-import { manual, permissions } from "./permissions";
+import { smsOn, useSms } from "../sms/use-sms";
+import { listed, manual, permissions } from "./permissions";
 
 const titles = permissions;
 
@@ -40,6 +41,12 @@ export function OAuthConsent({ id }: { id: string }) {
   const [memory, setMemory] = useState<boolean | null>(null);
   const data = request.data;
   const selected = chosen ?? data?.requested.filter((scope) => !manual.has(scope)) ?? [];
+  // An installation without text messages has nothing to allow.
+  const messages = smsOn(useSms().data);
+  const offered = (scope: string) => messages || !scope.startsWith("sms:");
+  const left = (data?.requested ?? []).filter(
+    (scope) => manual.has(scope) && offered(scope) && !selected.includes(scope),
+  );
   function answer(approve: boolean) {
     void write(
       () =>
@@ -93,7 +100,7 @@ export function OAuthConsent({ id }: { id: string }) {
               <strong>What it may do</strong>
             </legend>
             <div className="permissions">
-              {data.available.map((scope) => (
+              {data.available.filter(offered).map((scope) => (
                 <label key={scope} className="check">
                   <input
                     type="checkbox"
@@ -117,10 +124,10 @@ export function OAuthConsent({ id }: { id: string }) {
               ))}
             </div>
           </fieldset>
-          {data.requested.some((scope) => manual.has(scope) && !selected.includes(scope)) && (
+          {left.length > 0 && (
             <p role="status">
-              {data.clientName} also asked to send and delete email. Select it only if you want
-              that.
+              {data.clientName} also asked to {listed(left.map((scope) => manual.get(scope)!))}.
+              Select {left.length === 1 ? "it" : "them"} only if you want that.
             </p>
           )}
           {!selected.length && <p role="status">Select at least one permission, or decline.</p>}

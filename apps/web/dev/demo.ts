@@ -5,6 +5,7 @@ import { demoSearch } from "./search";
 import { shift } from "../src/shared/lib/time";
 import { demoAssistants } from "./assistants";
 import { demoCalendar } from "./calendar";
+import { demoSms } from "./sms";
 import type {
   Encryption,
   Schema,
@@ -12,13 +13,15 @@ import type {
   McpAccess,
   TaskRecord,
   Session,
+  CalendarRecord,
   MailStatus,
   MailNotification,
   OpenAiStatus,
 } from "../src/shared/types/contracts";
 
-// No request leaves the demo. Each full reload starts a new sample session.
-export function createDemo(today: string) {
+// No request leaves the demo. Each full reload starts a new sample session. Text messages are simulated where they are
+// on, and otherwise the demo behaves like a host without them.
+export function createDemo(today: string, { messages = false } = {}) {
   const tasks = "/api/planning/tasks";
   const lists = [
     { id: "demo", title: "Demo" },
@@ -246,6 +249,22 @@ export function createDemo(today: string) {
   const calendar = demoCalendar(today, activity.record);
   const questions = demoQuestions(today, activity.recordChange);
   const assistants = demoAssistants(today, activity.recordChange);
+  const sms = demoSms(
+    today,
+    async (kind, id) => {
+      if (kind === "task") {
+        const task = records.get(id);
+        return task && { title: task.title, date: task.dueDate, completed: task.completed };
+      }
+      const address = "http://127.0.0.1/api/planning/calendar/" + encodeURIComponent(id);
+      const found = await calendar(new Request(address));
+      if (!found.ok) return undefined;
+      const { title, startUtc, dueDate }: CalendarRecord = await found.json();
+      return { title, startUtc, date: startUtc ? null : dueDate };
+    },
+    activity.recordChange,
+    messages,
+  );
   // As in a new account: a key from the start that may change at once, and then once a month.
   let encryption: Encryption = { encrypted: true, available: true };
   function changeKey() {
@@ -357,6 +376,8 @@ export function createDemo(today: string) {
         model: "sample-model",
         effort: "low",
       } satisfies OpenAiStatus);
+    if (path === "/api/sms" || /^\/api\/(admin\/)?sms\//.test(path + "/")) return sms(request);
+    if (messages && path.startsWith("/api/admin/variables")) return sms(request);
     if (path.startsWith("/api/questions")) return questions(request);
     if (path === "/api/activity") return activity(request);
 

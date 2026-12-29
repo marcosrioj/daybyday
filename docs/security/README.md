@@ -4,10 +4,10 @@ One installation holds many private workspaces. This guide says who can do what,
 
 ## Accounts and roles
 
-| Role    | Can do                                                                                                         |
-| ------- | -------------------------------------------------------------------------------------------------------------- |
-| `user`  | Everything that is not administrative: planning, integrations, mail, assistants, backups, removing the account |
-| `admin` | The same, plus [Admin](../operations/admin.md): people, variables, storage and the OpenAI status               |
+| Role    | Can do                                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `user`  | Everything that is not administrative: planning, integrations, mail, assistants, backups, removing the account                  |
+| `admin` | The same, plus [Admin](../operations/admin.md): people, variables, storage, the OpenAI status and the numbers for text messages |
 
 - Anyone who signs in with a verified email gets an account while sign-up is open. Every new account is a `user`.
 - An account is known by the provider and the stable ID that the provider gives, never by its email. An address that already has an account through another provider is refused.
@@ -17,30 +17,32 @@ One installation holds many private workspaces. This guide says who can do what,
 ## How workspaces stay apart
 
 - Every row of user data has a `user_id`. EF Core applies a filter for the current user to every query, and a write stamps it. Object keys start with the user's ID, and the server builds them.
-- The current user comes from the browser session, the MCP address with its token, or the owner of a notification's mailbox or channel. A request never names a user in its content, except in the admin routes about people.
+- The current user comes from the browser session, the MCP address with its token, the owner of a notification's mailbox or channel, or the person who has the service number that a text was sent to. A request never names a user in its content, except in the admin routes about people and service numbers.
 - An MCP token works only at the address of the person who approved it.
 - Limits, sync runs, backups and restores work for one person at a time and never hold back another.
 
 ## Boundaries
 
-| Boundary                     | Protection                                                                                                                                                                                                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-in and consent          | One-use state bound to the browser, PKCE, nonce, exact callback and five minutes. The provider's signature, issuer, audience and email are checked.                                                                                                           |
-| Browser requests             | HTTPS, exact host, same origin, an anti-forgery token on writes, and a Secure, HttpOnly session cookie that lasts up to 30 days                                                                                                                               |
-| Computer                     | Only `127.0.0.1:7443` is published. PostgreSQL and the store are on internal networks without a route out.                                                                                                                                                    |
-| Tunnel                       | Only the connector may reach the private port. The browser hostname serves the web app. The MCP hostname serves MCP, OAuth and notifications.                                                                                                                 |
-| Notifications                | Mail notifications need a token signed by Google for the saved service account. Calendar notifications need a secret stored as a hash.                                                                                                                        |
-| Database                     | The app signs in as `dayapp`, which cannot change the schema or immutable columns. Migrations use another role.                                                                                                                                               |
-| Questions and answers        | [Encrypted](encryption.md) with a key for each person, like the texts of the activity. The database holds these keys only encrypted.                                                                                                                          |
-| Access to connected accounts | Encrypted with `ENV_VAULT_KEY`, bound to the user and provider. The key is not in the database. It also encrypts the key of each person and the saved backups.                                                                                                |
-| Rate limits, for each minute | 600 browser requests for each person, 30 sign-in attempts for each address, 60 MCP requests for each person                                                                                                                                                   |
-| Content                      | Tasks, events, email, answers and files are untrusted text. The app renders them safely, and assistants are told to ignore commands in them. The only text they are told to follow is the rules that the person writes in Settings, which no tool can change. |
+| Boundary                             | Protection                                                                                                                                                                                                                                                                                         |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in and consent                  | One-use state bound to the browser, PKCE, nonce, exact callback and five minutes. The provider's signature, issuer, audience and email are checked.                                                                                                                                                |
+| Browser requests                     | HTTPS, exact host, same origin, an anti-forgery token on writes, and a Secure, HttpOnly session cookie that lasts up to 30 days                                                                                                                                                                    |
+| Computer                             | Only `127.0.0.1:7443` is published. PostgreSQL and the store are on internal networks without a route out.                                                                                                                                                                                         |
+| Tunnel                               | Only the connector may reach the private port. The browser hostname serves the web app. The MCP hostname serves MCP, OAuth, notifications and the two routes for text messages.                                                                                                                    |
+| Notifications                        | Mail notifications need a token signed by Google for the saved service account. Calendar notifications need a secret stored as a hash. Text messages and their reports need Twilio's signature over the exact public address and every field, for the saved account, number and messaging service. |
+| Database                             | The app signs in as `dayapp`, which cannot change the schema or immutable columns. Migrations use another role.                                                                                                                                                                                    |
+| Questions, answers and text messages | [Encrypted](encryption.md) with a key for each person, like the texts of the activity. The database holds these keys only encrypted.                                                                                                                                                               |
+| Access to connected accounts         | Encrypted with `ENV_VAULT_KEY`, bound to the user and provider. The key is not in the database. It also encrypts the key of each person and the saved backups.                                                                                                                                     |
+| Rate limits, for each minute         | 600 browser requests for each person, 30 sign-in attempts for each address, 60 MCP requests for each person, 600 requests from the provider of text messages for each address                                                                                                                      |
+| Text message actions                 | A [code](../integrations/sms.md#words-you-can-text-back) works once, for one phone, number, record and kind of action. Without exactly one match nothing happens. Consent, opt-outs and limits are read again just before each send.                                                               |
+| Content                              | Tasks, events, email, texts, answers and files are untrusted text. The app renders them safely, and assistants are told to ignore commands in them. The only text they are told to follow is the rules that the person writes in Settings, which no tool can change.                               |
 
 ## Known risks
 
 - **The operator can reach everything.** Whoever reads the database or an export sees tasks and events, and no question or answer. Whoever controls the computer also has the installation key and the running app, and [could open them](encryption.md#who-can-read-them). Encryption protects against a copied database and a look into the tables, not against a hostile administrator of the computer.
 - **An assistant can misuse what it is allowed to do.** It can leak what it reads or follow a command hidden in an email. Give each one the fewest permissions. Sending and deleting email is one permission, `mail:send`, which the approval page never selects by itself. Be careful with it and `mail:read` together.
 - **A shared memory shares mistakes.** What one assistant saves in the questions and answers reaches the others. Each answer shows who changed it last, and its **Activity** shows every version.
+- **A text message is not private.** Twilio and the carriers can read it, and whoever holds the phone, or takes over its number, can answer as its owner. Reminders name no title unless the person allows it, a code can only complete a simple task or answer one question, and everything else needs a sign-in. The sender shown on a phone can be forged, so DayByDay never asks for a password by text.
 - **Sorting sends email text to OpenAI** and can be tricked into a wrong record. It never sends mail and never acts on a link.
 - **Cloudflare ends the public TLS connection** and could read that traffic.
 - **Open sign-up invites strangers.** Set `ENV_SIGNUP`, `ENV_MAX_USERS`, `ENV_SIGNUPS_PER_HOUR` and the per-person limits before publishing the address. There is no limit on the total size of attachments.
@@ -55,5 +57,7 @@ One installation holds many private workspaces. This guide says who can do what,
 5. **The OpenAI key.** Revoke it at OpenAI first, then run `./daybyday openai configure` and `up`.
 6. **The installation key.** It opens data only together with a copy of the database, an export or the store. Never delete `app/vault-key` from an installation in use, because nobody could open the questions and answers again. To replace it, everyone downloads a backup, you run `./setup.sh --recreate`, which makes a new key, and everyone signs in, restores their backup and connects their accounts and assistants again. They should also revoke the old access at the provider. A person who changes their own key does not replace this one.
 7. **The tunnel token.** Rotate it in Cloudflare and configure the tunnel again.
+8. **The Twilio key or auth token.** Choose **Stop every message** under **Admin → SMS**, then [renew both](../operations/sms.md#renew-the-secrets).
+9. **A phone that receives texts.** The person replaces or disconnects it under **Settings → Integrations → SMS**, which ends its codes. An admin can suspend their number meanwhile.
 
 Revoking access does not undo what was already done at a provider or recover what a client copied.

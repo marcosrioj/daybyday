@@ -9,13 +9,18 @@ export function targetOf(ref: RecordRef) {
   return ref.kind === "task" ? `list=${ref.listId} task=${ref.id}` : `primary event=${ref.id}`;
 }
 
-// Never infer a relationship from the title, the outcome or a date range.
+// A text message names its task by the ID alone, which is all that a link needs.
+export const itemRef = (kind: string, id: string): RecordRef =>
+  kind === "task" ? { kind, listId: "@default", id } : { kind: "event", id };
+
+// Never infer a relationship from the title, the outcome or a date range. A text message belongs to the task or event that
+// it is about.
 export function activityRecord({
   action,
   target,
 }: Pick<Activity, "action" | "target">): RecordRef | undefined {
   const ref = parseTarget(target);
-  if (ref && action.startsWith(ref.kind + "_")) return ref;
+  if (ref && (action.startsWith(ref.kind + "_") || action.startsWith("sms_"))) return ref;
 }
 
 function parseTarget(target: string): RecordRef | undefined {

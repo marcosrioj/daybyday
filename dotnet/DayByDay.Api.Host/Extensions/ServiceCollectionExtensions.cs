@@ -29,6 +29,10 @@ using DayByDay.Security.Business.Session.Extensions;
 using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Business.Session.Users.Abstractions;
+using DayByDay.Sms.Business.Message;
+using DayByDay.Sms.Business.Message.Abstractions;
+using DayByDay.Sms.Business.Message.Controllers;
+using DayByDay.Sms.Business.Message.Extensions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -78,6 +82,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IQuestionHistorySource, QuestionHistorySource>();
         services.AddOverviewBusiness();
         services.AddSessionBusiness();
+        services.AddSmsBusiness();
+        services.AddScoped<ISmsCaller, RequestCaller>();
         return services;
     }
 
@@ -104,6 +110,7 @@ public static class ServiceCollectionExtensions
             .AddApplicationPart(typeof(OverviewController).Assembly)
             .AddApplicationPart(typeof(QuestionController).Assembly)
             .AddApplicationPart(typeof(SessionController).Assembly)
+            .AddApplicationPart(typeof(SmsController).Assembly)
             .AddJsonOptions(options =>
             {
                 options.JsonSerializerOptions.MaxDepth = 12;
@@ -186,6 +193,7 @@ public static class ServiceCollectionExtensions
             "entry" => 30,
             "oauth" => OAuthRateLimits.Ceiling,
             "push" => 3000,
+            "sms" => 600,
             _ => 60,
         };
 
@@ -199,6 +207,11 @@ public static class ServiceCollectionExtensions
         if (request.Path == MailPush.Path || request.Path == SyncPush.Path)
         {
             return "push";
+        }
+        if (SmsWebhook.IsNear(request.Path.Value))
+        {
+            // By address, so that nobody uses up the quota of the provider with requests that it did not sign.
+            return $"sms|{ClientLimitsMiddleware.Address(context)}";
         }
         if (McpAccess.AddressUser(context) is { } address)
         {

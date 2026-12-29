@@ -20,6 +20,8 @@ Open **Settings → Integrations**. Each provider has one card that shows what i
 - **Disconnect** deletes the saved access and stops sync and mail. Records stay in DayByDay and at the provider. The permission itself is revoked in the person's account at the provider.
 - Connecting a different account later is a fresh start with that account. Records keep their content here.
 
+[Text messages](sms.md) have a card of their own on the same page. They connect a phone and not an account: the number belongs to the installation, and an admin sets them up.
+
 ## Two-way sync
 
 Each run reads the provider, applies what changed there, then sends what changed here. A run starts every 15 minutes, soon after a calendar notification, or when someone chooses **Sync now**. Up to `ENV_SYNC_PARALLEL` people sync at once and nobody has two runs at the same time (`sync_busy`). Admins turn sync off for everyone with `ENV_SYNC`.
@@ -69,6 +71,8 @@ A provider is one ID, such as `google`, and up to three classes. The features, t
 | [IAccountProvider](../../dotnet/DayByDay.Security.Business.Session/Integrations/Abstractions/IAccountProvider.cs) | Sign-in, consent, token refresh and the capabilities it offers | [GoogleAccount](../../dotnet/DayByDay.Api.Host/Google/GoogleAccount.cs)                                     |
 | [IPlanningProvider](../../dotnet/DayByDay.Planning.Business.TaskItem/Sync/IPlanningProvider.cs)                   | Read and write task lists, tasks and events                    | [GooglePlanningProvider](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GooglePlanningProvider.cs) |
 | [IMailProvider](../../dotnet/DayByDay.Mail.Business.Message/Mailbox/IMailProvider.cs)                             | Read, send and organize mail, and hear about new messages      | [GoogleMail](../../dotnet/DayByDay.Mail.Business.Message/Google/GoogleMail.cs)                              |
+
+A provider of text messages has [interfaces of its own](sms.md#add-another-provider).
 
 1. Implement the interfaces the provider needs, with the same lower-case ID. The ID is stored with identities, integrations and linked records, so it never changes. Map the provider's permissions to the four capabilities and its failures to the shared codes named in each interface.
 2. Register each class beside Google's in the `ServiceCollectionExtensions` of its project. `SignIn` decides whether people may also sign in with it.

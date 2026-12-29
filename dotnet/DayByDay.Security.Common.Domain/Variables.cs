@@ -25,6 +25,29 @@ public static class Variables
     public const string GmailServiceAccount = "ENV_GMAIL_SERVICE_ACCOUNT";
     public const string OpenAiModel = "ENV_OPENAI_MODEL";
     public const string OpenAiReasoning = "ENV_OPENAI_REASONING";
+    public const string SmsMode = "ENV_SMS_MODE";
+    public const string SmsStop = "ENV_SMS_STOP";
+    public const string SmsLiveReminders = "ENV_SMS_LIVE_REMINDERS";
+    public const string SmsLiveActions = "ENV_SMS_LIVE_ACTIONS";
+    public const string SmsLiveParticipants = "ENV_SMS_LIVE_PARTICIPANTS";
+    public const string SmsLiveReplies = "ENV_SMS_LIVE_REPLIES";
+    public const string SmsVerifyService = "ENV_SMS_VERIFY_SERVICE";
+    public const string SmsCountries = "ENV_SMS_COUNTRIES";
+    public const string SmsUseCases = "ENV_SMS_USE_CASES";
+    public const string SmsBudget = "ENV_SMS_BUDGET";
+    public const string SmsCurrency = "ENV_SMS_CURRENCY";
+    public const string SmsPriceOut = "ENV_SMS_PRICE_OUT";
+    public const string SmsPriceCarrier = "ENV_SMS_PRICE_CARRIER";
+    public const string SmsPriceIn = "ENV_SMS_PRICE_IN";
+    public const string SmsPriceNumber = "ENV_SMS_PRICE_NUMBER";
+    public const string SmsPriceVerify = "ENV_SMS_PRICE_VERIFY";
+    public const string SmsUserDaily = "ENV_SMS_USER_DAILY";
+    public const string SmsRecipientDaily = "ENV_SMS_RECIPIENT_DAILY";
+    public const string SmsVerifyDaily = "ENV_SMS_VERIFY_DAILY";
+    public const string SmsValidMinutes = "ENV_SMS_VALID_MINUTES";
+    public const string SmsCodeHours = "ENV_SMS_CODE_HOURS";
+    public const string SmsKeepDays = "ENV_SMS_KEEP_DAYS";
+    public const string SmsQuarantineDays = "ENV_SMS_QUARANTINE_DAYS";
 
     public const string SignupGroup = "Sign-up";
     public const string LimitsGroup = "User limits";
@@ -33,6 +56,7 @@ public static class Variables
     public const string SyncGroup = "Task and calendar sync";
     public const string GmailGroup = "Gmail notifications";
     public const string OpenAiGroup = "OpenAI";
+    public const string SmsGroup = "Text messages";
 
     public static readonly IReadOnlyList<VariableDefinition> All =
     [
@@ -201,6 +225,199 @@ public static class Variables
             "How much the model reasons about each email. A higher level is slower and costs more, and not every model accepts every level.",
             // Execution modes such as ultra and persistent are not fixed efforts for one request.
             Choices: ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
+        ),
+        new(
+            SmsMode,
+            SmsGroup,
+            VariableKind.Choice,
+            "disabled",
+            "What text messages do: disabled turns them off, simulation never contacts a provider, live sends real messages.",
+            Choices: ["disabled", "simulation", "live"]
+        ),
+        new(
+            SmsStop,
+            SmsGroup,
+            VariableKind.Flag,
+            "0",
+            "Stops every text message at once. Replies are still received, so that people can opt out."
+        ),
+        new(
+            SmsLiveReminders,
+            SmsGroup,
+            VariableKind.Flag,
+            "0",
+            "In live mode, sends reminders to the phone of the person who asked for them."
+        ),
+        new(
+            SmsLiveActions,
+            SmsGroup,
+            VariableKind.Flag,
+            "0",
+            "In live mode, a person may complete a task or snooze a reminder by replying."
+        ),
+        new(
+            SmsLiveParticipants,
+            SmsGroup,
+            VariableKind.Flag,
+            "0",
+            "In live mode, sends invitations and messages to participants who gave written consent."
+        ),
+        new(
+            SmsLiveReplies,
+            SmsGroup,
+            VariableKind.Flag,
+            "0",
+            "In live mode, sends a participant the answer that the owner texts back. When off, the answer waits as a draft."
+        ),
+        new(
+            SmsVerifyService,
+            SmsGroup,
+            VariableKind.Name,
+            "",
+            "The Verify service that checks a person's phone, as VA and 32 characters. It is not the messaging service.",
+            Pattern: "VA[0-9a-f]{32}"
+        ),
+        new(
+            SmsCountries,
+            SmsGroup,
+            VariableKind.Name,
+            "CA",
+            "Countries whose numbers may receive messages. This version supports CA only. Empty allows none.",
+            Pattern: "CA"
+        ),
+        new(
+            SmsUseCases,
+            SmsGroup,
+            VariableKind.Name,
+            "reminders,notifications,appointments,replies",
+            "What the sender registration covers, separated by commas: reminders, notifications, appointments, replies.",
+            Pattern: "(reminders|notifications|appointments|replies)(,(reminders|notifications|appointments|replies)){0,3}"
+        ),
+        new(
+            SmsBudget,
+            SmsGroup,
+            VariableKind.Count,
+            "1000",
+            "The most that text messages may cost in a month, in cents of the currency. Opt-outs work even when it is spent.",
+            1,
+            10_000_000
+        ),
+        new(
+            SmsCurrency,
+            SmsGroup,
+            VariableKind.Name,
+            "USD",
+            "The currency the provider bills in, as three letters.",
+            Pattern: "[A-Z]{3}",
+            Required: true
+        ),
+        new(
+            SmsPriceOut,
+            SmsGroup,
+            VariableKind.Count,
+            "8300",
+            "The provider's price for one sent segment, in millionths of the currency. Copy it from your price list.",
+            0,
+            10_000_000
+        ),
+        new(
+            SmsPriceCarrier,
+            SmsGroup,
+            VariableKind.Count,
+            "8700",
+            "The highest carrier fee for one sent segment, in millionths of the currency.",
+            0,
+            10_000_000
+        ),
+        new(
+            SmsPriceIn,
+            SmsGroup,
+            VariableKind.Count,
+            "8300",
+            "The provider's price for one received segment, in millionths of the currency.",
+            0,
+            10_000_000
+        ),
+        new(
+            SmsPriceNumber,
+            SmsGroup,
+            VariableKind.Count,
+            "1150000",
+            "The rent of one number for a month, in millionths of the currency.",
+            0,
+            1_000_000_000
+        ),
+        new(
+            SmsPriceVerify,
+            SmsGroup,
+            VariableKind.Count,
+            "58300",
+            "The price of one phone verification with its text message, in millionths of the currency.",
+            0,
+            100_000_000
+        ),
+        new(
+            SmsUserDaily,
+            SmsGroup,
+            VariableKind.Count,
+            "30",
+            "The most text messages that are sent for one user in a day (1 to 1,000).",
+            1,
+            1_000
+        ),
+        new(
+            SmsRecipientDaily,
+            SmsGroup,
+            VariableKind.Count,
+            "10",
+            "The most text messages that one phone receives in a day (1 to 100).",
+            1,
+            100
+        ),
+        new(
+            SmsVerifyDaily,
+            SmsGroup,
+            VariableKind.Count,
+            "20",
+            "The most phone verifications that the installation sends in a day (1 to 1,000).",
+            1,
+            1_000
+        ),
+        new(
+            SmsValidMinutes,
+            SmsGroup,
+            VariableKind.Count,
+            "240",
+            "How long the provider may try to deliver a message, in minutes (5 to 600).",
+            5,
+            600
+        ),
+        new(
+            SmsCodeHours,
+            SmsGroup,
+            VariableKind.Count,
+            "72",
+            "How long a reply code works, in hours (1 to 336).",
+            1,
+            336
+        ),
+        new(
+            SmsKeepDays,
+            SmsGroup,
+            VariableKind.Count,
+            "180",
+            "Days a closed text conversation is kept (30 to 1,095).",
+            30,
+            1_095
+        ),
+        new(
+            SmsQuarantineDays,
+            SmsGroup,
+            VariableKind.Count,
+            "90",
+            "Days a number rests before an admin may give it to another user (30 to 3,650).",
+            30,
+            3_650
         ),
     ];
 

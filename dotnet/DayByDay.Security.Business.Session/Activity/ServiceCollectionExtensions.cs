@@ -52,6 +52,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<UserKeys>();
         services.AddSingleton<IUserKeys>(provider => provider.GetRequiredService<UserKeys>());
         services.AddSingleton<IFileVault, FileVault>();
+        services.AddSingleton<ILookupDigest, LookupDigest>();
         services.AddSingleton<IUserDataSealer, ActivitySealer>();
         services.AddScoped<IEncryptionService, EncryptionService>();
         // A request sees only its own user's activity.

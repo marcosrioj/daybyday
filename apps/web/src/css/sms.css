@@ -1,0 +1,279 @@
+/* A message as it goes out, and the words that a person agrees to. Line breaks and long numbers stay readable. */
+.sms-preview,
+.sms-notice {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.sms-notice {
+  justify-items: start;
+}
+:is(.sms-preview, .sms-notice) figcaption {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+:is(.sms-preview, .sms-notice) blockquote {
+  margin: 0;
+  color: var(--ink);
+}
+.sms-preview blockquote {
+  width: fit-content;
+  max-width: min(100%, 34rem);
+  padding: 10px 14px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+}
+.sms-preview p {
+  font-size: 0.88rem;
+}
+.sms-preview small {
+  display: block;
+}
+
+.sms-list,
+.sms-item > ul,
+.sms-thread,
+.sms-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sms-list {
+  gap: 18px;
+}
+ul.sms-list {
+  gap: 8px;
+}
+.sms-item > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.sms-item > h3 time {
+  font: 500 0.84rem/1.5 var(--body);
+  letter-spacing: normal;
+}
+.sms-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.sms-row:hover {
+  border-color: var(--control-outline);
+  background: var(--soft);
+}
+.sms-row[data-unread] {
+  border-color: var(--selected-ink);
+}
+.sms-row[data-unread] .sms-last {
+  color: var(--ink);
+  font-weight: 650;
+}
+.sms-row-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.sms-last {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.sms-row-state {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* What came in stands at the left, and what went out at the right, as in the messages app of a phone. */
+.sms-message {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 40rem);
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+}
+.sms-message[data-direction="out"] {
+  justify-self: end;
+  background: var(--surface);
+}
+.sms-message[data-leg="owner"] {
+  border-style: dashed;
+}
+.sms-text {
+  margin: 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sms-reason {
+  margin: 0;
+  font-size: 0.88rem;
+}
+.sms-steps {
+  margin-top: 8px;
+  padding-inline-start: 14px;
+  border-inline-start: 2px solid var(--line);
+}
+.sms-steps small {
+  display: block;
+}
+.sms-record > h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sms-record > h3 .lucide {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+
+.failure-list.sms-people li > div:first-child {
+  flex: 1 1 16rem;
+}
+.failure-list.sms-people li > .actions {
+  display: flex;
+  gap: 8px;
+}
+.sms-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.sms-name .badge {
+  align-self: center;
+}
+/* A link inside a sentence keeps the height of its line. */
+.sms-inline {
+  display: inline;
+  font-size: inherit;
+}
+
+/* Admin */
+.sms-lines {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sms-lines > li {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.sms-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.sms-check .lucide {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.sms-check[data-ready="true"] .lucide {
+  color: var(--task-ink);
+}
+.sms-usage table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.sms-usage :is(th, td) {
+  padding: 8px 10px 8px 0;
+  border-top: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.sms-usage thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.sms-usage th small {
+  display: block;
+  font-weight: 500;
+}
+
+.nav-count {
+  margin-inline-start: auto;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  text-align: center;
+  color: var(--primary-ink);
+  background: var(--primary);
+  font-size: 0.75rem;
+  line-height: 18px;
+}
+.sidebar nav button {
+  position: relative;
+}
+.sidebar[data-compact="true"] .nav-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+@media (max-width: 560px) {
+  /* Four columns do not fit, so each amount gets a line with its own name. */
+  .sms-usage thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .sms-usage :is(table, tbody, tr, th, td) {
+    display: block;
+  }
+  .sms-usage tr {
+    padding-block: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .sms-usage tr > * {
+    padding: 2px 0;
+    border: 0;
+  }
+  .sms-usage td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sms-usage td::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+  .sms-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .sms-row-state {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}

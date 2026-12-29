@@ -17,6 +17,7 @@ import type { Entry, Item, CalendarEvent } from "../../shared/types/contracts";
 import { Skeleton } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
 import { ActivityJump, RecordActivity } from "../activity/activity";
+import { RecordSms } from "../sms/record-sms";
 import { isOverdue, taskItems } from "./items";
 import { Editor } from "./editor";
 import { ProviderLink } from "./editor-controls";
@@ -318,6 +319,7 @@ function RecordBody({
       ) : (
         <EventFacts item={item} description={description} />
       )}
+      <RecordSms record={item} />
       {item.id && <Attachments item={item} />}
       {item.id && <History item={item} />}
       <ProviderLink href={item.webLink} />

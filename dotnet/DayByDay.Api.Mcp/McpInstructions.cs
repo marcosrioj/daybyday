@@ -45,10 +45,12 @@ internal static class McpInstructions
         public bool SaveMemory { get; } = scopes.Contains(McpScopes.KnowledgeWrite);
         public bool Plan { get; } = scopes.Contains(McpScopes.PlanningWrite);
         public bool Send { get; } = scopes.Contains(McpScopes.MailSend);
+        public bool SendText { get; } = scopes.Contains(McpScopes.SmsSend);
+        public bool Text => SendText || scopes.Contains(McpScopes.SmsWrite);
         public bool Log { get; } = scopes.Contains(McpScopes.ActivityWrite);
         public bool Mail => Send || scopes.Contains(McpScopes.MailWrite);
         public bool Save => Plan || SaveMemory;
-        public bool Write => Save || Mail || Log;
+        public bool Write => Save || Mail || Text || Log;
     }
 
     // A section with none of its rules is left out.
@@ -172,11 +174,12 @@ internal static class McpInstructions
                 true,
                 "Only when the user asks: delete, "
                     + (can.Send ? "send email, move to Trash, " : "")
+                    + (can.SendText ? "send texts, " : "")
                     + "or undo a change that is not yours."
                     + (
-                        can.Send
-                            ? " Confirm the recipients and text, and check the sent mail before a retry."
-                            : ""
+                        can.Send ? " Confirm the recipients and text, and check the sent mail before a retry."
+                        : can.SendText ? " Confirm the recipient and text."
+                        : ""
                     )
             ),
             (

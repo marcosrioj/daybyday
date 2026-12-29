@@ -2,6 +2,7 @@ export const sources = new Map([
   ["mcp", "MCP"],
   ["web", "Web"],
   ["mail", "Mail"],
+  ["sms", "SMS"],
 ]);
 
 // The channel of a change, followed by the assistant's name when one made it: "MCP - Claude".

@@ -40,6 +40,8 @@ internal static class OAuthSecrets
         );
     }
 
+    // What a client gets that asks for nothing in particular. Text messages hold what other people wrote and carry costs, so
+    // a client has to name them.
     public static readonly string[] ReadScopes =
     [
         McpScopes.PlanningRead,
@@ -59,6 +61,9 @@ internal static class OAuthSecrets
         McpScopes.MailRead,
         McpScopes.MailSend,
         McpScopes.MailWrite,
+        McpScopes.SmsRead,
+        McpScopes.SmsWrite,
+        McpScopes.SmsSend,
     ];
 
     // An absent scope asks for read access. A scope the server does not know is an error, never ignored.

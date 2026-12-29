@@ -1,0 +1,189 @@
+// @vitest-environment node
+import { readFile } from "node:fs/promises";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDemo } from "../dev/demo";
+import { visiblePages } from "../src/app/navigation";
+import { activityRecord, itemRef, targetOf } from "../src/domains/planning/record-route";
+import { listed, manual, permissions } from "../src/domains/settings/permissions";
+import { leadChoices, leadText } from "../src/domains/sms/lead";
+import { byItem } from "../src/domains/sms/messages";
+import { noticeVersion, participantNotice, personalNotice } from "../src/domains/sms/sms-notice";
+import { outcomeOf, reasonText, reminderReason } from "../src/domains/sms/sms-text";
+import { ApiFailure, client, message } from "../src/platform/api";
+import type { SmsThreadSummary } from "../src/shared/types/contracts";
+
+const root = new URL("../../../", import.meta.url);
+const source = (path: string) => readFile(new URL(path, root), "utf8");
+
+describe("the words about text messages", () => {
+  it("asks for consent with the version that the server expects", async () => {
+    const constants = await source("dotnet/DayByDay.Models.Sms/Constants/SmsNotice.cs");
+    expect(constants).toContain(`Version = "${noticeVersion}"`);
+  });
+
+  it("keeps the words that a person agrees to in the guide", async () => {
+    const guide = await source("docs/integrations/sms.md");
+    for (const language of ["en", "fr"]) expect(guide).toContain(participantNotice("", language));
+  });
+
+  it("names the sender, the purpose and how to stop in the language of the person", () => {
+    const english = participantNotice(" Studio Four ", "en");
+    expect(english).toMatch(/^I agree that Studio Four texts me about our appointments/);
+    expect(english).toContain("STOP");
+    const french = participantNotice("Studio Four", "fr");
+    expect(french).toMatch(/^J’accepte que Studio Four m’envoie des textos/);
+    expect(french).toContain("ARRET");
+    // Each choice is a consent of its own.
+    expect(personalNotice.map(({ id }) => id)).toEqual([
+      "reminders",
+      "commands",
+      "forwarding",
+      "previews",
+    ]);
+  });
+
+  it("tells every state of a message apart and never claims that it was read", async () => {
+    const constants = await source("dotnet/DayByDay.Models.Sms/Constants/SmsStates.cs");
+    const states = [...constants.matchAll(/const string \w+ = "(\w+)"/g)].map(([, state]) => state);
+    expect(states).toHaveLength(11);
+    const known = states.map(outcomeOf);
+    expect(new Set(known.map(({ label }) => label)).size).toBe(states.length);
+    for (const { detail } of known) expect(detail).not.toBe(outcomeOf("not a state").detail);
+    expect(outcomeOf("delivered").detail).toContain("Nobody can tell whether it was read");
+    expect(outcomeOf("sent").detail).toContain("Nothing says yet");
+    expect(outcomeOf("unknown").detail).toContain("never sends it a second time");
+  });
+
+  it("shows a general sentence for a reason that it does not know", () => {
+    expect(reasonText("opted_out")).toBe("This phone opted out by text.");
+    expect(reasonText("<b>21610</b>")).toBe("Something keeps this back.");
+    expect(reminderReason("quiet_hours")).not.toBe(reasonText("quiet_hours"));
+    expect(message(new ApiFailure(409, "sms_approval_changed"))).toContain("Nothing was sent");
+    expect(message(new ApiFailure(422, "sms_number_invalid"))).toContain("Canadian mobile number");
+  });
+
+  it("writes how long before a reminder comes and keeps an unusual choice", () => {
+    expect([0, 1, 15, 60, 120, 1440, 10_080].map(leadText)).toEqual([
+      "At the time",
+      "1 minute before",
+      "15 minutes before",
+      "1 hour before",
+      "2 hours before",
+      "1 day before",
+      "7 days before",
+    ]);
+    expect(leadChoices(60)).not.toContain(45);
+    expect(leadChoices(45).slice(3, 6)).toEqual([30, 45, 60]);
+  });
+});
+
+describe("where text messages show", () => {
+  it("offers the page only where the installation has text messages", () => {
+    expect(visiblePages(false, false)).not.toContain("messages");
+    expect(visiblePages(true, false)).not.toContain("messages");
+    expect(visiblePages(false, true)).toContain("messages");
+    expect(visiblePages(false, true)).not.toContain("admin");
+  });
+
+  it("groups conversations by their task or event in the order of the server", () => {
+    const thread = (id: string, itemKind: string, itemId: string) =>
+      ({ id, itemKind, itemId }) as SmsThreadSummary;
+    const rows = [
+      thread("1", "event", "lunch"),
+      thread("2", "task", "lunch"),
+      thread("3", "event", "lunch"),
+    ];
+    expect(byItem(rows).map((group) => group.map(({ id }) => id))).toEqual([["1", "3"], ["2"]]);
+    expect(byItem([])).toEqual([]);
+  });
+
+  it("links a conversation and its activity to the exact task or event", () => {
+    expect(itemRef("task", "row")).toEqual({ kind: "task", listId: "@default", id: "row" });
+    expect(itemRef("event", "lunch")).toEqual({ kind: "event", id: "lunch" });
+    const target = targetOf({ kind: "task", listId: "demo", id: "row" });
+    expect(activityRecord({ action: "sms_send", target })).toEqual({
+      kind: "task",
+      listId: "demo",
+      id: "row",
+    });
+    // Settings and people belong to no record.
+    expect(activityRecord({ action: "sms_consent_record", target: "sms" })).toBeUndefined();
+  });
+
+  it("leaves every permission about text messages to the user", () => {
+    const sms = [...permissions.keys()].filter((scope) => scope.startsWith("sms:"));
+    expect(sms).toEqual(["sms:read", "sms:write", "sms:send"]);
+    for (const scope of sms) expect(manual.has(scope)).toBe(true);
+    expect(listed([])).toBe("");
+    expect(listed(["a"])).toBe("a");
+    expect(listed(["a", "b", "c"])).toBe("a, b and c");
+  });
+});
+
+describe("requests about text messages", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const session = { providers: [], email: "sam@example.invalid", csrf: "unit-test" };
+
+  it("keeps names and words out of the address and sends only what was approved", async () => {
+    const fetch = vi.fn(async (url: string) =>
+      Response.json(url.includes("reply") ? { state: "pending" } : { items: [], hasMore: false }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const api = client(session, () => {});
+    const { signal } = new AbortController();
+    await api.smsThreads({ search: "Zoé & 3 pm?", unread: true, offset: 0, limit: 25 }, signal);
+    const [address, options] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(address).toBe("/api/sms/threads?unread=true&offset=0&limit=25");
+    expect(options.headers).toMatchObject({ "DayByDay-Search": "Zo%C3%A9%20%26%203%20pm%3F" });
+
+    await api.replySmsThread("a/b", "Yes", "approval-1");
+    expect(fetch).toHaveBeenLastCalledWith(
+      "/api/sms/threads/a%2Fb/reply",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF": session.csrf },
+        body: JSON.stringify({ text: "Yes", approval: "approval-1" }),
+      }),
+    );
+    await api.sendSmsDraft("draft", "approval-2");
+    expect(fetch).toHaveBeenLastCalledWith(
+      "/api/sms/drafts/draft/send",
+      expect.objectContaining({ body: JSON.stringify({ approval: "approval-2" }) }),
+    );
+  });
+});
+
+describe("the demo of text messages", () => {
+  const request = (path: string, method = "GET", body?: unknown) =>
+    new Request(new URL("/api/sms" + path, "http://127.0.0.1:5173"), {
+      method,
+      body: JSON.stringify(body),
+    });
+
+  it("answers like a host without text messages unless a test asks for them", async () => {
+    const off = createDemo("2026-12-17");
+    expect(await (await off(request(""))).json()).toMatchObject({
+      mode: "disabled",
+      problem: "disabled",
+      participants: [],
+    });
+    expect((await off(request("/threads"))).status).toBe(409);
+  });
+
+  it("refuses an approval of other words and counts each waiting thing once", async () => {
+    const demo = createDemo("2026-12-17", { messages: true });
+    const status = await (await demo(request(""))).json();
+    expect(status).toMatchObject({ mode: "simulation", unread: 1, needsReview: 2, waiting: 2 });
+    const { items } = await (await demo(request("/threads"))).json();
+    const [thread] = items;
+    // The list shows what the other person said, and not the notice about it.
+    expect(thread).toMatchObject({ participant: "Sam Guest", lastState: "received" });
+    const shown = await (
+      await demo(request("/preview", "POST", { threadId: thread.id, text: "Yes" }))
+    ).json();
+    const reply = (text: string) =>
+      demo(request(`/threads/${thread.id}/reply`, "POST", { text, approval: shown.approval }));
+    expect((await reply("Yes, and bring the money")).status).toBe(409);
+    expect((await reply("Yes")).ok).toBe(true);
+  });
+});

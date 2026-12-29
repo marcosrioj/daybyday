@@ -1,10 +1,18 @@
 import { useLayoutEffect } from "react";
-import { Bot, HardDrive, LayoutDashboard, SlidersVertical, Users } from "lucide-react";
+import {
+  Bot,
+  HardDrive,
+  LayoutDashboard,
+  MessageSquareText,
+  SlidersVertical,
+  Users,
+} from "lucide-react";
 import { SettingsLayout } from "../../shared/layout/page-layouts";
 import { useRoute } from "../../shared/lib/route";
 import { OpenAiStatus } from "./openai";
 import { Overview } from "./overview";
 import { People } from "./people";
+import { SmsAdminPage } from "./sms";
 import { Storage } from "./storage";
 import { Variables } from "./variables";
 
@@ -14,6 +22,7 @@ const tabs = [
   ["people", "People", Users],
   ["storage", "Storage", HardDrive],
   ["openai", "OpenAI", Bot],
+  ["sms", "SMS", MessageSquareText],
 ] as const;
 
 // Everything an admin runs, in one place. The server refuses every request here from anyone else.
@@ -46,6 +55,7 @@ export function AdminPage() {
       {current === "people" && <People />}
       {current === "storage" && <Storage />}
       {current === "openai" && <OpenAiStatus />}
+      {current === "sms" && <SmsAdminPage />}
     </SettingsLayout>
   );
 }

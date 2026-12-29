@@ -7,6 +7,7 @@
     <ProjectReference Include="../../dotnet/DayByDay.Planning.Business.Overview/DayByDay.Planning.Business.Overview.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />
+    <ProjectReference Include="../../dotnet/DayByDay.Sms.Business.Message/DayByDay.Sms.Business.Message.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Api.Host/DayByDay.Api.Host.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

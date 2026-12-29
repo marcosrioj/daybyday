@@ -71,6 +71,7 @@ internal static class Program
         });
         builder.Services.AddSingleton(db).AddFeatures().AddWebServices();
         SyncWorker.AddSync(builder.Services);
+        SmsWorker.AddSms(builder.Services);
 
         var app = builder.Build();
 

@@ -4,4 +4,7 @@ namespace DayByDay.Security.Business.Session.Users;
 public sealed class ActingUser
 {
     public Guid? Id { get; set; }
+
+    // The channel the work acts through, such as sms for a reply by text message. Null for work of the installation itself.
+    public string? Source { get; set; }
 }

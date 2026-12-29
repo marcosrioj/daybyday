@@ -3,6 +3,7 @@ using DayByDay.Models.Knowledge.Dtos.Question;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.OAuth;
+using DayByDay.Sms.Business.Message;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.OpenApi;
@@ -51,6 +52,15 @@ internal static class HttpContract
                     "The secret token that DayByDay gave Google when it started a Calendar watch channel, with the "
                     + "channel ID in X-Goog-Channel-ID. Connector only.",
             },
+            ["TwilioSignature"] = new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.ApiKey,
+                Name = "X-Twilio-Signature",
+                In = ParameterLocation.Header,
+                Description =
+                    "Twilio's signature over the exact public address and every field of the form, made with the secret "
+                    + "of the account. Connector only.",
+            },
         };
         return Task.CompletedTask;
     }
@@ -90,13 +100,15 @@ internal static class HttpContract
         var channel = path == "api/planning/sync/notify";
         // OAuth registration, tokens and metadata have no session and no CSRF cookie.
         var oauth = OAuthRoutes.IsMachine("/" + path, context.Description.HttpMethod ?? "");
-        var push = path == "api/mail/push" || channel;
+        var sms = SmsWebhook.IsNear("/" + path);
+        var push = path == "api/mail/push" || channel || sms;
         var access = new OpenApiSecurityRequirement();
         if (push || !anonymous)
         {
             access[
                 new OpenApiSecuritySchemeReference(
-                    channel ? "CalendarChannel"
+                    sms ? "TwilioSignature"
+                        : channel ? "CalendarChannel"
                         : push ? "GooglePush"
                         : "Session",
                     context.Document

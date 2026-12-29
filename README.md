@@ -1,10 +1,10 @@
 # DayByDay
 
-DayByDay is a self-hosted planner for tasks, events, questions and the assistants that help with them. Everyone signs in with their own account and gets their own private workspace. Records live in DayByDay's PostgreSQL database. Connected accounts, such as Google, are copied both ways in the background. Assistants work with the same records over [MCP](docs/integrations/mcp.md).
+DayByDay is a self-hosted planner for tasks, events, questions and the assistants that help with them. Everyone signs in with their own account and gets their own private workspace. Records live in DayByDay's PostgreSQL database. Connected accounts, such as Google, are copied both ways in the background. Assistants work with the same records over [MCP](docs/integrations/mcp.md). Where an admin turns it on, people also get reminders and answer them [by text message](docs/integrations/sms.md).
 
 - **Everyone** has the same features: planning, integrations, mail, assistants and backups.
-- **Admins** also manage people, limits, variables and storage. Admin is a role, and any number of people can hold it.
-- **Questions and answers** are [encrypted](docs/security/encryption.md) in the database with a key for each person. Neither a copy of the database nor an admin page shows them.
+- **Admins** also manage people, limits, variables, storage and the numbers for text messages. Admin is a role, and any number of people can hold it.
+- **Questions, answers and text messages** are [encrypted](docs/security/encryption.md) in the database with a key for each person. Neither a copy of the database nor an admin page shows them.
 
 ## Start
 

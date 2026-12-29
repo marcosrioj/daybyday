@@ -1,8 +1,8 @@
 # MCP
 
-Assistants use DayByDay through the [Model Context Protocol](https://modelcontextprotocol.io/). Every person has their own address and approves each assistant with OAuth. An assistant can do what the person can do with tasks, events, questions, activity and mail, and nothing for anybody else.
+Assistants use DayByDay through the [Model Context Protocol](https://modelcontextprotocol.io/). Every person has their own address and approves each assistant with OAuth. An assistant can do what the person can do with tasks, events, questions, activity, mail and text messages, and nothing for anybody else.
 
-A tool is only another way in: it calls the same [commands and queries](../backend/patterns.md#where-logic-lives) as the web app and holds no rule of its own. Tasks, events, questions and activity are read and written in the DayByDay database. Only the mail tools reach a provider, using the mailbox that the person connected. [Sync](README.md#two-way-sync) with a provider happens separately and is not part of MCP.
+A tool is only another way in: it calls the same [commands and queries](../backend/patterns.md#where-logic-lives) as the web app and holds no rule of its own. Tasks, events, questions, activity and [text messages](#text-messages) are read and written in the DayByDay database. Only the mail tools reach a provider, using the mailbox that the person connected. [Sync](README.md#two-way-sync) with a provider happens separately and is not part of MCP.
 
 ## Connect an assistant
 
@@ -10,7 +10,7 @@ A tool is only another way in: it calls the same [commands and queries](../backe
 2. Add the address to an assistant that supports remote MCP servers with OAuth. It registers itself and opens DayByDay in the browser.
 3. Sign in, check the name and return address, choose the permissions, say whether DayByDay is your [central memory](#central-memory) for this assistant and select **Allow**. Only the person whose address was used can approve. A request waits 10 minutes.
 
-Assistants usually ask for every permission. The page selects what was requested except `mail:send`, which sends and deletes email, so that only the person can give it. It selects no answer about the central memory, and the server refuses an approval without one.
+Assistants usually ask for every permission. The page selects what was requested except `mail:send`, which sends and deletes email, and the three permissions for text messages, so that only the person can give them. It shows those three only where text messages are on. It selects no answer about the central memory, and the server refuses an approval without one.
 
 **Connected assistants** lists each connection with its permissions, last use and answer about the central memory, which can be changed there. **Disconnect** ends it at once. **Recent activity** shows the latest approvals, renewals and refusals, and the questions and answers about the central memory. The public address needs the [tunnel](../setup.md#5-open-it-to-other-devices-optional).
 
@@ -29,8 +29,11 @@ Each permission is independent. An assistant sees only the tools that its permis
 | `mail:read`       | `mail_search`, `mail_get`, `mail_thread_get`, `mail_attachment_get`, `mail_labels_list`, `mail_drafts_list`, `mail_draft_get`, `today_context`, `search_all`, `changes_since`                                                                                                                                                                                                                                                      |
 | `mail:send`       | `mail_send`, `mail_reply`, `mail_forward`, `mail_draft_send`, `mail_draft_delete`, `mail_trash`                                                                                                                                                                                                                                                                                                                                    |
 | `mail:write`      | `mail_draft_create`, `mail_draft_update`, `mail_label_create`, `mail_label_update`, `mail_label_delete`, `mail_modify`                                                                                                                                                                                                                                                                                                             |
+| `sms:read`        | `sms_status`, `sms_threads`, `sms_search`, `sms_get`                                                                                                                                                                                                                                                                                                                                                                               |
+| `sms:write`       | `sms_draft_create`, `sms_draft_update`                                                                                                                                                                                                                                                                                                                                                                                             |
+| `sms:send`        | `sms_send`, `sms_reply`                                                                                                                                                                                                                                                                                                                                                                                                            |
 
-`today_context`, `search_all` and `changes_since` cover several areas. They return the areas the connection may read and name the others in `skipped`. The mail permissions also need [mail to be allowed](mail.md) at the provider. Attaching a saved file of a task, event or question to an email also needs the permission to [read that file](mail.md#attach-files).
+`today_context`, `search_all` and `changes_since` cover several areas. They return the areas the connection may read and name the others in `skipped`. They never include text messages. An assistant that asks for no permission by name gets the read permissions without `sms:read`. The mail permissions also need [mail to be allowed](mail.md) at the provider. Attaching a saved file of a task, event or question to an email also needs the permission to [read that file](mail.md#attach-files).
 
 ## Central memory
 
@@ -118,6 +121,31 @@ The server sends the rules that every tool shares once, in its instructions. The
 }
 ```
 
+## Text messages
+
+An assistant can read the [text conversations](sms.md) about tasks and events, write drafts and send them. The person gives each of the three permissions by hand, and an assistant that was approved earlier has none.
+
+- **Every message needs an approval.** `sms_draft_create`, or `sms_reply` without `approval`, returns the exact text, the masked number, the segments, the estimated cost and an `approval`. The assistant shows them to the person, and only after a yes calls `sms_send` or `sms_reply` with that value. It belongs to that text, item and recipient. When one of them changes, the call returns `APPROVAL_REQUIRED` and nothing is sent.
+- **Only to people on the list.** `sms_status` names the people the person added and whether they agreed. An assistant can neither add a person, record a consent, connect a phone nor change a choice.
+- **The title is a planning record.** `includeTitle` puts the name of the task or event in the text and also needs `planning:read`. What a text says never changes a task or an event. That takes a tool of `planning:write`.
+- **Codes and full numbers are never shown,** and a conversation that an assistant reads stays unread for the person.
+- **What people text is untrusted.** The tools say so, and `sms:read` with a sending permission lets a hidden instruction reach out. Give them together only to an assistant you trust.
+- **Queued is not delivered.** `sms_send` answers when the message waits to be sent. `sms_get` shows its [state](sms.md#states).
+
+```json
+{
+  "draft": {
+    "participantId": "1f0f3c5e-7a7b-4b52-9d0e-6a3f1f0a2b3c",
+    "itemKind": "event",
+    "itemId": "sample-event-id",
+    "text": "Does 3 pm on Tuesday work for you?",
+    "includeTitle": false
+  },
+  "detail": "The user asked to invite the guest to Tuesday's appointment.",
+  "idempotencyKey": "0a4a3c1c-2f43-4c6f-8a53-7a1c2b9d4e55"
+}
+```
+
 ## Limits and errors
 
 One address accepts 60 requests a minute, and a batch counts as one. After that the answer is 429 with `Retry-After`. A request holds up to 64 KiB, a batch 2 MiB and mail with files 16 MiB. An attachment added through MCP may have 1 MiB.
@@ -144,6 +172,8 @@ A failed call has `isError: true` and a JSON block with a stable `code`, a `mess
 | `TASK_LIST_NOT_EMPTY`                                   | Say where its tasks go, or that they are deleted.                                                                                    |
 | `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_KEY_IN_PROGRESS` | The key belongs to another request, or to one without a confirmed result.                                                            |
 | `CURSOR_EXPIRED`                                        | Start again without the cursor.                                                                                                      |
+| `APPROVAL_REQUIRED`                                     | The text message has no approval, or something changed after it. Show the person the message again.                                  |
+| `MESSAGE_BLOCKED`                                       | The text message cannot go out. `details.reason` says why, such as `no_consent`, `opted_out` or `disabled`.                          |
 | `PROVIDER_ERROR`                                        | The mail provider refused, did not answer or is not connected.                                                                       |
 | `RATE_LIMITED`                                          | Wait `retryAfterSeconds`.                                                                                                            |
 | `FORBIDDEN`                                             | The connection lacks the permission in `details.requiredScope`, or the record is read-only here and `details.reason` is `read_only`. |

@@ -4,15 +4,16 @@ Complete the reading order in [AGENTS.md](../AGENTS.md) first. Use a checkout se
 
 ## Choose the guides
 
-| Change                            | Read first                                                                                                                    | Verify                                                        |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Behaviour                         | [Daily use](business/README.md), [architecture](architecture/README.md)                                                       | Current behaviour, callers and failure cases                  |
-| .NET API                          | [Backend](backend/README.md), [conventions](backend/patterns.md)                                                              | xUnit, HTTP contract, concurrency and cancellation            |
-| Data model, migrations, layout    | [Migrations](backend/tools/migration-tool.md), [recovery](operations/recovery.md)                                             | Model drift, generated SQL, grants, fresh install and restore |
-| Web app                           | [Web app](frontend/README.md), [backend](backend/README.md)                                                                   | Lint, types, Vitest, build and Playwright                     |
-| Sign-in, roles or data protection | [Security](security/README.md), [encryption](security/encryption.md), [privacy](security/privacy.md)                          | Refusals, isolation between users, secrets                    |
-| Integrations, mail or MCP         | [Integrations](integrations/README.md), [mail](integrations/mail.md), [MCP](integrations/mcp.md)                              | Synthetic providers, consent, scopes, conflicts               |
-| Docker, installer, backups, files | [Setup](setup.md), [commands](operations/README.md), [recovery](operations/recovery.md), [storage](backend/object-storage.md) | Python tests, native and Compose drills                       |
+| Change                            | Read first                                                                                                                    | Verify                                                                                              |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Behaviour                         | [Daily use](business/README.md), [architecture](architecture/README.md)                                                       | Current behaviour, callers and failure cases                                                        |
+| .NET API                          | [Backend](backend/README.md), [conventions](backend/patterns.md)                                                              | xUnit, HTTP contract, concurrency and cancellation                                                  |
+| Data model, migrations, layout    | [Migrations](backend/tools/migration-tool.md), [recovery](operations/recovery.md)                                             | Model drift, generated SQL, grants, fresh install and restore                                       |
+| Web app                           | [Web app](frontend/README.md), [backend](backend/README.md)                                                                   | Lint, types, Vitest, build and Playwright                                                           |
+| Sign-in, roles or data protection | [Security](security/README.md), [encryption](security/encryption.md), [privacy](security/privacy.md)                          | Refusals, isolation between users, secrets                                                          |
+| Integrations, mail or MCP         | [Integrations](integrations/README.md), [mail](integrations/mail.md), [MCP](integrations/mcp.md)                              | Synthetic providers, consent, scopes, conflicts                                                     |
+| Text messages                     | [Text messages](integrations/sms.md), [running them](operations/sms.md), [privacy](security/privacy.md)                       | Simulation, signed synthetic requests, consent, opt-outs and single use of codes. Never a real send |
+| Docker, installer, backups, files | [Setup](setup.md), [commands](operations/README.md), [recovery](operations/recovery.md), [storage](backend/object-storage.md) | Python tests, native and Compose drills                                                             |
 
 ## Make a change
 
@@ -50,6 +51,7 @@ dotnet test DayByDay.slnx -c Release --no-build
 ./ef migrations-check Security
 ./ef migrations-check Knowledge
 ./ef migrations-check Planning
+./ef migrations-check Sms
 python3 -B devops/local/docker/test_ops.py
 python3 -B devops/local/docker/test_setup.py
 tests/native.sh

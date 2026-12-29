@@ -158,7 +158,11 @@ internal sealed class GetActivityQueryHandler(SecurityDbContext db, IUserKeys ke
         }
         Require(query.Offset >= 0, "offset", "Use 0 or more.");
         Require(query.Limit is >= 1 and <= 100, "limit", "Use 1 to 100.");
-        Require(query.Source is null or "mcp" or "web" or "mail", "source", "Use mcp, web or mail.");
+        Require(
+            query.Source is null or "mcp" or "web" or "mail" or "sms",
+            "source",
+            "Use mcp, web, mail or sms."
+        );
         Require(
             query.Status is null or "started" or "succeeded" or "failed" or "cancelled",
             "status",

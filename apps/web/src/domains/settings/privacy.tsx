@@ -11,7 +11,7 @@ export function PrivacyStatement() {
       <div>
         <h2 id="privacy-title">Privacy statement</h2>
         <p>
-          Last updated December 24, 2026. This is the privacy policy of the DayByDay application at
+          Last updated December 28, 2026. This is the privacy policy of the DayByDay application at
           this address. It says what information DayByDay accesses, including Google user data, how
           it uses, stores, protects and shares that information, and how you delete it.
         </p>
@@ -42,6 +42,11 @@ export function PrivacyStatement() {
         <li>
           If you connect an account under Integrations: an access token for it, kept encrypted. If
           you allow mail: your sorting settings, recent message IDs and notifications.
+        </li>
+        <li>
+          If you connect a phone for text messages: its number and your choices, the people you text
+          with their numbers, the records of what you and they agreed to, and the messages with how
+          far each one came.
         </li>
         <li>Backups you create.</li>
       </ul>
@@ -86,6 +91,30 @@ export function PrivacyStatement() {
         of the message and a link to it. The activity log keeps only the ID of a message that was
         sorted. It can keep the subject and text of mail you send or change through an assistant.
       </p>
+      <h3>Text messages</h3>
+      <p>
+        Text messages are optional, and not every installation has them. You agree to each kind on
+        its own under Settings, Integrations, SMS, and can end it there at any time.
+      </p>
+      <ul>
+        <li>
+          DayByDay sees only what someone texts to its service number. It has no app on your phone
+          and cannot see your contacts, your calls or your other messages.
+        </li>
+        <li>
+          Before you text another person about a shared task or event, you confirm that they agreed
+          in writing. A STOP from any phone ends the messages to it at once, and nobody but the
+          owner of that phone can undo it.
+        </li>
+        <li>
+          Text messages are not encrypted on their way. Never text a password, a payment card or a
+          private health matter.
+        </li>
+        <li>
+          Phone numbers and messages are never sold, and never used for advertising or to train
+          artificial intelligence.
+        </li>
+      </ul>
       <h3>Limits on the use of Google user data</h3>
       <p>
         DayByDay’s use and transfer to any other app of information received from Google APIs will
@@ -126,6 +155,13 @@ export function PrivacyStatement() {
           train models. Turn sorting off at any time under Settings, Mail.
         </li>
         <li>
+          <strong>Twilio,</strong> only if this installation uses it for text messages. It receives
+          the phone numbers and the whole text of every message to and from the service number, and
+          gives it to the phone companies. It also texts the one-time code that proves your phone.
+          Twilio is a company in the United States. It and the phone companies can read a text
+          message, may check it for abuse, and keep it under their own policies.
+        </li>
+        <li>
           <strong>Assistants you connect</strong> receive what they read through the permissions you
           gave them, and the rules you write for them. What one of them saves in your questions and
           answers can be read by every other one that you let read them. Their own privacy policies
@@ -141,22 +177,25 @@ export function PrivacyStatement() {
       <h3>What others can see</h3>
       <p>
         The People page shows admins your email, your role, when you joined and when you last signed
-        in. The application never shows your questions, tasks, mail or activity to anyone else,
-        admins included. With the key of your account, your questions, answers and activity log are
-        encrypted in the database, so nobody reads them there or in a copy of it. Whoever runs the
-        computer is technically able to reach everything else on it. By using the key that the
-        computer keeps outside the database, that person could also open the encrypted text. Only
-        share what you are comfortable with them being able to reach.
+        in. The SMS page shows them which service number you have, with counts, costs and delivery
+        problems of the whole installation. The application never shows your questions, tasks, mail,
+        text messages or activity to anyone else, admins included, and neither your phone number nor
+        the people you text. With the key of your account, your questions, answers, text messages
+        and activity log are encrypted in the database, so nobody reads them there or in a copy of
+        it. Whoever runs the computer is technically able to reach everything else on it. By using
+        the key that the computer keeps outside the database, that person could also open the
+        encrypted text. Only share what you are comfortable with them being able to reach.
       </p>
       <h3>How it is protected</h3>
       <ul>
         <li>All traffic to DayByDay and to the providers uses encrypted connections (HTTPS).</li>
         <li>
-          Your questions and answers with their history, the details and changes in your activity
-          log, and the backups kept here are encrypted (AES-256-GCM). DayByDay opens them only to
-          answer you and the assistants you approved. The key of your account is random, belongs to
-          nobody else, and you can change it once a month under Settings, Encryption. An account
-          that is older than this protection is encrypted when you create its key there.
+          Your questions and answers with their history, your text messages with the names and phone
+          numbers in them, the details and changes in your activity log, and the backups kept here
+          are encrypted (AES-256-GCM). DayByDay opens them only to answer you and the assistants you
+          approved. The key of your account is random, belongs to nobody else, and you can change it
+          once a month under Settings, Encryption. An account that is older than this protection is
+          encrypted when you create its key there.
         </li>
         <li>
           The tokens that open your connected accounts are encrypted too. They are never sent to
@@ -172,7 +211,8 @@ export function PrivacyStatement() {
         </li>
         <li>
           Tags, dates, tasks, events and attached files are not separately encrypted, and neither is
-          a backup that you download. This installation has not had an outside security review.
+          a backup that you download, or when a text message was sent and what it is about. This
+          installation has not had an outside security review.
         </li>
       </ul>
       <h3>Keeping, copying and deleting</h3>
@@ -183,15 +223,26 @@ export function PrivacyStatement() {
           overwrote so that you can undo, is deleted after 180 days.
         </li>
         <li>
+          A conversation by text is deleted a number of days after its last change, 180 unless an
+          admin sets another one. The SMS settings show it. A phone that you disconnect and a person
+          that you remove are deleted after the same time. The records of consent stay as long as
+          your account, because they show why a message was allowed. They hold no name and no
+          number, except what you write in the note yourself.
+        </li>
+        <li>
           <strong>Disconnect</strong> under Settings, Integrations deletes the saved access to your
           account at once and stops sync and mail. The records already copied stay until you delete
           them.
         </li>
         <li>
           <strong>Remove my account</strong> under Settings, Privacy deletes your questions,
-          planning data, activity, assistant connections and rules, access tokens, mail settings and
-          backups. An admin can also remove you from People, and you can ask for it at the support
-          email.
+          planning data, activity, text messages with your phone and the people you text, assistant
+          connections and rules, access tokens, mail settings and backups. An admin can also remove
+          you from People, and you can ask for it at the support email.
+        </li>
+        <li>
+          That a phone opted out by text stays on record without a name, an account or the number
+          itself, only as a code made from it. Without this, someone could text that phone again.
         </li>
         <li>
           Removing your account does not revoke the permission at your provider. For Google, remove
@@ -204,7 +255,8 @@ export function PrivacyStatement() {
         </li>
         <li>
           To keep a copy of your own data, choose <strong>Create backup</strong> in Backups and
-          download it. The downloaded file is not encrypted, so keep it in a private place.
+          download it. The downloaded file is not encrypted, so keep it in a private place. It holds
+          no text messages, phone numbers or consents.
         </li>
       </ul>
       <h3>Cookies and your browser</h3>
@@ -262,9 +314,9 @@ function RemoveAccount() {
         <Dialog title="Remove my account" close={() => setOpen(false)}>
           <form className="stack" onSubmit={remove} autoComplete="off">
             <p>
-              Your questions, planning data, activity, assistant connections and rules, connected
-              accounts, mail settings and backups are deleted at once. Download a backup first if
-              you want a copy.
+              Your questions, planning data, activity, text messages, assistant connections and
+              rules, connected accounts, mail settings and backups are deleted at once. Download a
+              backup first if you want a copy.
             </p>
             <label>
               Type {email} to confirm

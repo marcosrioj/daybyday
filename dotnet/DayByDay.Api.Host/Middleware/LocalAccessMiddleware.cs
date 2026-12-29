@@ -8,8 +8,10 @@ using DayByDay.Models.Security.Constants;
 using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Security.Business.Session.Controllers;
 using DayByDay.Security.Business.Session.OAuth;
+using DayByDay.Sms.Business.Message;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.Net.Http.Headers;
 
 namespace DayByDay.Api.Host.Middleware;
 
@@ -69,6 +71,15 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
                 throw ApiErrorException.Denied;
             }
         }
+        else if (SmsWebhook.IsNear(path))
+        {
+            // The provider of text messages reports here, through the connector only, with a plain form. The feature
+            // verifies its signature over the public address and every field.
+            if (!connector || !SmsWebhook.Matches(path) || !IsPlainForm(request))
+            {
+                throw ApiErrorException.Denied;
+            }
+        }
         else if (connector && !mcp)
         {
             throw ApiErrorException.Denied;
@@ -100,6 +111,7 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
             && context.User.Identity?.AuthenticationType != "Mcp"
             && request.Path.Value != MailPush.Path
             && request.Path.Value != SyncPush.Path
+            && !SmsWebhook.Matches(request.Path.Value)
             // A client without a cookie has no ambient authority for a forged request to use.
             && !(
                 OAuthRoutes.IsMachine(request.Path.Value, request.Method)
@@ -118,6 +130,13 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         }
         return next(context);
     }
+
+    private static bool IsPlainForm(HttpRequest request) =>
+        MediaTypeHeaderValue.TryParse(request.ContentType, out var type)
+        && type.MediaType.Equals("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase)
+        && !request.Headers.ContainsKey("Content-Encoding")
+        && !request.Headers.ContainsKey("Authorization")
+        && !request.Headers.ContainsKey("Cookie");
 
     private static bool ValidCsrf(HttpRequest request) =>
         request.Cookies[SessionCookies.Anti] is { Length: 64 } anti

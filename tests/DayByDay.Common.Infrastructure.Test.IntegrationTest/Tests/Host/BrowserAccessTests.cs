@@ -425,6 +425,8 @@ public sealed class BrowserAccessTests : IAsyncLifetime
                         or "/api/session/login"
                         or "/api/mail/push"
                         or "/api/planning/sync/notify"
+                        or "/api/sms/inbound"
+                        or "/api/sms/status/{reference}"
                         // OAuth clients have no session. The user approves in the web app instead.
                         or "/api/oauth/authorize"
                         or "/api/oauth/register"
@@ -453,6 +455,8 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         await Send(MachineHost, Session, 403);
         await Send(Public, "/api/mail/push", 403, method: "POST");
         await Send(Public, "/api/planning/sync/notify", 403, method: "POST");
+        await Send(Public, "/api/sms/inbound", 403, method: "POST");
+        await Send(Public, "/api/sms/status/" + new string('0', 32), 403, method: "POST");
         await Send(Local, "/api/planning/sync/notify", 401, method: "POST");
         await Send(Public, "/", 401, method: "POST");
         await Send("other.example.test", "/", 403);

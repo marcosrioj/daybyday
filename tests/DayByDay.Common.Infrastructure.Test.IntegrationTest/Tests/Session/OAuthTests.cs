@@ -266,7 +266,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         Assert.Equal("Test assistant", pending.ClientName);
         Assert.Equal("client.example.test", pending.RedirectHost);
         Assert.Equal(["planning:read", "mail:read"], pending.Requested);
-        Assert.Equal(9, pending.Available.Length);
+        Assert.Equal(12, pending.Available.Length);
 
         // The user narrows the request to one scope.
         var redirect = await server.Service.Decide(
@@ -580,6 +580,52 @@ public sealed class OAuthTests(PlanningDatabase database)
             default
         );
         Assert.Contains("code=", redirect);
+    }
+
+    // Text messages cost money and reach other people, so no assistant gets them without a person choosing them.
+    [PlanningFact]
+    public async Task TextMessagesAreGivenOnlyWhenTheUserChoosesThem()
+    {
+        using var server = new Server(database.Source!);
+        var client = await Register(server);
+        async Task<string> Ask(string? scope)
+        {
+            var location = await server.Service.Authorize(Authorize(client, scope, server.Resource), default);
+            return location[(location.LastIndexOf('/') + 1)..];
+        }
+
+        // A client that names no permission asks for the readers that it always asked for.
+        var request = await server.Service.Request(await Ask(null), default);
+        Assert.NotEmpty(request.Requested);
+        Assert.DoesNotContain(request.Requested, scope => scope.StartsWith("sms:"));
+        Assert.Superset(
+            new HashSet<string> { McpScopes.SmsRead, McpScopes.SmsWrite, McpScopes.SmsSend },
+            request.Available.ToHashSet()
+        );
+
+        // One that asks for everything still gets only what the person left on.
+        var all = string.Join(' ', request.Available);
+        var redirect = await server.Service.Decide(
+            await Ask(all),
+            new OAuthDecisionDto(true, [McpScopes.PlanningRead, McpScopes.SmsRead], false),
+            default
+        );
+        var code = QueryHelpers.ParseQuery(new Uri(redirect).Query)["code"].ToString();
+        var tokens = Parse(await server.Service.Token(Exchange(client, code), default));
+        var principal = await server.Service.Authenticate(
+            tokens.GetProperty("access_token").GetString()!,
+            server.User,
+            default
+        );
+        Assert.Equal([McpScopes.PlanningRead, McpScopes.SmsRead], principal!.Scopes);
+
+        // A connection never grows by itself.
+        var wider = Refresh(
+            client,
+            tokens.GetProperty("refresh_token").GetString()!,
+            "planning:read sms:read sms:send"
+        );
+        Assert.Equal("invalid_scope", (await Fails(server.Service.Token(wider, default))).Error);
     }
 
     [PlanningFact]

@@ -51,7 +51,7 @@ internal sealed class RecordChangesCommandHandler(
                 db,
                 key,
                 change,
-                ChangeEntries.Origin.Web,
+                ChangeEntries.Origin.Of(user),
                 clock.GetUtcNow(),
                 deadline.Token
             );

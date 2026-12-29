@@ -330,6 +330,10 @@ class InfrastructureTests(unittest.TestCase):
             output.assert_any_call(
                 "Mail notifications arrive at https://mcp.example.com/api/mail/push."
             )
+            output.assert_any_call(
+                "Text messages arrive at https://mcp.example.com/api/sms/inbound, and their delivery "
+                "reports under https://mcp.example.com/api/sms/status/."
+            )
             self.assertIn("https://mcp.example.com/<user ID>", str(output.call_args_list))
             self.assertIn("leave Path empty", str(output.call_args_list))
             configure.hostname = "new.example.com"
@@ -414,6 +418,89 @@ class InfrastructureTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "curl"):
                     cli.tunnel(args)
 
+    def test_the_text_message_routes_are_checked_only_on_request_and_without_a_secret(self):
+        parser = cli.command_parser()
+        self.assertFalse(parser.parse_args(["tunnel", "check"]).sms)
+        challenge = 'Bearer realm="DayByDay"'
+        refusal = b'{"errorCode":"access_denied","messageError":"access_denied","data":{}}'
+        form = {"Content-Type": "application/x-www-form-urlencoded"}
+        with (
+            patch.object(cli, "configured_tunnel", return_value="mcp.example.com"),
+            patch.object(cli.http.client, "HTTPSConnection") as connect,
+            patch("builtins.print") as output,
+        ):
+            response = connect.return_value.getresponse.return_value
+            response.status = 401
+            response.getheader.return_value = challenge
+            response.read.return_value = refusal
+            cli.tunnel(parser.parse_args(["tunnel", "check"]))
+            self.assertEqual(connect.return_value.request.call_count, 1)
+            args = parser.parse_args(["tunnel", "check", "--sms"])
+            cli.tunnel(args)
+            requests = [
+                (call.args, call.kwargs) for call in connect.return_value.request.call_args_list
+            ]
+            self.assertEqual(
+                requests[2:],
+                [
+                    (("POST", "/api/sms/inbound"), {"body": b"Body=", "headers": form}),
+                    (
+                        ("POST", "/api/sms/status/" + "0" * 32),
+                        {"body": b"Body=", "headers": form},
+                    ),
+                ],
+            )
+            self.assertIn("refused a request without a signature", str(output.call_args_list))
+            # Whatever else answers there is not the app, and neither is an app that accepts such a request.
+            for status, body in (
+                (200, b"<Response/>"),
+                (302, refusal),
+                (403, refusal),
+                (404, b""),
+                (401, b"<html>Sign in</html>"),
+                (401, b"[]"),
+                (401, b'{"errorCode":"other"}'),
+            ):
+                response.status, response.read.return_value = status, body
+                with self.assertRaisesRegex(SystemExit, "/api/sms/inbound"):
+                    cli.check_sms_routes("mcp.example.com")
+            connect.return_value.request.side_effect = TimeoutError()
+            with self.assertRaisesRegex(SystemExit, "did not respond"):
+                cli.check_sms_routes("mcp.example.com")
+            self.assertEqual(
+                connect.return_value.close.call_count, connect.return_value.request.call_count
+            )
+
+    def test_the_text_message_routes_can_be_checked_over_public_dns(self):
+        args = cli.command_parser().parse_args(["tunnel", "check", "--public-dns", "--sms"])
+        refusal = b'{"errorCode":"access_denied"}\n401'
+        with (
+            patch.object(cli, "configured_tunnel", return_value="mcp.example.com"),
+            patch.object(cli, "call") as run,
+            patch("builtins.print"),
+        ):
+            run.side_effect = [b'401\nBearer realm="DayByDay"', refusal, refusal]
+            cli.tunnel(args)
+            commands = [call.args for call in run.call_args_list]
+            self.assertEqual(
+                [command[-1] for command in commands],
+                [
+                    "https://mcp.example.com" + path
+                    for path in (cli.PROBE_PATH, "/api/sms/inbound", "/api/sms/status/" + "0" * 32)
+                ],
+            )
+            for command in commands[1:]:
+                self.assertEqual(command[:2], ("curl", "--disable"))
+                self.assertEqual(command[command.index("--data") + 1], "Body=")
+                self.assertFalse(
+                    {"--insecure", "--doh-insecure", "--location", "--cookie"} & set(command)
+                )
+                self.assertNotIn("Authorization", " ".join(command))
+            for answer in (b"\n404", b"<html></html>\n401", b"", b"401"):
+                run.side_effect = [b'401\nBearer realm="DayByDay"', answer]
+                with self.assertRaises(SystemExit):
+                    cli.tunnel(args)
+
     def test_tunnel_requires_stopped_installation_and_hidden_prompt(self):
         configure = argparse.Namespace(action="configure", hostname="mcp.example.com")
         with (
@@ -451,6 +538,10 @@ class InfrastructureTests(unittest.TestCase):
             "ENV_VAULT_KEY": "vault",
             "ENV_TLS_CERT": "-----BEGIN CERTIFICATE-----\nsynthetic\n-----END CERTIFICATE-----",
             "ENV_OPENAI_API_KEY": "synthetic-openai",
+            "ENV_TWILIO_ACCOUNT_SID": "synthetic-account",
+            "ENV_TWILIO_API_KEY": "synthetic-key",
+            "ENV_TWILIO_API_SECRET": "synthetic-secret",
+            "ENV_TWILIO_SIGNING_SECRET": "synthetic-signing",
             "ENV_STORAGE_ACCESS_KEY": "access",
             "ENV_STORAGE_SECRET_KEY": "secret",
         }
@@ -467,6 +558,9 @@ class InfrastructureTests(unittest.TestCase):
             self.assertTrue(service["image"].endswith(f":v{cli.FORMAT}"))
             if name != "app":
                 self.assertFalse(service.get("ports"))
+                self.assertFalse(
+                    {"ENV_INSTALLATION", *cli.TWILIO_KEYS} & set(service.get("environment") or {})
+                )
             if name not in ("postgres", "storage"):
                 # Only the database and the object store keep data. No other service has any volume.
                 self.assertEqual(mounts, {})
@@ -489,6 +583,10 @@ class InfrastructureTests(unittest.TestCase):
                 self.assertEqual(environment["ENV_VAULT_KEY"], "vault")
                 self.assertEqual(environment["ENV_TLS_CERT"], secrets["ENV_TLS_CERT"])
                 self.assertEqual(environment["ENV_OPENAI_API_KEY"], "synthetic-openai")
+                for setting in cli.TWILIO_KEYS:
+                    self.assertEqual(environment[setting], secrets[setting])
+                # A database that moves to another installation is recognized by this name.
+                self.assertEqual(environment["ENV_INSTALLATION"], "daybyday-" + "1" * 16)
                 self.assertEqual(environment["ENV_STORAGE_ENDPOINT"], "http://storage:9000")
                 self.assertEqual(environment["ENV_STORAGE_ACCESS_KEY"], "access")
                 self.assertEqual(environment["ENV_STORAGE_SECRET_KEY"], "secret")
@@ -514,6 +612,9 @@ class InfrastructureTests(unittest.TestCase):
                     "ENV_SYNC_WEBHOOK",
                     "ENV_SYNC_POLL_MINUTES",
                     "ENV_SYNC_PARALLEL",
+                    "ENV_SMS_MODE",
+                    "ENV_SMS_VERIFY_SERVICE",
+                    "ENV_SMS_BUDGET",
                 ):
                     self.assertNotIn(name, environment)
                 self.assertEqual(set(service["networks"]), {"web", "storage", "database"})
@@ -696,6 +797,56 @@ class InfrastructureTests(unittest.TestCase):
             with patch.object(cli, "read_hidden", return_value="not a key"):
                 with self.assertRaises(SystemExit):
                     cli.configure_openai("synthetic-model", None)
+
+    def test_twilio_access_is_typed_and_its_secrets_are_hidden(self):
+        account, key = "AC" + "0" * 32, "SK" + "1" * 32
+        secret, signing = "s" * 32, "2" * 32
+        with (
+            patch.object(cli, "HOME", self.base),
+            patch.object(cli.sys.stdin, "isatty", return_value=True) as tty,
+            patch.object(cli.sys.stdout, "isatty", return_value=True),
+            patch("builtins.input", side_effect=[f" {account} ", key]) as typed,
+            patch.object(cli, "read_hidden", side_effect=[secret, signing]) as hidden,
+            patch("builtins.print") as output,
+        ):
+            cli.write_operator_settings(self.base, {"ENV_OPENAI_MODEL": "synthetic-model"})
+            cli.configure_twilio()
+            saved = {
+                "ENV_OPENAI_MODEL": "synthetic-model",
+                "ENV_TWILIO_ACCOUNT_SID": account,
+                "ENV_TWILIO_API_KEY": key,
+                "ENV_TWILIO_API_SECRET": secret,
+                "ENV_TWILIO_SIGNING_SECRET": signing,
+            }
+            self.assertEqual(cli.read_operator_settings(self.base), saved)
+            self.assertEqual((typed.call_count, hidden.call_count), (2, 2))
+            for value in (secret, signing):
+                self.assertNotIn(value, str(output.call_args_list))
+            # A wrong value, such as a secret at the wrong prompt, saves nothing and is not repeated.
+            for answers, secrets in (
+                (["SK" + "0" * 32], []),
+                ([account, "AC" + "1" * 32], []),
+                ([account, key], ["too short", signing]),
+                ([account, key], [secret, "two words " * 4]),
+            ):
+                typed.side_effect, hidden.side_effect = answers, secrets
+                with self.assertRaises(SystemExit) as refused:
+                    cli.configure_twilio()
+                for value in (*answers, *secrets):
+                    self.assertNotIn(value, str(refused.exception))
+            self.assertEqual(cli.read_operator_settings(self.base), saved)
+            tty.return_value = False
+            with self.assertRaisesRegex(SystemExit, "interactive"):
+                cli.configure_twilio()
+            cli.remove_twilio()
+            self.assertEqual(
+                cli.read_operator_settings(self.base), {"ENV_OPENAI_MODEL": "synthetic-model"}
+            )
+
+    def test_removing_twilio_access_that_was_never_saved_writes_no_file(self):
+        with patch.object(cli, "HOME", self.base), patch("builtins.print"):
+            cli.remove_twilio()
+        self.assertEqual(list(self.base.iterdir()), [])
 
     def test_single_origin_setting_is_local_and_restricted(self):
         with patch.object(cli, "HOME", self.base), patch("builtins.print") as output:

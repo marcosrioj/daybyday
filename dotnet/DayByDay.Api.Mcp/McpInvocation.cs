@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Planning.Dtos.Overview;
+using DayByDay.Models.Sms.Dtos.Sms;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -90,6 +91,19 @@ internal sealed class McpInvocation(string action, string target, string detail)
         }
         Outcome = $"Draft {McpTarget.Identifier(id)} saved.";
         return id;
+    }
+
+    // The state says how far the message is. Queued is not sent, and nothing here says that somebody read it.
+    public SmsSendResultDto QueuedText(SmsSendResultDto sent)
+    {
+        Outcome = $"Text message {sent.MessageId:D} is {sent.State}. The worker sends a pending one.";
+        return sent;
+    }
+
+    public SmsDraftResultDto SavedText(SmsDraftResultDto draft)
+    {
+        Outcome = $"Text message draft {draft.Id:D} saved. Nothing was sent.";
+        return draft;
     }
 
     public string CreatedLabel(string id)
@@ -213,6 +227,7 @@ internal sealed class McpInvocation(string action, string target, string detail)
             var body = ApiErrorCatalog.Describe(
                 error,
                 Action.StartsWith("question", StringComparison.Ordinal)
+                || Action.StartsWith("sms_", StringComparison.Ordinal)
                     ? ApiErrorCatalog.VersionConflict
                     : ApiErrorCatalog.EtagConflict
             );

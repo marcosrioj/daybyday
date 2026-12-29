@@ -97,25 +97,10 @@ internal static partial class EventRules
     }
 
     public static TimeZoneInfo Zone(string? zone) =>
-        zone is { Length: > 0 and <= 100 }
-        && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out var found)
-        && (found.HasIanaId || zone == "UTC")
-            ? found
-            : throw Invalid("zone", "Use an IANA time zone such as America/Toronto.");
+        LocalTime.Find(zone) ?? throw Invalid("zone", "Use an IANA time zone such as America/Toronto.");
 
-    // A wall-clock time in a zone. A time the zone skips moves forward. A repeated time takes its first instant.
-    public static DateTimeOffset ToUtc(DateOnly date, TimeOnly time, TimeZoneInfo zone)
-    {
-        var local = date.ToDateTime(time);
-        while (zone.IsInvalidTime(local))
-        {
-            local = local.AddMinutes(1);
-        }
-        var offset = zone.IsAmbiguousTime(local)
-            ? zone.GetAmbiguousTimeOffsets(local).Max()
-            : zone.GetUtcOffset(local);
-        return new DateTimeOffset(local, offset).ToUniversalTime();
-    }
+    public static DateTimeOffset ToUtc(DateOnly date, TimeOnly time, TimeZoneInfo zone) =>
+        LocalTime.ToUtc(date, time, zone);
 
     public static string Title(string? title)
     {

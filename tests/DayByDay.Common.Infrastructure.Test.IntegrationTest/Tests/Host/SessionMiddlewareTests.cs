@@ -4,6 +4,7 @@ using DayByDay.Api.Host.Middleware;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Mail.Business.Message;
 using DayByDay.Models.Security.Constants;
+using DayByDay.Sms.Business.Message;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Xunit;
@@ -89,6 +90,9 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/mail")]
     [InlineData("/api/mail/messages")]
     [InlineData("/api/openai")]
+    [InlineData("/api/sms")]
+    [InlineData("/api/sms/threads")]
+    [InlineData("/api/admin/sms")]
     public async Task NoBrowserRouteOnTheTunnelOrForwardedLocalListener(string path)
     {
         var forwarded = Request(path);
@@ -175,6 +179,105 @@ public sealed class SessionMiddlewareTests
         browser.Request.Headers.Cookie = $"{SessionCookies.Anti}={anti}";
         browser.Request.Headers["X-CSRF"] = anti;
         await Rejected(browser, 401);
+        Assert.Equal(1, reached);
+    }
+
+    [Theory]
+    [InlineData(SmsWebhook.InboundPath)]
+    [InlineData(SmsWebhook.StatusPrefix + "0123456789abcdef0123456789abcdef")]
+    public async Task TextMessageReportsAreReachableOnlyThroughTheConnectorWithTheirExactTarget(string path)
+    {
+        var reached = 0;
+        var middleware = new LocalAccessMiddleware(
+            _ =>
+            {
+                reached++;
+                return Task.CompletedTask;
+            },
+            new McpIngress("planner.example.test", "browser.example.test")
+        );
+        DefaultHttpContext Report(string? target = null, string method = "POST", string? routed = null)
+        {
+            target ??= path;
+            var context = Request(routed ?? target.Split('?')[0], method);
+            context.Request.QueryString = target.Contains('?')
+                ? new QueryString(target[target.IndexOf('?')..])
+                : default;
+            context.Features.Get<IHttpRequestFeature>()!.RawTarget = target;
+            context.Request.Host = new HostString("planner.example.test");
+            context.Request.Headers["CF-Connecting-IP"] = "192.0.2.1";
+            context.Request.Headers["X-Forwarded-Proto"] = "https";
+            context.Request.ContentType = "application/x-www-form-urlencoded; charset=UTF-8";
+            context.Connection.LocalPort = 8081;
+            context.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+            return context;
+        }
+        DefaultHttpContext With(Action<HttpRequest> change)
+        {
+            var context = Report();
+            change(context.Request);
+            return context;
+        }
+
+        await middleware.InvokeAsync(Report());
+        Assert.Equal(1, reached);
+        foreach (
+            var rejected in new[]
+            {
+                Report(path + "?debug=1"),
+                Report(path + "/"),
+                Report(path + "0"),
+                Report(path[..^1]),
+                Report(path.ToUpperInvariant()),
+                Report(path.Replace("/sms/", "/SMS/")),
+                Report(path.Replace("/sms/", "/%73ms/"), routed: path),
+                Report("//" + path[1..], routed: path),
+                Report("https://planner.example.test" + path, routed: path),
+                Report(method: "GET"),
+                Report(method: "PUT"),
+                With(request => request.Headers.Cookie = "session=1"),
+                With(request => request.Headers.Origin = "https://other.example.test"),
+                With(request => request.Headers["Sec-Fetch-Site"] = "cross-site"),
+                With(request => request.Headers.Remove("CF-Connecting-IP")),
+                With(request => request.Headers["X-Forwarded-Proto"] = "http"),
+                // The hostname of the browser never serves them.
+                With(request => request.Host = new HostString("browser.example.test")),
+            }
+        )
+        {
+            Assert.Equal(
+                403,
+                (await Assert.ThrowsAsync<ApiErrorException>(() => middleware.InvokeAsync(rejected))).Status
+            );
+        }
+        // A provider signs its request and sends a plain form, nothing else.
+        foreach (
+            var rejected in new[]
+            {
+                With(request => request.Headers.Authorization = "Bearer synthetic"),
+                With(request => request.ContentType = "application/json"),
+                With(request => request.ContentType = "multipart/form-data; boundary=x"),
+                With(request => request.ContentType = null),
+                With(request => request.Headers.ContentEncoding = "gzip"),
+            }
+        )
+        {
+            Assert.Equal(
+                401,
+                (await Assert.ThrowsAsync<ApiErrorException>(() => middleware.InvokeAsync(rejected))).Status
+            );
+        }
+
+        // The local listener never serves them, even with browser CSRF, and neither one of their variants.
+        foreach (var target in new[] { path, path + "/", path.ToUpperInvariant() })
+        {
+            var browser = Request(target, "POST");
+            browser.Request.Headers.Origin = "https://" + Host;
+            var anti = RandomToken();
+            browser.Request.Headers.Cookie = $"{SessionCookies.Anti}={anti}";
+            browser.Request.Headers["X-CSRF"] = anti;
+            await Rejected(browser, 401);
+        }
         Assert.Equal(1, reached);
     }
 

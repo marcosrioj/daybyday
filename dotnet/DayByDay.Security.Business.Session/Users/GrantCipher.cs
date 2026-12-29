@@ -29,6 +29,10 @@ internal sealed class GrantCipher
         return payload;
     }
 
+    // A key of its own for another purpose. The installation key itself never leaves this class.
+    public byte[] Derive(ReadOnlySpan<byte> purpose) =>
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, key.Value, 32, salt: [], info: purpose.ToArray());
+
     // Throws CryptographicException when the payload, the key or the associated value is not the one that sealed it.
     public byte[] Open(ReadOnlySpan<byte> payload, ReadOnlySpan<byte> associated) =>
         Open(key.Value, payload, associated);

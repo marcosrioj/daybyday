@@ -148,6 +148,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
                 store,
                 limits ?? new UserLimits(),
                 user,
+                [],
                 clock
             );
     }

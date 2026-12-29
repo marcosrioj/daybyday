@@ -42,7 +42,12 @@ internal sealed class BrowserHost : IAsyncDisposable
     // One signed-in person.
     internal sealed record Browser(string Cookies, string Csrf);
 
-    public static async Task<BrowserHost> Start(PlanningDatabase source)
+    // With an ingress, a request to any other host than the local one arrives as if through the tunnel.
+    public static async Task<BrowserHost> Start(
+        PlanningDatabase source,
+        McpIngress? ingress = null,
+        Action<IServiceCollection>? configure = null
+    )
     {
         var host = new BrowserHost { database = await source.Isolated() };
         var builder = WebApplication.CreateBuilder(
@@ -57,18 +62,26 @@ internal sealed class BrowserHost : IAsyncDisposable
         builder.WebHost.ConfigureKestrel(HostProgram.ConfigureLimits);
         builder
             .Services.AddSingleton(host.database.Source)
-            .AddSingleton(new McpIngress(null))
+            .AddSingleton(ingress ?? new McpIngress(null))
             .AddSingleton(new OAuthOptions { Issuer = "https://" + Local })
             .AddSingleton<IObjectStore>(new MemoryObjectStore())
             .AddFeatures()
             .AddWebServices()
             .AddSingleton<TimeProvider>(TimeProvider.System)
             .AddGoogle(host.provider);
+        configure?.Invoke(builder.Services);
         host.app = builder.Build();
         host.app.Use(
             (context, next) =>
             {
-                context.Request.Scheme = "https";
+                if (ingress == null || context.Request.Host.Value == Local)
+                {
+                    context.Request.Scheme = "https";
+                }
+                else
+                {
+                    context.Connection.LocalPort = 8082;
+                }
                 return next(context);
             }
         );
@@ -115,6 +128,14 @@ internal sealed class BrowserHost : IAsyncDisposable
         }
         return await client.SendAsync(request);
     }
+
+    // A request as it was built, for example one from a provider.
+    public Task<HttpResponseMessage> Send(HttpRequestMessage request) => client.SendAsync(request);
+
+    // Where the host listens, for a request that no HTTP client would write.
+    public Uri Address => client.BaseAddress!;
+
+    public IServiceProvider Services => app.Services;
 
     // The body of an answer that must have this status.
     public async Task<JsonElement> Json(

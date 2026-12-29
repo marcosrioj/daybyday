@@ -40,6 +40,7 @@ public static class McpServerExtensions
             .WithTools<ActivityTools>(json)
             .WithTools<OverviewTools>(json)
             .WithTools<MailTools>(json)
+            .WithTools<SmsTools>(json)
             .WithRequestFilters(filters =>
                 filters
                     .AddListToolsFilter(next =>
