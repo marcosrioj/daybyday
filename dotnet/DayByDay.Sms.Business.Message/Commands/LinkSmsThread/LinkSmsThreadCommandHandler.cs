@@ -12,7 +12,8 @@ namespace DayByDay.Sms.Business.Message.Commands.LinkSmsThread;
 
 // Puts one more task or event next to the one with which a conversation began, or takes it away. Nothing is sent, and an
 // approval that the user already has stays good: the messages, a confirmation and the time that the person was told are
-// about the first one. A closed conversation can be linked too, because it stays readable.
+// about the first one. A free conversation has no first one, and any of its links can go. A closed conversation can be
+// linked too, because it stays readable.
 internal sealed class LinkSmsThreadCommandHandler(
     SmsStore store,
     SmsItems items,
@@ -38,7 +39,8 @@ internal sealed class LinkSmsThreadCommandHandler(
         await db.LockUser(ct);
         var thread = await db.Conversations.SingleOrDefaultAsync(row => row.Id == command.ThreadId, ct)
             ?? throw new ApiErrorException("sms_conversation_missing", 404);
-        if (thread.Kind != ConversationEntry.Guest)
+        // The reminders of one item are about that item only. The user's own notes are about anything.
+        if (thread is { Kind: ConversationEntry.Personal, ItemKind: not null })
         {
             throw new ApiErrorException("sms_own_conversation", 409);
         }

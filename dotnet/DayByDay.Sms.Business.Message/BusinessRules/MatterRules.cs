@@ -12,7 +12,8 @@ internal static class MatterRules
     // did not answer, or an appointment that the person did not confirm.
     // Simple says that it is a task which a text can complete, and Timed that it has a time of day. Said holds the last
     // messages of the two people, oldest first. Linked are the other tasks and events that the user linked to the
-    // conversation. They decide nothing here: a text answers, confirms and completes only what the messages were about.
+    // conversation. They decide nothing here: a text answers, confirms and completes only what the messages were about. Free
+    // says that the conversation began with no task or event, so it has neither a title nor a time.
     public sealed record Matter(
         Guid ThreadId,
         bool Reminder,
@@ -29,6 +30,7 @@ internal static class MatterRules
     )
     {
         public IReadOnlyList<Link> Linked { get; init; } = [];
+        public bool Free { get; init; }
     }
 
     public sealed record Line(bool ByUser, string Text);

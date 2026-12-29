@@ -11,14 +11,14 @@ import { useSms } from "./use-sms";
 // What a request to save the settings of a phone holds before anything is changed.
 export function settingsOf(phone: SmsPhone): SmsSettings {
   const { zone, quietFrom, quietTo, dayTime, senderName, reminders, commands } = phone;
-  const { forwarding, previews, reading, paused } = phone;
+  const { forwarding, previews, reading, sorting, paused } = phone;
   return {
     version: phone.version,
     leadMinutes: Number(phone.leadMinutes),
     noticeVersion,
     responsibility: !!phone.responsibleSinceUtc,
     ...{ zone, quietFrom, quietTo, dayTime, senderName },
-    ...{ reminders, commands, forwarding, previews, reading, paused },
+    ...{ reminders, commands, forwarding, previews, reading, sorting, paused },
   };
 }
 

@@ -249,22 +249,57 @@ export function createDemo(today: string, { messages = false } = {}) {
   const calendar = demoCalendar(today, activity.record);
   const questions = demoQuestions(today, activity.recordChange);
   const assistants = demoAssistants(today, activity.recordChange);
-  const sms = demoSms(
-    today,
-    async (kind, id) => {
+  const eventAddress = (id: string) =>
+    "http://127.0.0.1/api/planning/calendar/" + encodeURIComponent(id);
+  // What text messages read and change in the planner.
+  const planner = {
+    async find(kind: string, id: string) {
       if (kind === "task") {
         const task = records.get(id);
-        return task && { title: task.title, date: task.dueDate, completed: task.completed };
+        if (!task) return undefined;
+        const { title, dueDate: date, completed, etag } = task;
+        return { title, date, completed, etag };
       }
-      const address = "http://127.0.0.1/api/planning/calendar/" + encodeURIComponent(id);
-      const found = await calendar(new Request(address));
+      const found = await calendar(new Request(eventAddress(id)));
       if (!found.ok) return undefined;
-      const { title, startUtc, dueDate }: CalendarRecord = await found.json();
-      return { title, startUtc, date: startUtc ? null : dueDate };
+      const { title, startUtc, endUtc, dueDate, location, etag }: CalendarRecord =
+        await found.json();
+      return { title, startUtc, endUtc, date: startUtc ? null : dueDate, location, etag };
     },
-    activity.recordChange,
-    messages,
-  );
+    addTask(title: string) {
+      const id = crypto.randomUUID();
+      const updatedUtc = new Date().toISOString();
+      records.set(id, { ...sample, id, title, dueDate: null, updatedUtc, etag: newEtag() });
+      activity.record("task_create", undefined, records.get(id));
+      return id;
+    },
+    async change(kind: string, id: string, change: Schema["SmsChangeDto"]) {
+      const { startUtc, endUtc, date, location, note } = change;
+      const added = (description: string) => [description, note].filter(Boolean).join("\n");
+      const task = records.get(id);
+      if (kind === "task" && task) {
+        const { dueDate, description } = task;
+        records.set(id, {
+          ...task,
+          dueDate: date ?? dueDate,
+          description: added(description),
+          etag: newEtag(),
+        });
+        activity.record("task_update", task, records.get(id));
+        return;
+      }
+      const event: CalendarRecord = await (await calendar(new Request(eventAddress(id)))).json();
+      const body = JSON.stringify({
+        ...event,
+        ...(startUtc && { startUtc, endUtc, dueDate: null, endDate: null }),
+        ...(date && { dueDate: date, endDate: shift(date, 1) }),
+        location: location ?? event.location,
+        description: added(event.description),
+      });
+      await calendar(new Request(eventAddress(id), { method: "PUT", body }));
+    },
+  };
+  const sms = demoSms(today, planner, activity.recordChange, messages);
   // As in a new account: a key from the start that may change at once, and then once a month.
   let encryption: Encryption = { encrypted: true, available: true };
   function changeKey() {

@@ -18,11 +18,12 @@ namespace DayByDay.Sms.Business.Message.Compose;
 // that is sent all come from here, so what a person approves is what goes out.
 internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDigest digest, TimeProvider clock)
 {
-    // Everything that one message to a participant is made of. Permission says what allows it. Own says that it holds the
-    // words of the user and speaks of no appointment, because the person did not agree to messages about one. Once names
-    // the draft or the point in the conversation that the message is for, so that one approval sends one message.
+    // Everything that one message to a participant is made of. Item is null in a free conversation, also when the user linked
+    // some to it. Permission says what allows the message. Own says that it holds the words of the user and speaks of no
+    // appointment, because the person did not agree to messages about one. Once names the draft or the point in the
+    // conversation that the message is for, so that one approval sends one message.
     public sealed record Letter(
-        SmsItem Item,
+        SmsItem? Item,
         ParticipantEntry Participant,
         string Number,
         string Text,
@@ -64,7 +65,7 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
     public async Task<Letter> Open(
         SmsDbContext db,
         UserKey key,
-        SmsItem item,
+        SmsItem? item,
         ParticipantEntry participant,
         ConversationEntry? thread,
         string text,
@@ -81,7 +82,10 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
         var permission =
             route == null
                 ? Permission.Missing
-                : await store.Permission(db, route.Line, participant.Digest, ct);
+                : ConsentRules.Within(
+                    await store.Permission(db, route.Line, participant.Digest, ct),
+                    thread is { ItemKind: null }
+                );
         return new(
             item,
             participant,
@@ -104,9 +108,9 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
     }
 
     public static string Render(Letter letter) =>
-        letter.Invites && !letter.Own
+        letter is { Invites: true, Own: false, Item: { } item }
             ? WordingRules.Invitation(
-                letter.Item,
+                item,
                 letter.Zone,
                 letter.Sender,
                 letter.Text,
@@ -117,7 +121,7 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
             : WordingRules.Message(
                 letter.Sender,
                 letter.Text,
-                letter.Invites && letter.IncludeTitle ? letter.Item.Title : null,
+                letter.Invites && letter.IncludeTitle ? letter.Item?.Title : null,
                 !letter.Introduced,
                 letter.Participant.Language
             );
@@ -153,7 +157,7 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
             string.Join(
                 '\n',
                 store.UserId.ToString("N"),
-                letter.Item.About,
+                letter.Item?.About ?? "",
                 letter.Participant.Id.ToString("N"),
                 letter.Participant.Digest,
                 letter.Route?.Line.Phone ?? "",
@@ -167,7 +171,7 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
     // The first reason why nothing can be sent to this person now, or null.
     private async Task<string?> Problem(
         SmsDbContext db,
-        SmsItem item,
+        SmsItem? item,
         ParticipantEntry participant,
         ConversationEntry? thread,
         PhoneEntry? phone,
@@ -195,7 +199,11 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
         {
             return "no_sender";
         }
-        if (item.Series)
+        if (participant.BlockedUtc != null)
+        {
+            return "person_blocked";
+        }
+        if (item is { Series: true })
         {
             return "choose_occurrence";
         }
@@ -203,10 +211,14 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
         if (
             thread is { State: ConversationEntry.Closed }
             || thread?.ExpiresUtc <= now
-            || (thread?.IntroducedUtc == null && Over(item, now))
+            || (thread?.IntroducedUtc == null && item != null && Over(item, now))
         )
         {
             return "closed";
+        }
+        if (!PhoneRules.IsPhone(number))
+        {
+            return "sends_only";
         }
         // A fictional number exists in simulation only, and a real one never enters it.
         if (
@@ -233,7 +245,7 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
         {
             return null;
         }
-        return !policy.ResponsibilityOn ? "not_enabled"
+        return permission == Permission.Responsibility && !policy.ResponsibilityOn ? "not_enabled"
             // Someone who never agreed is not written to again and again.
             : await store.Unanswered(db, participant.Digest, ct) >= SmsLimits.MaxUnanswered ? "unanswered"
             : null;
@@ -243,7 +255,7 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
     public static DateTimeOffset Useful(Letter letter, DateTimeOffset now)
     {
         var day = now.AddDays(1);
-        return letter.Invites && (letter.Item.EndUtc ?? letter.Item.StartUtc) is { } end && end < day
+        return letter.Invites && (letter.Item?.EndUtc ?? letter.Item?.StartUtc) is { } end && end < day
             ? end
             : day;
     }

@@ -5,6 +5,9 @@ const today = "2026-12-17";
 const sam = "00000000-0000-4000-8000-0000000000a1";
 const lee = "00000000-0000-4000-8000-0000000000a2";
 const question = "00000000-0000-4000-8000-0000000000b1";
+// Somebody who wrote about nothing in the planner, and a company whose text would change an event.
+const stranger = "00000000-0000-4000-8000-0000000000b3";
+const parcel = "00000000-0000-4000-8000-0000000000b4";
 const settings = "/#/settings/integrations/sms";
 
 async function open(page: Page, address: string, messages = true) {
@@ -33,7 +36,7 @@ test("text messages stay out of sight where the installation has none", async ({
   await expect(card).toContainText("not set up on this host");
   await card.getByRole("link", { name: "About text messages" }).click();
   await expect(region(page, "Text messages")).toContainText("turned off on this installation");
-  for (const name of ["Your phone", "People you text", "Simulation"])
+  for (const name of ["Your phone", "People", "Simulation"])
     await expect(region(page, name)).toHaveCount(0);
   await expect(page.getByRole("textbox")).toHaveCount(0);
 });
@@ -80,6 +83,7 @@ test("a code proves the phone, and every choice starts off", async ({ page }) =>
       forwarding: false,
       previews: false,
       reading: false,
+      sorting: false,
       paused: false,
     },
   });
@@ -105,7 +109,7 @@ test("a number is enough to text someone, and the user answers for it once", asy
   await compose.getByLabel("Mobile number").fill("604 555 0188");
   await compose.getByRole("button", { name: "Review message" }).click();
 
-  const review = page.getByRole("dialog", { name: "Message to +1 ••• ••• 0188" });
+  const review = page.getByRole("dialog", { name: "Message to +1 604-555-0188" });
   const send = review.getByRole("button", { name: "Send now" });
   await expect(review.getByRole("alert")).toContainText("This person did not agree to messages");
   await expect(send).toBeDisabled();
@@ -158,7 +162,7 @@ test("a number is enough to text someone, and the user answers for it once", asy
 
   // Without words of the user there is nothing to say, and after two messages the person has to answer first.
   await texts.getByRole("button", { name: "Text a person" }).click();
-  await compose.getByLabel("To", { exact: true }).selectOption("+1 ••• ••• 0188");
+  await compose.getByLabel("To", { exact: true }).selectOption("+1 604-555-0188");
   await expect(compose.getByLabel("Mobile number")).toHaveCount(0);
   await compose.getByRole("button", { name: "Review message" }).click();
   await expect(compose.getByLabel("Your message")).toBeFocused();
@@ -168,7 +172,7 @@ test("a number is enough to text someone, and the user answers for it once", asy
   await expect(review.getByRole("blockquote")).toHaveText("Dana Rivers: Just asking again");
   await send.click();
   await expect(review).toHaveCount(0);
-  await texts.getByRole("link", { name: /^\+1 ••• ••• 0188/ }).click();
+  await texts.getByRole("link", { name: /^\+1 604-555-0188/ }).click();
   await expect(region(page, "Write a message")).toContainText("Wait for their answer.");
   await expect(page.getByLabel("Your message")).toHaveCount(0);
 });
@@ -195,7 +199,7 @@ test("a message to another person needs the first and last name of its writer", 
   await compose.getByLabel("Mobile number").fill("604 555 0188");
   await compose.getByLabel("Your message").fill("Hello");
   await compose.getByRole("button", { name: "Review message" }).click();
-  const review = page.getByRole("dialog", { name: "Message to +1 ••• ••• 0188" });
+  const review = page.getByRole("dialog", { name: "Message to +1 604-555-0188" });
   await expect(review.getByRole("alert")).toContainText("your first and last name");
   await review.getByLabel("Your first and last name").fill("Dana");
   await expect(review.getByRole("button", { name: "Save and continue" })).toBeDisabled();
@@ -214,9 +218,7 @@ test("a message to another person needs the first and last name of its writer", 
   await taken.uncheck();
   await save.click();
   await expect.poll(() => writes.at(-1)?.body).toMatchObject({ responsibility: false });
-  const row = region(page, "People you text")
-    .getByRole("listitem")
-    .filter({ hasText: "+1 ••• ••• 0188" });
+  const row = region(page, "People").getByRole("listitem").filter({ hasText: "+1 604-555-0188" });
   await expect(row).toContainText("No consent yet");
 });
 
@@ -265,9 +267,7 @@ test("a look at the records ends no consent, and a spoken withdrawal counts", as
   await consent.getByLabel("What happened").selectOption("They want no more texts");
   await consent.getByLabel("How").selectOption("In person or on the phone");
   await consent.getByRole("button", { name: "Save record" }).click();
-  const row = region(page, "People you text")
-    .getByRole("listitem")
-    .filter({ hasText: "Sam Guest" });
+  const row = region(page, "People").getByRole("listitem").filter({ hasText: "Sam Guest" });
   await expect(row).toContainText("Wants no texts");
   await expect(row).toContainText("Ended in person or on the phone");
   expect(writes.at(-1)?.body).toMatchObject({ granted: false, method: "spoken" });
@@ -290,14 +290,14 @@ test("a person without a name gets one later and can leave the list", async ({ p
   await compose.getByRole("button", { name: "Review message" }).click();
   await page.getByRole("button", { name: "Keep as draft" }).click();
   await page.goto(settings);
-  const people = region(page, "People you text");
+  const people = region(page, "People");
   // Nobody is registered here.
   await expect(people.getByRole("button", { name: /^Add/ })).toHaveCount(0);
   const row = people.getByRole("listitem").filter({ hasText: "0133" });
-  await expect(row.getByRole("heading", { name: "+1 ••• ••• 0133" })).toBeVisible();
+  await expect(row.getByRole("heading", { name: "+1 514-555-0133" })).toBeVisible();
   await expect(row).toContainText("French");
-  await row.getByRole("button", { name: "Edit +1 ••• ••• 0133" }).click();
-  const form = page.getByRole("dialog", { name: "Edit +1 ••• ••• 0133" });
+  await row.getByRole("button", { name: "Edit +1 514-555-0133" }).click();
+  const form = page.getByRole("dialog", { name: "Edit +1 514-555-0133" });
   await expect(form.getByLabel("Name (optional)")).toBeFocused();
   await form.getByLabel("Name (optional)").fill("Kim Example");
   await form.getByRole("button", { name: "Save" }).click();
@@ -308,7 +308,7 @@ test("a person without a name gets one later and can leave the list", async ({ p
   const remove = page.getByRole("dialog", { name: "Remove Kim Example" });
   await expect(remove).toContainText("a STOP still holds");
   await remove.getByRole("button", { name: "Remove person" }).click();
-  await expect(people.getByRole("listitem")).toHaveCount(2);
+  await expect(people.getByRole("listitem")).toHaveCount(4);
 });
 
 test("an invitation goes out only after its exact words are approved", async ({ page }) => {
@@ -354,7 +354,7 @@ test("messages are found by words, person and state, and opening one changes not
   page,
 }) => {
   const { writes } = await open(page, "/#/messages");
-  await expect(page.getByRole("button", { name: "Messages, 2 waiting for you" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Messages, 4 waiting for you" })).toBeVisible();
   const guest = card(page, "Sam Guest");
   const own = card(page, "Your phone");
   await expect(guest).toContainText("Could we do 3 pm?");
@@ -481,9 +481,10 @@ test("a task or an event is linked to conversations from its own page", async ({
   const dialog = page.getByRole("dialog", { name: "Link conversations" });
   const guest = dialog.getByRole("checkbox", { name: /^Sam Guest/ });
   await expect(guest).not.toBeChecked();
-  // Only conversations with other people can be linked.
-  await expect(dialog.getByRole("checkbox")).toHaveCount(1);
+  // Only conversations with other people can be linked, also when they are about nothing yet.
+  await expect(dialog.getByRole("checkbox")).toHaveCount(3);
   await expect(dialog).toContainText("About Life drawing class, Pick up drawing supplies");
+  await expect(dialog).toContainText("About no task or event yet.");
   const asked = page.waitForRequest((request) => !!request.headers()["daybyday-search"]);
   await dialog.getByLabel("Search conversations").fill("nobody");
   expect((await asked).url()).not.toContain("nobody");
@@ -685,26 +686,31 @@ test("the delivery tells each step and never that a message was read", async ({ 
 test("a message that belongs to no conversation waits for its owner", async ({ page }) => {
   await open(page, "/#/messages");
   const reviews = region(page, "Messages to review");
-  await expect(reviews.getByRole("listitem")).toContainText("From Sam Guest");
-  await expect(reviews).toContainText("The conversation is closed");
+  await expect(reviews.getByRole("listitem")).toContainText("From your phone");
+  await expect(reviews).toContainText("Nothing was left that it could answer.");
   await reviews.getByRole("button", { name: "Mark as reviewed" }).click();
   await expect(reviews).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Messages, 1 waiting for you" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Messages, 3 waiting for you" })).toBeVisible();
 });
+
+// Texts the service number from the simulation, as the user's own phone unless somebody new writes.
+async function simulate(page: Page, text: string, number?: string) {
+  const simulation = region(page, "Simulation");
+  await simulation
+    .getByLabel("Write from")
+    .selectOption(number ? "Somebody new" : { label: "Your phone (+1 ••• ••• 0142)" });
+  if (number) await simulation.getByLabel("Their number or name").fill(number);
+  await simulation.getByLabel("Text message").fill(text);
+  await simulation.getByRole("button", { name: "Text the service number" }).click();
+  await expect(simulation.getByLabel("Text message")).toHaveValue("");
+}
 
 test("replies need no code, and OpenAI reads them only for whoever wants that", async ({
   page,
 }) => {
   const { writes } = await open(page, settings);
-  const simulation = region(page, "Simulation");
-  const write = async (text: string) => {
-    await simulation.getByLabel("Text message").fill(text);
-    await simulation.getByRole("button", { name: "Text the service number" }).click();
-    await expect(simulation.getByLabel("Text message")).toHaveValue("");
-  };
-  await write("Yes, 3 pm works");
-  await write("DONE");
-  await write("Buy milk");
+  await simulate(page, "Yes, 3 pm works");
+  await simulate(page, "DONE");
   await page.goto("/#/messages/view/" + question);
   const messages = page.getByRole("list", { name: "Messages" }).getByRole("listitem");
   const answer = messages.filter({ hasText: "From your phone to the service number" });
@@ -714,23 +720,30 @@ test("replies need no code, and OpenAI reads them only for whoever wants that", 
   await expect(messages.last()).toContainText("From the service number to Sam Guest");
   await page.goto("/#/messages");
   await expect(card(page, "Your phone")).toContainText("DONE");
-  // Nobody waits any more and it answers no reminder, so it goes nowhere.
-  const reviews = region(page, "Messages to review");
-  await expect(reviews.getByRole("listitem").first()).toContainText("From your phone");
-  await expect(reviews.getByRole("listitem").first()).toContainText("It is not certain");
 
   await page.goto(settings);
   const choices = region(page, "What you receive");
   const reading = choices.getByRole("checkbox", { name: /^Let OpenAI read the replies/ });
+  const sorting = choices.getByRole("checkbox", { name: /^Let OpenAI add tasks and events/ });
   await expect(reading).toBeChecked();
-  await expect(choices).toContainText("No phone number goes along.");
+  await expect(sorting).toBeChecked();
+  await expect(choices).toContainText("No phone number goes along");
   await expect(choices.getByText(/OpenAI is not set up/)).toHaveCount(0);
+  // Nothing is added from a text that nobody reads.
   await reading.uncheck();
+  await expect(sorting).not.toBeChecked();
+  await expect(sorting).toBeDisabled();
   await choices.getByRole("button", { name: "Save choices" }).click();
-  await expect.poll(() => writes.at(-1)?.body).toMatchObject({ reading: false, commands: true });
-  await write("Is it raining?");
+  await expect
+    .poll(() => writes.at(-1)?.body)
+    .toMatchObject({ reading: false, sorting: false, commands: true });
+  // Nobody waits any more and it answers no reminder, so it goes nowhere.
+  await simulate(page, "Is it raining?");
   await page.goto("/#/messages");
-  await expect(reviews).toContainText("Is it raining?");
+  const review = region(page, "Messages to review").getByRole("listitem").first();
+  await expect(review).toContainText("Is it raining?");
+  await expect(review).toContainText("From your phone");
+  await expect(review).toContainText("It is not certain");
 
   // Whoever turns it on where an admin did not set it up learns what works until then.
   const missing = { ready: false, problem: "openai_model_required", model: null, effort: null };
@@ -742,15 +755,212 @@ test("replies need no code, and OpenAI reads them only for whoever wants that", 
   await expect(choices.getByText(/OpenAI is not set up for text messages/)).toBeVisible();
 });
 
+test("a text of anybody shows, and its writer gets a name and an answer", async ({ page }) => {
+  const { writes } = await open(page, "/#/messages");
+  const row = card(page, "\\+1 778-555-0163");
+  await expect(row).toContainText("Hi, is this still the number of the drawing studio?");
+  await expect(row).toContainText("1 new");
+  await expect(row).not.toContainText("Needs review");
+  await expect(row.getByRole("list")).toHaveCount(0);
+  await row.getByRole("link").click();
+  const conversation = region(page, "Conversation");
+  await conversation.getByRole("button", { name: "Add a name" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/messages/view/${stranger}/person$`));
+  const form = page.getByRole("dialog", { name: "Edit +1 778-555-0163" });
+  await form.getByLabel("Name (optional)").fill("Robin Guest");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(conversation.getByRole("heading", { name: "Robin Guest" })).toBeVisible();
+  await expect(conversation.getByText("+1 778-555-0163", { exact: true })).toBeVisible();
+  await expect(conversation.getByRole("button", { name: "Add a name" })).toHaveCount(0);
+
+  // Whoever wrote first gets an answer without a consent and without anybody's responsibility.
+  const write = region(page, "Write a message");
+  await write.getByLabel("Your message").fill("Yes, it is");
+  await write.getByRole("button", { name: "Review message" }).click();
+  await expect(write.getByRole("blockquote")).toHaveText(
+    "Dana Rivers: Yes, it is. Reply STOP to opt out.",
+  );
+  await write.getByRole("button", { name: "Send now" }).click();
+  const messages = page.getByRole("list", { name: "Messages" }).getByRole("listitem");
+  await expect(messages).toHaveCount(2);
+
+  // It can be linked by hand, and every link of such a conversation can go again.
+  await conversation.getByRole("button", { name: "Link a task or event" }).click();
+  const link = page.getByRole("dialog", { name: "Link tasks and events" });
+  const sketch = link.getByRole("checkbox", { name: /^Event: Life drawing class/ });
+  await sketch.check();
+  await expect(sketch).toBeEnabled();
+  await link.getByRole("button", { name: "Done" }).click();
+  await conversation.getByRole("link", { name: /^Event: Life drawing class/ }).click();
+  await expect(card(page, "Robin Guest")).toContainText("Dana Rivers: Yes, it is.");
+  expect(writes.map(({ method, path }) => method + " " + path)).toEqual([
+    "PUT /api/sms/participants/00000000-0000-4000-8000-0000000000a3",
+    "POST /api/sms/preview",
+    `POST /api/sms/threads/${stranger}/reply`,
+    `PUT /api/sms/threads/${stranger}/items/event/sketch`,
+  ]);
+
+  // A message about the event can go on there, although the conversation did not begin with one.
+  await page.goto("/#/calendar/view/walk/sms");
+  const compose = page.getByRole("dialog", { name: "Text a person" });
+  await compose.getByLabel("To", { exact: true }).selectOption("Robin Guest");
+  await expect(compose.getByLabel("Conversation", { exact: true }).getByRole("option")).toHaveText([
+    "A new one, about this event",
+    "Go on: Life drawing class",
+  ]);
+  // A company that only sends is nobody to write to.
+  await expect(compose.getByRole("option", { name: "Parcel Co" })).toHaveCount(0);
+});
+
+test("a change that a text brings waits for one tap", async ({ page }) => {
+  const demo = await open(page, "/#/messages/view/" + parcel);
+  const conversation = region(page, "Conversation");
+  const text = conversation.getByRole("list", { name: "Messages" }).getByRole("listitem");
+  await expect(text).toContainText("OpenAI suggests a change to");
+  await expect(text).toContainText(/From Fri, Dec 18\s+to Fri, Dec 18, \d/);
+  await expect(text).toContainText("The driver asks whether to leave it at the back door.");
+  await expect(region(page, "Write a message")).toContainText("This sender takes no answers.");
+  const apply = text.getByRole("button", { name: "Apply change" });
+  // Somebody changes the event after the page showed it, so the user looks again.
+  await demo.describeEvent("delivery", "Ring twice.");
+  await apply.click();
+  await expect(text.getByRole("alert")).toContainText("review the latest version");
+  expect((await demo.event("delivery")).startUtc).toBeNull();
+  await apply.click();
+  await expect(text).toContainText("You changed");
+  await expect(apply).toHaveCount(0);
+  await expect(conversation.getByText("Needs review")).toHaveCount(0);
+  const { startUtc, description } = await demo.event("delivery");
+  expect(startUtc).not.toBeNull();
+  expect(description).toBe("Ring twice.\nThe driver asks whether to leave it at the back door.");
+  expect(demo.writes.map(({ path, body }) => ({ path, body }))).toEqual([
+    {
+      path: expect.stringMatching(/^\/api\/sms\/messages\/[^/]+\/suggestion$/),
+      body: { apply: true, version: expect.any(String) },
+    },
+    {
+      path: expect.stringMatching(/^\/api\/sms\/messages\/[^/]+\/suggestion$/),
+      body: { apply: true, version: expect.any(String) },
+    },
+  ]);
+  await text.getByRole("link", { name: /^Event: Art supply delivery/ }).click();
+  await expect(page.getByRole("heading", { name: "Art supply delivery" })).toBeVisible();
+  await expect(card(page, "Parcel Co")).toBeVisible();
+});
+
+test("a suggestion is dismissed, also after its event was deleted", async ({ page }) => {
+  const demo = await open(page, "/#/messages/view/" + parcel);
+  const text = page.getByRole("list", { name: "Messages" }).getByRole("listitem");
+  await expect(text.getByRole("button", { name: "Apply change" })).toBeVisible();
+  await demo.deleteEvent("delivery");
+  await page.reload();
+  await expect(text).toContainText("Deleted event");
+  await expect(text.getByRole("button", { name: "Apply change" })).toHaveCount(0);
+  await text.getByRole("button", { name: "Dismiss" }).click();
+  await expect(text).toContainText("You dismissed a change to");
+  expect(demo.writes.at(-1)?.body).toEqual({ apply: false, version: null });
+  await expect(region(page, "Conversation").getByText("Needs review")).toHaveCount(0);
+});
+
+test("OpenAI makes a task of a text only for whoever allows it", async ({ page }) => {
+  const { writes } = await open(page, settings);
+  await simulate(page, "Call the plumber about the tap", "604 555 0177");
+  await page.goto("/#/messages");
+  const row = card(page, "\\+1 604-555-0177");
+  await expect(row.getByRole("link", { name: /^Task: Call the plumber/ })).toBeVisible();
+  await row.getByRole("link", { name: /^\+1 604-555-0177/ }).click();
+  await expect(page.getByRole("list", { name: "Messages" })).toContainText("OpenAI added");
+
+  // The user's own text is a note when nobody waits for an answer. It goes to nobody.
+  await page.goto("/#/messages/view/" + question);
+  await page.getByRole("button", { name: "Mark as reviewed" }).click();
+  await page.goto(settings);
+  await simulate(page, "Buy milk");
+  await simulate(page, "What a day");
+  await page.goto("/#/messages");
+  const notes = card(page, "Your notes");
+  await expect(notes).toContainText("What a day");
+  await expect(notes).toContainText("Needs review");
+  await notes.getByRole("link", { name: /^Your notes/ }).click();
+  const conversation = region(page, "Conversation");
+  await expect(conversation).toContainText("OpenAI found no task and no event in it.");
+  await expect(conversation.getByRole("button", { name: "Block" })).toHaveCount(0);
+  await expect(region(page, "Write a message")).toHaveCount(0);
+  await conversation
+    .getByRole("list", { name: "Tasks and events" })
+    .getByRole("link", { name: /^Task: Buy milk/ })
+    .click();
+  await expect(page.getByRole("heading", { name: "Buy milk" })).toBeVisible();
+  await expect(card(page, "Your notes")).toBeVisible();
+
+  await page.goto(settings);
+  const choices = region(page, "What you receive");
+  await choices.getByRole("checkbox", { name: /^Let OpenAI add tasks and events/ }).uncheck();
+  await choices.getByRole("button", { name: "Save choices" }).click();
+  await expect.poll(() => writes.at(-1)?.body).toMatchObject({ reading: true, sorting: false });
+  await simulate(page, "Pay the plumber", "604 555 0178");
+  await page.goto("/#/messages");
+  const shown = card(page, "\\+1 604-555-0178");
+  await expect(shown).toContainText("Pay the plumber");
+  await expect(shown.getByRole("list")).toHaveCount(0);
+});
+
+test("whoever is blocked reaches nobody until the user allows it again", async ({ page }) => {
+  const { writes } = await open(page, `/#/messages/view/${stranger}/block`);
+  const block = page.getByRole("dialog", { name: "Block +1 778-555-0163" });
+  await expect(block.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(block).toContainText("They are not told.");
+  await block.getByRole("button", { name: "Block", exact: true }).click();
+  const conversation = region(page, "Conversation");
+  await expect(conversation.getByText("Blocked", { exact: true })).toBeVisible();
+  await expect(conversation.getByText("1 new")).toHaveCount(0);
+  await expect(region(page, "Write a message")).toContainText("You blocked this person.");
+  expect(writes).toEqual([
+    {
+      method: "POST",
+      path: "/api/sms/participants/00000000-0000-4000-8000-0000000000a3/block",
+      body: { blocked: true },
+    },
+  ]);
+
+  await page.goto(settings);
+  const person = region(page, "People")
+    .getByRole("listitem")
+    .filter({ hasText: "+1 778-555-0163" });
+  await expect(person).toContainText("Blocked");
+  await simulate(page, "Are you there?", "778 555 0163");
+  await page.goto("/#/messages");
+  await expect(card(page, "\\+1 778-555-0163")).toHaveCount(1);
+  await expect(page.getByText("Are you there?")).toHaveCount(0);
+  await page.goto(settings);
+  await person.getByRole("button", { name: "Unblock +1 778-555-0163" }).click();
+  await expect(person).not.toContainText("Blocked");
+  await simulate(page, "Hello again", "778 555 0163");
+  await page.goto("/#/messages");
+  // The earlier conversation stays closed, and the new text starts another one.
+  await expect(card(page, "\\+1 778-555-0163")).toHaveCount(2);
+  await expect(card(page, "\\+1 778-555-0163").first()).toContainText("Hello again");
+
+  // The list of people blocks as well, and a company that only sends needs no consent.
+  await page.goto(settings);
+  const company = region(page, "People").getByRole("listitem").filter({ hasText: "Parcel Co" });
+  await expect(company).toContainText("Only sends");
+  await expect(company.getByRole("button", { name: "Consent of Parcel Co" })).toHaveCount(0);
+  await company.getByRole("button", { name: "Block Parcel Co" }).click();
+  await page
+    .getByRole("dialog", { name: "Block Parcel Co" })
+    .getByRole("button", { name: "Block", exact: true })
+    .click();
+  await expect(company).toContainText("Blocked");
+});
+
 test("STOP ends messages to a person, and nobody else can undo it", async ({ page }) => {
   await open(page, settings);
   const simulation = region(page, "Simulation");
   await simulation.getByLabel("Write from").selectOption(sam);
   await simulation.getByLabel("Text message").fill("STOP");
   await simulation.getByRole("button", { name: "Text the service number" }).click();
-  const row = region(page, "People you text")
-    .getByRole("listitem")
-    .filter({ hasText: "Sam Guest" });
+  const row = region(page, "People").getByRole("listitem").filter({ hasText: "Sam Guest" });
   await expect(row).toContainText("Opted out");
   await row.getByRole("button", { name: "Consent of Sam Guest" }).click();
   const consent = page.getByRole("dialog", { name: "Consent of Sam Guest" });
@@ -767,7 +977,7 @@ test("an admin stops every message and sees no text, person or whole number", as
   await expect(region(page, "Readiness for live messages")).toContainText("7 of 10");
   await expect(page.getByText("https://mcp.example.invalid/api/sms/inbound")).toBeVisible();
   const text = await page.locator("main").innerText();
-  for (const secret of ["Could we do 3 pm", "Sam Guest", "0142", "+16045550100"])
+  for (const secret of ["Could we do 3 pm", "Sam Guest", "0142", "0163", "+16045550100", "604-555"])
     expect(text).not.toContain(secret);
 
   await state.getByRole("button", { name: "Stop every message" }).click();
@@ -836,11 +1046,14 @@ for (const [width, scheme] of [
       await page.screenshot({ path: info.outputPath(`${name}-${width}.png`), fullPage: true });
     }
     for (const [name, address, heading] of [
-      ["settings", settings, "People you text"],
+      ["settings", settings, "People"],
       ["consent", `${settings}/people/${lee}/consent`, "Consent of Lee Sample"],
       ["person", `${settings}/people/${lee}`, "Edit Lee Sample"],
       ["messages", "/#/messages", "Messages to review"],
       ["conversation", "/#/messages/view/" + question, "Write to Sam Guest"],
+      ["suggestion", "/#/messages/view/" + parcel, "Write to Parcel Co"],
+      ["stranger", "/#/messages/view/" + stranger, "Write to +1 778-555-0163"],
+      ["block", `/#/messages/view/${stranger}/block`, "Block +1 778-555-0163"],
       ["link", `/#/messages/view/${question}/link`, "Link tasks and events"],
       ["record", "/#/calendar/view/sketch", "Text messages · 1"],
       ["conversations", "/#/calendar/view/sketch/sms/link", "Link conversations"],

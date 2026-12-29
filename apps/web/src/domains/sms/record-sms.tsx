@@ -4,7 +4,13 @@ import { BellOff, BellRing, Link2, MessageSquarePlus, MessageSquareText } from "
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
-import type { Entry, SmsItem, SmsStatus } from "../../shared/types/contracts";
+import type {
+  Entry,
+  SmsItem,
+  SmsParticipant,
+  SmsStatus,
+  SmsThreadSummary,
+} from "../../shared/types/contracts";
 import { Dialog, State } from "../../shared/ui/controls";
 import { Field } from "../../shared/ui/form-fields";
 import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shared/ui/pagination";
@@ -15,8 +21,8 @@ import { leadChoices, leadText } from "./lead";
 import { MessageField, SmsDraftReview } from "./sms-draft";
 import { LinkConversations } from "./sms-linking";
 import { LanguageField } from "./sms-people";
-import { personName, reasonText, reminderReason } from "./sms-text";
-import { itemKey, itemsOf, itemTitle, ThreadRow } from "./thread-row";
+import { onlySends, reasonText, reminderReason } from "./sms-text";
+import { firstOf, itemKey, itemsOf, itemTitle, ThreadRow } from "./thread-row";
 import { smsOn, smsSettingsPath, useSms } from "./use-sms";
 
 const step = "sms";
@@ -36,10 +42,26 @@ function useConversations(item: SmsItem, participantId: string) {
   const begun = open.filter(({ introducedUtc }) => introducedUtc);
   const key = itemKey(item);
   const here =
-    open.find((thread) => itemKey(thread) === key) ??
-    begun.find((thread) => itemsOf(thread).some((known) => itemKey(known) === key));
+    open.find((thread) => {
+      const first = firstOf(thread);
+      return first && itemKey(first) === key;
+    }) ?? begun.find((thread) => itemsOf(thread).some((known) => itemKey(known) === key));
   return { here: here?.introducedUtc ? here : undefined, others: here ? [] : begun };
 }
+
+const cut = 40;
+
+// What a conversation is about, or its last words when somebody wrote about no task or event.
+function subject(thread: SmsThreadSummary) {
+  const [first, ...more] = itemsOf(thread);
+  if (first) return itemTitle(first) + (more.length > 0 ? ` and ${more.length} more` : "");
+  const words = thread.lastText ?? "";
+  return `“${words.length > cut ? words.slice(0, cut).trimEnd() + "…" : words}”`;
+}
+
+// Why nothing goes to a person, next to their name.
+const refusal = ({ suppressed, declined, blocked }: SmsParticipant) =>
+  suppressed ? " (opted out)" : declined ? " (wants no texts)" : blocked ? " (blocked)" : "";
 
 // Writes to any person about this record. The number is typed here and nobody has to be registered first: DayByDay keeps it
 // with the message. It is saved as a draft, so that what the writer approves is exactly what goes out.
@@ -53,7 +75,7 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
   const [includeTitle, setIncludeTitle] = useState(false);
   const [threadId, setThreadId] = useState("");
   const [draft, setDraft] = useState<{ id: string; participantId: string }>();
-  const { participants } = status;
+  const participants = status.participants.filter((person) => !onlySends(person));
   const known = participants.find(({ id }) => id === participantId);
   const { here, others } = useConversations(item, known?.id ?? "");
   const chosen = others.find(({ id }) => id === threadId);
@@ -86,7 +108,7 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
     return (
       <Dialog
         key="review"
-        title={"Message to " + (person ? personName(person) : name.trim() || "a new number")}
+        title={"Message to " + (person?.label ?? (name.trim() || "a new number"))}
         close={close}
       >
         <SmsDraftReview id={draft.id} participantId={draft.participantId} done={close} />
@@ -97,7 +119,7 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
     <Dialog key="write" title="Text a person" close={close}>
       <form className="stack field-form" onSubmit={review} autoComplete="off">
         {participants.length > 0 && (
-          <Field label="To" description="Type a new number, or choose somebody you texted before.">
+          <Field label="To" description="Type a new number, or choose somebody from your list.">
             <select
               value={known ? participantId : ""}
               disabled={busy}
@@ -109,8 +131,7 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
               <option value="">A new number</option>
               {participants.map((person) => (
                 <option key={person.id} value={person.id}>
-                  {personName(person)}
-                  {person.suppressed ? " (opted out)" : person.declined ? " (wants no texts)" : ""}
+                  {person.label + refusal(person)}
                 </option>
               ))}
             </select>
@@ -137,7 +158,7 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
               </Field>
               <Field
                 label="Name (optional)"
-                description="Only you see this name. Without one, the end of the number stands for the person."
+                description="Only you see this name. Without one, the number stands for the person."
               >
                 <input
                   maxLength={60}
@@ -163,8 +184,7 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
               <option value="">A new one, about this {item.itemKind}</option>
               {others.map((thread) => (
                 <option key={thread.id} value={thread.id}>
-                  Go on: {itemTitle(thread)}
-                  {thread.links.length > 0 && ` and ${thread.links.length} more`}
+                  Go on: {subject(thread)}
                 </option>
               ))}
             </select>
@@ -172,13 +192,13 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
         )}
         {chosen && (
           <p role="status">
-            The message is about both, so this {item.itemKind} is linked to that conversation.
+            Your message goes on there, and this {item.itemKind} is linked to that conversation.
           </p>
         )}
         {known && here && (
           <p role="status">
-            You already text {personName(known)} about this {item.itemKind}. Your message goes on in
-            that conversation.
+            You already text {known.label} about this {item.itemKind}. Your message goes on in that
+            conversation.
           </p>
         )}
         <MessageField

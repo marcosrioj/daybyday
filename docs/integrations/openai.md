@@ -1,9 +1,10 @@
 # OpenAI
 
-DayByDay asks OpenAI two questions, and only for the people who turn each one on:
+DayByDay asks OpenAI three questions, and only for the people who turn each one on:
 
 - Does a [new email](mail.md#sort-new-email) need a task, an event or nothing?
 - What does a [text message in somebody's own words](sms.md#your-own-words-with-openai) answer?
+- Does a [text message](sms.md#tasks-and-events-from-a-text) need a task or an event, or is it about one that exists?
 
 Nothing else uses it. The whole installation shares one [OpenAI Platform](https://platform.openai.com/) key. [Setup](../setup.md#3-install-and-start) shows how to set it.
 
@@ -26,4 +27,4 @@ Nothing else uses it. The whole installation shares one [OpenAI Platform](https:
 | `openai_unavailable`                                                                                      | OpenAI did not answer. Later messages are read normally.                           |
 | `openai_outcome_unknown`, `openai_failed`, `openai_incomplete`, `openai_invalid_output`, `openai_refused` | No usable answer. Review the email in the mailbox, or the text under **Messages**. |
 
-What is sent for an email: the date, time zone and received time, From, Reply-To, To, subject and up to 12,000 characters of text. For a text message: the text, the time and time zone, and the reminders and conversations that it can be about, with titles, times, names, the last titles that the person linked and the last messages. The instructions call all of it untrusted data. See the [privacy statement](../security/privacy.md).
+What is sent for an email: the date, time zone and received time, From, Reply-To, To, subject and up to 12,000 characters of text. For a text message: the text, the time and time zone, and the reminders and conversations that it can be about, with titles, times, names, the last titles that the person linked and the last messages. To find a task or an event in it: the text, the time and time zone, the name of the writer, the last messages, and tasks and events with titles, times and places. A text of somebody else with a code to sign in is not sent. The instructions call all of it untrusted data. See the [privacy statement](../security/privacy.md).

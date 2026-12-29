@@ -13,8 +13,9 @@ namespace DayByDay.Sms.Business.Message.Commands.AcceptSms;
 
 // Saves the message before the provider is told that it arrived. An opt-out counts from this moment, for every number of
 // the messaging service and in every mode. Everything else waits for the worker, which does it as the user.
-// The user comes from the number and its assignment, never from the message. A message that does not certainly belong to the
-// present user of the number keeps no text and no user.
+// The user comes from the number and its assignment, never from the message. Anybody can write to them. A message that does
+// not certainly belong to the present user of the number, or that comes from somebody they blocked, keeps no text and no
+// user.
 internal sealed class AcceptSmsCommandHandler(
     IDbContextFactory<SmsDbContext> factory,
     SmsLedger ledger,
@@ -26,6 +27,9 @@ internal sealed class AcceptSmsCommandHandler(
 {
     // The text of a phone that writes more in one day is not kept. Its opt-out still counts.
     private const int SenderPerDay = 200;
+
+    // How many senders that a user never had to do with can reach them in one day.
+    private const int StrangersPerDay = 100;
 
     public async Task<bool> Handle(AcceptSmsCommand command, CancellationToken ct)
     {
@@ -67,9 +71,18 @@ internal sealed class AcceptSmsCommandHandler(
                 .SingleOrDefaultAsync(row => row.LineId == line.Id && row.EndedUtc == null, ct);
             var owner =
                 assignment != null && await IsOwner(db, assignment.UserId, message.Provider, sender, ct);
+            var person = assignment == null || owner ? null : await Person(db, assignment.UserId, sender, ct);
+            var stranger = assignment != null && !owner && person == null;
             var (control, clear) = Control(message);
-            // The owner can write "do not text me, call me" to a person who waits for their answer.
-            if (clear && owner && await IsAsked(db, assignment!.UserId, ct))
+            // The owner can write "do not text me, call me" to a person who waits for their answer. And nobody asks for the
+            // end of messages that they never got: a company writes "no more texts: reply STOP" to everybody.
+            if (
+                clear
+                && (
+                    owner && await IsAsked(db, assignment!.UserId, ct)
+                    || stranger && !await db.Contacts.AnyAsync(row => row.Recipient == sender, ct)
+                )
+            )
             {
                 (control, clear) = (null, false);
             }
@@ -78,10 +91,11 @@ internal sealed class AcceptSmsCommandHandler(
             var problem =
                 await db.Lines.AnyAsync(row => row.Phone == number, ct) ? "loop"
                 : assignment == null ? "unassigned"
-                : !owner && !await IsParticipant(db, assignment.UserId, sender, ct) ? "unknown_sender"
-                : control != null ? null
+                // Their opt-out counts already, and there is nobody whom it could tell the user about.
+                : control != null ? (stranger ? "unknown_sender" : null)
                 : policy.Provider != message.Provider ? "disabled"
-                : !allowed ? "too_many"
+                : person?.BlockedUtc != null ? "person_blocked"
+                : !allowed || (stranger && !await Reaches(assignment.UserId, now, ct)) ? "too_many"
                 : null;
             // The person may still answer the earlier user of this number. Nobody reads the text until the present user
             // wrote to them too, which is long after that, because a number waits before somebody else gets it.
@@ -113,7 +127,8 @@ internal sealed class AcceptSmsCommandHandler(
                             ? new SmsPayload(
                                 certain ? message.Text : "",
                                 message.Files,
-                                message.Control != null || ControlRules.AnsweredByProvider(message.Text)
+                                message.Control != null || ControlRules.AnsweredByProvider(message.Text),
+                                number
                             ).Seal(vault, id)
                             : null,
                     Segments = message.Segments,
@@ -146,6 +161,17 @@ internal sealed class AcceptSmsCommandHandler(
     // The provider's word comes first. Clear says that it was asked in other words than one of the known ones.
     private static (string? Control, bool Clear) Control(InboundSms message) =>
         message.Control != null ? (message.Control, false) : ControlRules.Read(message.Text);
+
+    // Whether one more unknown sender may write to this user today.
+    private Task<bool> Reaches(Guid user, DateTimeOffset now, CancellationToken ct) =>
+        ledger.Take(
+            "strangers",
+            SmsDigests.Subject(digest, user.ToString("N")),
+            SmsLedger.Day,
+            StrangersPerDay,
+            now,
+            ct
+        );
 
     // Whether another person wrote to the user and waits for an answer.
     private static Task<bool> IsAsked(SmsDbContext db, Guid user, CancellationToken ct) =>
@@ -214,7 +240,7 @@ internal sealed class AcceptSmsCommandHandler(
                 ct
             );
 
-    private static Task<bool> IsParticipant(
+    private static Task<ParticipantEntry?> Person(
         SmsDbContext db,
         Guid user,
         string sender,
@@ -222,7 +248,11 @@ internal sealed class AcceptSmsCommandHandler(
     ) =>
         db
             .Participants.IgnoreQueryFilters()
-            .AnyAsync(row => row.UserId == user && row.Digest == sender && row.RemovedUtc == null, ct);
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                row => row.UserId == user && row.Digest == sender && row.RemovedUtc == null,
+                ct
+            );
 
     // Whether the number wrote to this phone for its present user, or for one before them.
     private static Task<bool> Wrote(

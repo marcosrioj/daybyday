@@ -29,11 +29,11 @@ internal sealed class SmsReceipts(
 
     public sealed record Letter(ReceiptEntry Receipt, SmsPayload Payload, UserKey Key);
 
-    // The conversation that the owner answers, with its item, their phone and the number. Same says that the item is still
-    // what the last message told.
+    // The conversation that the owner answers, with its item, their phone and the number. Item is null in a free one. Same
+    // says that the item is still what the last message told.
     public sealed record Match(
         ConversationEntry Thread,
-        SmsItem Item,
+        SmsItem? Item,
         bool Same,
         PhoneEntry Phone,
         SmsStore.Route Route
@@ -65,19 +65,18 @@ internal sealed class SmsReceipts(
             : new(receipt, SmsPayload.Open(vault, receipt.Id, receipt.Payload!), await store.Key(ct));
     }
 
-    // What the owner answers, or the reason why their text does nothing. Everything that allows it is read again here,
-    // because it can change while the text waits or is read.
-    public async Task<(Match? Match, string? Problem)> Find(
+    // The phone and the number of the owner when a text of theirs may do something, or the reason why it may not. Everything
+    // that allows it is read again here, because it can change while the text waits or is read.
+    public async Task<(PhoneEntry? Phone, SmsStore.Route? Route, string? Problem)> Allowed(
         SmsDbContext db,
         Letter letter,
-        SmsTarget target,
         CancellationToken ct
     )
     {
         var phone = await store.Phone(db, ct);
         if (phone == null || phone.Digest != letter.Receipt.Sender)
         {
-            return (null, "phone_changed");
+            return (null, null, "phone_changed");
         }
         var route = await store.Current(db, ct);
         if (
@@ -87,20 +86,33 @@ internal sealed class SmsReceipts(
             || route.Line.Status != LineEntry.Active
         )
         {
-            return (null, "number_changed");
+            return (null, null, "number_changed");
         }
-        if (!await notices.Commands(db, route, phone, ct))
+        return (phone, route, await notices.Commands(db, route, phone, ct) ? null : "commands_off");
+    }
+
+    // What the owner answers, or the reason why their text does nothing.
+    public async Task<(Match? Match, string? Problem)> Find(
+        SmsDbContext db,
+        Letter letter,
+        SmsTarget target,
+        CancellationToken ct
+    )
+    {
+        var (phone, route, problem) = await Allowed(db, letter, ct);
+        if (problem != null)
         {
-            return (null, "commands_off");
+            return (null, problem);
         }
         var thread = await db.Conversations.SingleOrDefaultAsync(row => row.Id == target.ThreadId, ct);
         if (thread is not { State: ConversationEntry.Open } || thread.ExpiresUtc <= clock.GetUtcNow())
         {
             return (null, "closed");
         }
-        return await threads.About(db, thread, ct) is { } item
-            ? (new(thread, item, items.Facts(item) == thread.Facts, phone, route), null)
-            : (null, "item_removed");
+        var item = await threads.About(db, thread, ct);
+        return item == null && thread.ItemKind != null
+            ? (null, "item_removed")
+            : (new(thread, item, item == null || items.Facts(item) == thread.Facts, phone!, route!), null);
     }
 
     // Keeps the message with the key of the user and finishes the receipt, whose own copy of the text ends here.
@@ -190,7 +202,8 @@ internal sealed class SmsReceipts(
         {
             await notices.Answer(
                 db,
-                letter,
+                letter.Key,
+                letter.Receipt.Id,
                 await store.Current(db, ct),
                 phone!,
                 thread,

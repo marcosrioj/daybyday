@@ -26,8 +26,13 @@ internal static class ConsentRules
         : responsible ? Permission.Responsibility
         : Permission.Missing;
 
+    // Somebody who wrote first gets an answer in that conversation and nothing else. It needs nobody's responsibility, and
+    // it changes nothing for a person whose last word was no.
+    public static Permission Within(Permission permission, bool free) =>
+        free && permission is Permission.Missing or Permission.Responsibility ? Permission.Asked : permission;
+
     public static bool Allows(Permission permission) =>
-        permission is Permission.Consent or Permission.Responsibility;
+        permission is Permission.Consent or Permission.Responsibility or Permission.Asked;
 
     // The user ends a consent on the page as well, by removing the person. That is not a word of the person.
     public static bool IsOwnWord(ConsentEntry record) => record.Method != ConsentEntry.Web;

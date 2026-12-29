@@ -1,10 +1,12 @@
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Models.Sms.Dtos.Sms;
 using DayByDay.Sms.Business.Message.Abstractions;
+using DayByDay.Sms.Business.Message.Commands.BlockSmsParticipant;
 using DayByDay.Sms.Business.Message.Commands.ChangeSmsThread;
 using DayByDay.Sms.Business.Message.Commands.CheckSmsVerification;
 using DayByDay.Sms.Business.Message.Commands.ConfigureSmsPhone;
 using DayByDay.Sms.Business.Message.Commands.CreateSmsDraft;
+using DayByDay.Sms.Business.Message.Commands.DecideSmsSuggestion;
 using DayByDay.Sms.Business.Message.Commands.DeleteSmsDraft;
 using DayByDay.Sms.Business.Message.Commands.DisconnectSmsPhone;
 using DayByDay.Sms.Business.Message.Commands.LinkSmsThread;
@@ -120,6 +122,13 @@ public sealed class SmsService(ISender sender) : ISmsService
         return await sender.Send(new RemoveSmsParticipantCommand(id), ct);
     }
 
+    public async Task<bool> BlockParticipant(Guid id, SmsBlockRequestDto request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var activity = FeatureTelemetry.Start("Sms.BlockParticipant");
+        return await sender.Send(new BlockSmsParticipantCommand(id, request.Blocked), ct);
+    }
+
     public async Task<SmsConsentDto[]> Consents(Guid participantId, CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("Sms.Consents");
@@ -187,6 +196,20 @@ public sealed class SmsService(ISender sender) : ISmsService
     {
         using var activity = FeatureTelemetry.Start("Sms.ReviewMessage");
         return await sender.Send(new ReviewSmsMessageCommand(id), ct);
+    }
+
+    public async Task<bool> DecideSuggestion(
+        Guid messageId,
+        SmsSuggestionRequestDto request,
+        CancellationToken ct
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var activity = FeatureTelemetry.Start("Sms.DecideSuggestion");
+        return await sender.Send(
+            new DecideSmsSuggestionCommand(messageId, request.Apply, request.Version),
+            ct
+        );
     }
 
     public async Task<SmsDeliveryDto> Delivery(Guid messageId, CancellationToken ct)

@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Compose;
 
-// Finds, starts and continues the open conversation of a person and an item. The caller saves.
+// Finds, starts and continues the open conversation of a person and an item, or the free one of somebody who wrote first. The
+// caller saves.
 internal sealed class SmsThreads(SmsItems items, TimeProvider clock)
 {
     // People go on writing after an appointment, and some answer late. A conversation lasts this long after the last of its
@@ -35,8 +36,8 @@ internal sealed class SmsThreads(SmsItems items, TimeProvider clock)
         );
 
     // The conversation in which the next message to this person about this item goes on, or null when it starts a new one:
-    // the one that began with the item, else the last one that the user linked to it. Another conversation about the same
-    // thing would only make it harder to tell what an answer means.
+    // the one that began with the item, else the last one with the person that is linked to it. Another conversation about
+    // the same thing would only make it harder to tell what an answer means.
     public Task<ConversationEntry?> Current(
         SmsDbContext db,
         SmsStore.Route route,
@@ -55,7 +56,8 @@ internal sealed class SmsThreads(SmsItems items, TimeProvider clock)
                 && (
                     (row.ItemKind == item.Kind && row.ItemId == item.Id)
                     || (
-                        row.IntroducedUtc != null
+                        row.Kind == ConversationEntry.Guest
+                        && row.IntroducedUtc != null
                         && db.Links.Any(link =>
                             link.ConversationId == row.Id
                             && link.ItemKind == item.Kind
@@ -71,9 +73,14 @@ internal sealed class SmsThreads(SmsItems items, TimeProvider clock)
     }
 
     // What the next message of a conversation is about: the item with which it began. A conversation that goes on after the
-    // user deleted that one is about the first of its other items. Null when none is left.
+    // user deleted that one is about the first of its other items. Null when none is left, and for a free conversation,
+    // whose messages are about nothing but the words before them.
     public async Task<SmsItem?> About(SmsDbContext db, ConversationEntry thread, CancellationToken ct)
     {
+        if (thread.ItemKind == null)
+        {
+            return null;
+        }
         if (await items.Find(thread.ItemKind, thread.ItemId, ct) is { } first)
         {
             return first;
@@ -119,38 +126,82 @@ internal sealed class SmsThreads(SmsItems items, TimeProvider clock)
             earlier.UpdatedUtc = now;
             await db.SaveChangesAsync(ct);
         }
+        thread = Begin(db, key, route, participant, item, now);
+        Extend(thread, End(item.EndUtc, item.StartUtc, item.Date));
+        return thread;
+    }
+
+    // The conversation for a text that belongs to no other one: with a person who wrote first, or the notes of the user
+    // from their own phone when there is no participant. It goes on for as long as it is open.
+    public async Task<ConversationEntry> OpenFree(
+        SmsDbContext db,
+        UserKey key,
+        SmsStore.Route route,
+        ParticipantEntry? participant,
+        CancellationToken ct
+    )
+    {
+        var now = clock.GetUtcNow();
+        var person = participant?.Id;
+        var thread = await db.Conversations.SingleOrDefaultAsync(
+            row => row.State == ConversationEntry.Open && row.ItemKind == null && row.ParticipantId == person,
+            ct
+        );
+        if (thread != null && thread.AssignmentId == route.Assignment.Id && thread.ExpiresUtc > now)
+        {
+            return thread;
+        }
+        if (thread != null)
+        {
+            thread.State = ConversationEntry.Closed;
+            thread.UpdatedUtc = now;
+            await db.SaveChangesAsync(ct);
+        }
+        return Begin(db, key, route, participant, null, now);
+    }
+
+    // Whoever wrote first needs no invitation.
+    private ConversationEntry Begin(
+        SmsDbContext db,
+        UserKey key,
+        SmsStore.Route route,
+        ParticipantEntry? participant,
+        SmsItem? item,
+        DateTimeOffset now
+    )
+    {
         var id = Guid.NewGuid();
-        thread = new()
+        var thread = new ConversationEntry
         {
             Id = id,
             UserId = db.UserScope,
             Kind = participant == null ? ConversationEntry.Personal : ConversationEntry.Guest,
             ParticipantId = participant?.Id,
             AssignmentId = route.Assignment.Id,
-            ItemKind = item.Kind,
-            ItemId = item.Id,
-            Title = key.SealTitle(id, item.Title),
-            StartUtc = item.StartUtc,
-            ItemDate = item.Date,
-            Facts = items.Facts(item),
+            ItemKind = item?.Kind,
+            ItemId = item?.Id,
+            Title = key.SealTitle(id, item?.Title ?? ""),
+            StartUtc = item?.StartUtc,
+            ItemDate = item?.Date,
+            Facts = item == null ? "" : items.Facts(item),
             State = ConversationEntry.Open,
+            IntroducedUtc = item == null && participant != null ? now : null,
             Version = 1,
             ExpiresUtc = now + After,
             CreatedUtc = now,
             UpdatedUtc = now,
         };
-        Extend(thread, End(item.EndUtc, item.StartUtc, item.Date));
         db.Conversations.Add(thread);
         return thread;
     }
 
-    // The next message goes into this conversation or nowhere. Item is what it is about.
+    // The next message goes into this conversation or nowhere. Item is what it is about, or null in a free one.
     public async Task Continue(
         SmsDbContext db,
         UserKey key,
         SmsStore.Route route,
         ConversationEntry thread,
-        SmsItem item,
+        SmsItem? item,
         CancellationToken ct
     )
     {
@@ -162,7 +213,7 @@ internal sealed class SmsThreads(SmsItems items, TimeProvider clock)
         {
             throw SmsComposer.Blocked("closed");
         }
-        await Follow(db, key, thread, Began(thread, item) ? item : null, ct);
+        await Follow(db, key, thread, item != null && Began(thread, item) ? item : null, ct);
     }
 
     // A conversation lasts for some time after a message of the other person too, and after an appointment that the user
@@ -190,7 +241,8 @@ internal sealed class SmsThreads(SmsItems items, TimeProvider clock)
         thread.ItemKind == item.Kind && thread.ItemId == item.Id;
 
     // An open conversation follows the record with which it began: the title and the time are those that the next message is
-    // about. First is null when that record is gone. The conversation then keeps what its messages said.
+    // about. First is null when that record is gone, or when there never was one. The conversation then keeps what its
+    // messages said.
     private async Task Follow(
         SmsDbContext db,
         UserKey key,

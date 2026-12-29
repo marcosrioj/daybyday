@@ -10,38 +10,67 @@ import { personalNotice } from "./sms-notice";
 import { isFullName, ResponsibilityField, SenderField, settingsOf } from "./sms-others";
 import { SmsPreviewCard } from "./sms-preview";
 
-// Who finds out what a text in somebody's own words means. It is a setting and no consent to a message, so it needs no
-// record. The words with one meaning work without it.
-function ReadingField({
-  checked,
+// Who finds out what a text in somebody's own words means, and what it means for the planner. These are settings and no
+// consent to a message, so they need no record. The words with one meaning work without them, and the second one works only
+// with the first.
+function OpenAiFields({
+  draft,
   change,
   disabled,
 }: {
-  checked: boolean;
-  change: (value: boolean) => void;
+  draft: SmsSettings;
+  change: (next: Partial<SmsSettings>) => void;
   disabled: boolean;
 }) {
   const { api } = useSession();
   const openai = useQuery({ queryKey: ["openai"], queryFn: ({ signal }) => api.openAi(signal) });
+  const { reading, sorting } = draft;
   return (
     <>
       <label className="check">
         <input
           type="checkbox"
-          checked={checked}
+          checked={reading}
           disabled={disabled}
-          onChange={(event) => change(event.target.checked)}
+          onChange={({ target }) =>
+            change({ reading: target.checked, sorting: target.checked && sorting })
+          }
         />
         <span>
           Let OpenAI read the replies
           <small>
             Then you and the people you text can write as you like: “paid it”, “again in two hours”
-            or “tell Sam 3 pm works”. OpenAI gets each text with the titles, times, names and last
-            messages that it can be about. No phone number goes along. When it is not sure, nothing
-            is done and the text waits in Messages.
+            or “tell Sam 3 pm works”. When it is not sure, nothing is done and the text waits in
+            Messages.
           </small>
         </span>
       </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={sorting}
+          disabled={disabled || !reading}
+          onChange={({ target }) => change({ sorting: target.checked })}
+        />
+        <span>
+          Let OpenAI add tasks and events
+          <small>
+            Any text to the service number can become a task or an event, or be linked to one that
+            you have: “dentist Friday 3 pm” from your phone, or an appointment that somebody sends
+            you. A change to something you have waits in Messages for your yes.
+          </small>
+        </span>
+      </label>
+      {sorting && !draft.commands && (
+        <p role="status">
+          For the texts from your own phone, turn on “Let me act by replying” as well.
+        </p>
+      )}
+      <p>
+        OpenAI gets a text with the last messages, the names, and the titles, times and places of
+        what it can be about. No phone number goes along, and no text with a code from somebody
+        else.
+      </p>
       {openai.data?.sms.ready === false && (
         <p role="status">
           OpenAI is not set up for text messages on this installation. Until an admin does that,
@@ -101,12 +130,8 @@ export function SmsChoicesForm({ phone, offered }: { phone: SmsPhone; offered: b
             </label>
           ))}
         </div>
-        <FormSection title="Replies in your own words">
-          <ReadingField
-            checked={draft.reading}
-            change={(reading) => change({ reading })}
-            disabled={busy}
-          />
+        <FormSection title="What OpenAI may do">
+          <OpenAiFields draft={draft} change={change} disabled={busy} />
         </FormSection>
         <FormSection title="When">
           <TimeZoneField

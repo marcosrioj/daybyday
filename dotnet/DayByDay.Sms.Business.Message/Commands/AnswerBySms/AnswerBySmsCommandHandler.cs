@@ -85,7 +85,8 @@ internal sealed class AnswerBySmsCommandHandler(
         {
             await notices.Answer(
                 db,
-                letter,
+                letter.Key,
+                letter.Receipt.Id,
                 match.Route,
                 match.Phone,
                 thread,

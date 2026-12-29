@@ -74,6 +74,9 @@ public sealed class SmsPhoneRulesTests
     {
         Assert.Equal("+1 \u2022\u2022\u2022 \u2022\u2022\u2022 0142", PhoneRules.Mask("+16045550142"));
         Assert.DoesNotContain("604", PhoneRules.Mask("+16045550142"));
-        Assert.Equal("\u2022\u2022\u2022\u2022", PhoneRules.Mask("12345"));
+        // A number of another country says nothing about its length. A short code or the name of a company is no secret.
+        Assert.Equal("\u2022\u2022\u2022 \u2022\u2022\u2022 0018", PhoneRules.Mask("+442079460018"));
+        Assert.Equal("22395", PhoneRules.Mask("22395"));
+        Assert.Equal("ParcelCo", PhoneRules.Mask("ParcelCo"));
     }
 }

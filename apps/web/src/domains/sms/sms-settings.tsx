@@ -10,7 +10,7 @@ import { SmsPhonePanel } from "./sms-phone";
 import { SmsPrivacy } from "./sms-privacy";
 import { SmsSimulation } from "./sms-simulation";
 import { reasonText } from "./sms-text";
-import { smsOn, useSms } from "./use-sms";
+import { shownNumber, smsOn, useSms } from "./use-sms";
 
 const modes = new Map<string, [string, string]>([
   ["simulation", ["Simulation", "badge blue"]],
@@ -60,8 +60,9 @@ function Readiness({ status }: { status: SmsStatus }) {
         <div>
           <h2>Text messages</h2>
           <p>
-            Get reminders on your own phone, answer them by text, and write to other people about a
-            task or an event. Everyone sees the service number, never your own.
+            Get reminders on your own phone, answer them by text, write to other people about a task
+            or an event, and read what anyone texts to the service number. Everyone sees that
+            number, never your own.
           </p>
         </div>
         <span className={badge}>{mode}</span>
@@ -80,7 +81,7 @@ function Readiness({ status }: { status: SmsStatus }) {
             <dd>
               {serviceNumber ? (
                 <>
-                  <code>{serviceNumber.number}</code> {serviceNumber.label}
+                  {shownNumber(serviceNumber.number)} ({serviceNumber.label}){" "}
                   {serviceNumber.suspended && <span className="badge amber">Suspended</span>}
                 </>
               ) : (

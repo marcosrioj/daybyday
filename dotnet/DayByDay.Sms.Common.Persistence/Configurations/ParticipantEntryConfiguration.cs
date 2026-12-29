@@ -20,6 +20,7 @@ internal sealed class ParticipantEntryConfiguration : IEntityTypeConfiguration<P
         builder.Property(row => row.Digest).HasColumnName("digest").HasMaxLength(64);
         builder.Property(row => row.Language).HasColumnName("language").HasMaxLength(2);
         builder.Property(row => row.RemovedUtc).HasColumnName("removed_utc");
+        builder.Property(row => row.BlockedUtc).HasColumnName("blocked_utc");
         builder.Property(row => row.Version).HasColumnName("version").IsConcurrencyToken();
         builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");
         builder.Property(row => row.UpdatedUtc).HasColumnName("updated_utc");

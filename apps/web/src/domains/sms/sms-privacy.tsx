@@ -2,6 +2,7 @@ import {
   Ban,
   Banknote,
   Bot,
+  EyeOff,
   Inbox,
   KeyRound,
   RadioTower,
@@ -18,7 +19,7 @@ export function SmsPrivacy({ status }: { status: SmsStatus }) {
     {
       title: "What reaches DayByDay",
       detail:
-        "Only what someone texts to the service number. DayByDay has no app on your phone, and cannot see your contacts, your calls or your other messages.",
+        "Every text to the service number, whoever sends it, and nothing else. DayByDay has no app on your phone, and cannot see your contacts, your calls or your other messages.",
       icon: Inbox,
     },
     {
@@ -29,8 +30,14 @@ export function SmsPrivacy({ status }: { status: SmsStatus }) {
     {
       title: "What OpenAI reads",
       detail:
-        "Nothing, unless you turn that on above. Then it gets the texts that you and the people you text send to the service number, with the names, titles and last messages of what they can be about, to say what each one answers. It writes no message and decides nothing by itself. A STOP is never sent to it.",
+        "Nothing, unless you allow it above. The first choice gives it the replies of you and of the people you text, to say what each one answers. The second gives it every text to the service number, to find tasks and events in it. The names, the last messages, and the titles, times and places of what a text can be about go along, and never a phone number or a STOP. It writes to nobody, deletes nothing, and changes nothing that you have without your yes.",
       icon: Bot,
+    },
+    {
+      title: "Texts with a code",
+      detail:
+        "Only you see them. Neither OpenAI nor your assistants get a text of somebody else with a code to sign in. Never pass such a code on, whoever asks for it.",
+      icon: EyeOff,
     },
     {
       title: "What it is not for",
@@ -46,7 +53,7 @@ export function SmsPrivacy({ status }: { status: SmsStatus }) {
     },
     {
       title: "How long",
-      detail: `A conversation is deleted ${days} days after its last change. A number leaves your list with its last conversation, unless that person agreed to your messages. The records of who agreed or refused, and of the responsibility that you took, stay while you have an account, because they show why a message was allowed.`,
+      detail: `A conversation is deleted ${days} days after its last change. A number leaves your list with its last conversation, unless that person agreed to your messages or you blocked them. The records of who agreed or refused, and of the responsibility that you took, stay while you have an account, because they show why a message was allowed.`,
       icon: Timer,
     },
     {

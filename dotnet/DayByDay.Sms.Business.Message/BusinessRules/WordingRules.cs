@@ -107,6 +107,20 @@ internal static class WordingRules
         "DayByDay: your text changed nothing and went to nobody. Open DayByDay to see why."
         + (introduce ? OptOut(English) : "");
 
+    // These say what became of a text that answered nothing. Changing something that exists waits for the user in DayByDay.
+    public static string Added(SmsItem item, TimeZoneInfo zone, bool title, bool introduce) =>
+        Final($"DayByDay: added: {What(item, zone, title)}.{(introduce ? OptOut(English) : "")}");
+
+    public static string Linked(SmsItem item, TimeZoneInfo zone, bool title, bool introduce) =>
+        Final(
+            $"DayByDay: your text is now with: {What(item, zone, title)}.{(introduce ? OptOut(English) : "")}"
+        );
+
+    public static string Suggested(SmsItem item, TimeZoneInfo zone, bool title, bool introduce) =>
+        Final(
+            $"DayByDay: open DayByDay to confirm the change: {What(item, zone, title)}.{(introduce ? OptOut(English) : "")}"
+        );
+
     // These name the one of several things that the text was about.
     public static string Completed(SmsItem item, TimeZoneInfo zone, bool title) =>
         Final($"DayByDay: complete: {What(item, zone, title)}.");
@@ -132,7 +146,9 @@ internal static class WordingRules
 
     // Somebody without a name is their last digits. A masked number would need characters outside the alphabet.
     public static string Person(string name, string number) =>
-        name.Length > 0 ? name : $"the number ending in {number[^4..]}";
+        name.Length > 0 ? name
+        : PhoneRules.IsPhone(number) ? $"the number ending in {number[^4..]}"
+        : $"the number {number}";
 
     // ---- a participant's phone ----
 

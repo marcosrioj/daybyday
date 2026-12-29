@@ -302,6 +302,8 @@ export function message(error: unknown) {
         return "These are reminders to your own phone. Nobody else is in this conversation.";
       case "sms_first_item":
         return "The conversation began with this task or event, so it stays with it.";
+      case "sms_suggestion_closed":
+        return "You already decided about this change.";
       case "sms_link_limit":
         return "This conversation has 20 more tasks and events already. Unlink one of them first.";
       case "sms_blocked":
@@ -872,6 +874,11 @@ export function client(
       ),
     recordSmsConsent: (id: string, draft: Schema["SmsConsentRequestDto"]) =>
       send<string>("sms/participants/" + encodeURIComponent(id) + "/consents", draft),
+    // Nothing that a blocked person writes is kept.
+    blockSmsParticipant: (id: string, blocked: boolean) =>
+      send<boolean>("sms/participants/" + encodeURIComponent(id) + "/block", {
+        blocked,
+      } satisfies Schema["SmsBlockRequestDto"]),
     smsThreads: ({ search, ...filters }: SmsThreadFilters, signal: AbortSignal) =>
       // A name or a word of a message travels in a header, so it stays out of request addresses. A header holds plain
       // ASCII, so the words are escaped.
@@ -906,6 +913,12 @@ export function client(
       filtered<Schema["SmsReviewPageDto"]>("sms/reviews", { offset, limit }, signal),
     reviewSmsMessage: (id: string) =>
       send<boolean>("sms/messages/" + encodeURIComponent(id) + "/review", undefined, "POST"),
+    // The version is the one of the task or event that the person saw beside the suggestion.
+    decideSmsSuggestion: (id: string, apply: boolean, version: string | null) =>
+      send<boolean>("sms/messages/" + encodeURIComponent(id) + "/suggestion", {
+        apply,
+        version,
+      } satisfies Schema["SmsSuggestionRequestDto"]),
     smsDelivery: (id: string, signal: AbortSignal) =>
       send<Schema["SmsDeliveryDto"]>(
         "sms/messages/" + encodeURIComponent(id) + "/delivery",
@@ -934,13 +947,8 @@ export function client(
       } satisfies Schema["SmsSendRequestDto"]),
     // OpenAI may read what arrived, and each text can wait 45 seconds for it.
     runSms: () => send<boolean>("sms/run", undefined, "POST", AbortSignal.timeout(120000)),
-    simulateSms: (text: string, participantId: string | null) =>
-      send<boolean>(
-        "sms/simulation/inbound",
-        { text, participantId } satisfies Schema["SmsSimulationRequestDto"],
-        "POST",
-        AbortSignal.timeout(120000),
-      ),
+    simulateSms: (draft: Schema["SmsSimulationRequestDto"]) =>
+      send<boolean>("sms/simulation/inbound", draft, "POST", AbortSignal.timeout(120000)),
     adminSms: () => send<SmsAdmin>("admin/sms"),
     createSmsLine: (draft: Schema["SmsLineRequestDto"]) => send<string>("admin/sms/lines", draft),
     updateSmsLine: (id: string, draft: Schema["SmsLineUpdateRequestDto"]) =>

@@ -13,9 +13,9 @@ import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shar
 import { RouteLink } from "../../shared/ui/route-link";
 import { EncryptionNote } from "../settings/encryption-notice";
 import { Conversation } from "./conversation";
-import { personName, reasonText } from "./sms-text";
+import { reasonText } from "./sms-text";
 import { ThreadRow } from "./thread-row";
-import { smsOn, smsSettingsPath, useSms } from "./use-sms";
+import { shownNumber, smsOn, smsSettingsPath, useSms } from "./use-sms";
 
 // Messages that belong to no conversation for certain. DayByDay did nothing with them and never guesses.
 function Reviews() {
@@ -150,7 +150,7 @@ function Inbox({ status }: { status: SmsStatus }) {
               <option value="">Everyone</option>
               {status.participants.map((person) => (
                 <option key={person.id} value={person.id}>
-                  {personName(person)}
+                  {person.label}
                 </option>
               ))}
             </select>
@@ -213,7 +213,7 @@ function Inbox({ status }: { status: SmsStatus }) {
             <p role="status">
               {count || typed
                 ? "No conversation matches these filters."
-                : "Conversations appear here once a reminder or a message goes out. Open a task or an event to start."}
+                : "Every text to your service number appears here, whoever sends it. To write first, open a task or an event."}
             </p>
           )}
           <ListPagination
@@ -226,8 +226,10 @@ function Inbox({ status }: { status: SmsStatus }) {
           />
         </State>
         <ContextHint>
-          Each conversation is with one person, and it can be about several tasks and events. A
-          reply never changes a date or a time.
+          Every text to{" "}
+          {status.serviceNumber ? shownNumber(status.serviceNumber.number) : "your service number"}{" "}
+          appears here, whoever sends it. A conversation is with one person, and it can be about
+          several tasks and events or about none. No text changes a date or a time without your yes.
         </ContextHint>
       </section>
     </ListLayout>

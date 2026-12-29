@@ -6,7 +6,7 @@ DayByDay is one ASP.NET Core application with a React web app, a PostgreSQL data
 browser ──┐                    ┌── PostgreSQL (security, knowledge, planning, sms)
 assistant ├── DayByDay.Api.Host ┼── object store (attachments, backups)
 provider ─┘   web · API · MCP   ├── providers (Google): sign-in, sync, mail
-              sync and SMS      ├── OpenAI: email sorting, replies by text
+              sync and SMS      ├── OpenAI: email sorting, reading texts
               workers           └── Twilio: text messages, when an admin turns them on
 ```
 
@@ -20,21 +20,21 @@ provider ─┘   web · API · MCP   ├── providers (Google): sign-in, syn
 - **Every row carries its user.** One database and one schema set serve everyone, with a `user_id` column and a query filter. There is no tenant catalogue and no database for each person.
 - **Questions and answers are encrypted for each person.** The app encrypts them, their history and the activity texts with [a key for each person](../security/encryption.md), which the database holds only encrypted. The app and not the browser opens them, because search and assistants need the text on the server.
 - **The application keeps no file.** Records are rows, files are objects, host settings are environment variables and run-time settings are [variables](../operations/admin.md#variables) in the database. The container has no volume, so it can be replaced or copied.
-- **One key understands email and replies by text.** OpenAI is a service of the installation. It only answers a question that a handler asks, for people who turned it on, and the handler checks the answer. Everything else about AI belongs to the person's own assistant, over MCP.
-- **Text messages belong to tasks and events.** A conversation begins with one, and the user links more. The number belongs to the installation and is lent to one person. [What to send](../integrations/sms.md#how-a-message-travels) is an order in the database, and everything is checked again before the one request to the provider. An uncertain answer is looked up and never sent again.
+- **One key understands email and texts.** OpenAI is a service of the installation. It only answers a question that a handler asks, for people who turned it on, and the handler checks the answer. Everything else about AI belongs to the person's own assistant, over MCP.
+- **A person writes about a task or an event, and anybody can write back.** A conversation that the user begins has one, and more can be linked. One that somebody else begins has none until it is linked. What a text would change in a record is only suggested. The number belongs to the installation and is lent to one person. [What to send](../integrations/sms.md#how-a-message-travels) is an order in the database, and everything is checked again before the one request to the provider. An uncertain answer is looked up and never sent again.
 - **Assistants remember in Knowledge.** Their [central memory](../integrations/mcp.md#central-memory) is the person's questions and answers. There is no other table or search for it.
 
 ## Who owns what
 
-| Module     | Owns                                                                                                                                                                                 | Schema      |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
-| Security   | People, identities, integrations, sessions, OAuth, activity, variables and private documents                                                                                         | `security`  |
-| Knowledge  | Questions, answers, tags and their history                                                                                                                                           | `knowledge` |
-| Planning   | Lists, tasks, checklists, events, attachments, history and the sync state                                                                                                            | `planning`  |
-| Mail       | Reading, sending and sorting mail. Its small state is a document in Security                                                                                                         | none        |
-| Sms        | Phones, consents, the people to text, conversations with their tasks and events, reminders by text, service numbers and their costs. It reads and completes records through Planning | `sms`       |
-| Assistant  | The request to OpenAI. It keeps nothing                                                                                                                                              | none        |
-| Operations | Backups, through the contexts of the other modules                                                                                                                                   | none        |
+| Module     | Owns                                                                                                                                                                                                               | Schema      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| Security   | People, identities, integrations, sessions, OAuth, activity, variables and private documents                                                                                                                       | `security`  |
+| Knowledge  | Questions, answers, tags and their history                                                                                                                                                                         | `knowledge` |
+| Planning   | Lists, tasks, checklists, events, attachments, history and the sync state                                                                                                                                          | `planning`  |
+| Mail       | Reading, sending and sorting mail. Its small state is a document in Security                                                                                                                                       | none        |
+| Sms        | Phones, consents, the people who write or get texts, conversations with their tasks and events, reminders by text, service numbers and their costs. It reads, adds, changes and completes records through Planning | `sms`       |
+| Assistant  | The request to OpenAI. It keeps nothing                                                                                                                                                                            | none        |
+| Operations | Backups, through the contexts of the other modules                                                                                                                                                                 | none        |
 
 - A write and its history entry share one transaction. An operation, including a batch, is undone as a whole. History is kept for 180 days.
 - Concurrency uses an etag on planning records and a version on questions. A stale write answers 409.

@@ -12,6 +12,9 @@ internal enum Permission
     // The person did not agree. The user answers for texting them.
     Responsibility,
 
+    // The person did not agree but wrote first, and this answers them in the same conversation.
+    Asked,
+
     // The person agreed.
     Consent,
 }

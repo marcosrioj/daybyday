@@ -18,7 +18,7 @@ namespace DayByDay.Sms.Business.Message.Commands.ConfigureSmsPhone;
 
 // Saves how and when the phone gets messages. Each of the four choices is a consent of its own, with a record when it is
 // given and when it ends. A choice that ends cancels what it had allowed, and what still waits is written again. Whether
-// OpenAI reads replies is a plain setting, because it allows no message.
+// OpenAI reads replies, and whether it adds and links tasks and events, are plain settings, because they allow no message.
 // It also saves what messages to other people need: the user's first and last name and, for people who did not agree, the
 // responsibility of the user, which is a record of its own.
 internal sealed class ConfigureSmsPhoneCommandHandler(
@@ -43,6 +43,11 @@ internal sealed class ConfigureSmsPhoneCommandHandler(
         if (request.LeadMinutes is < 0 or > SmsLimits.MaxLead)
         {
             throw Rejected("leadMinutes", $"Use 0 to {SmsLimits.MaxLead} minutes.");
+        }
+        // Whoever writes notes to the number needs their answers read as well. Otherwise a note could go to a person who waits.
+        if (request is { Sorting: true, Reading: false })
+        {
+            throw Rejected("sorting", "OpenAI has to read your replies too.");
         }
         var sender = SenderRules.Read(request.SenderName);
 
@@ -105,6 +110,7 @@ internal sealed class ConfigureSmsPhoneCommandHandler(
         phone.Forwarding = request.Forwarding;
         phone.Previews = request.Previews;
         phone.Reading = request.Reading;
+        phone.Sorting = request.Sorting;
         phone.PausedUtc = request.Paused ? phone.PausedUtc ?? now : null;
         phone.Version++;
         phone.UpdatedUtc = now;
@@ -218,6 +224,7 @@ internal sealed class ConfigureSmsPhoneCommandHandler(
             ["Forwarded answers"] = OnOff(phone.Forwarding),
             ["Titles and names"] = OnOff(phone.Previews),
             ["OpenAI reads the replies"] = OnOff(phone.Reading),
+            ["OpenAI adds tasks and events"] = OnOff(phone.Sorting),
             ["Responsibility for people who did not agree"] = OnOff(responsible),
             ["Paused"] = OnOff(phone.PausedUtc != null),
         };

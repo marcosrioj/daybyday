@@ -85,6 +85,9 @@ internal sealed class SmsDrafts(SmsThreads threads, SmsComposer composer)
         );
     }
 
-    private async Task<SmsItem> About(SmsDbContext db, ConversationEntry thread, CancellationToken ct) =>
-        await threads.About(db, thread, ct) ?? throw new ApiErrorException("sms_item_missing", 404);
+    // Null in a free conversation, which is about no item.
+    private async Task<SmsItem?> About(SmsDbContext db, ConversationEntry thread, CancellationToken ct) =>
+        thread.ItemKind == null
+            ? null
+            : await threads.About(db, thread, ct) ?? throw new ApiErrorException("sms_item_missing", 404);
 }

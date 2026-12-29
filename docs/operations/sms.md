@@ -16,11 +16,11 @@ Text messages are off after an installation. Turn on one thing at a time, and go
 | 6. Answers                    | `ENV_SMS_LIVE_REPLIES` on             | The rest of the pilot. While this is off, an answer from the owner's phone stays a draft                                                                                        |
 | 7. Without consent (optional) | `ENV_SMS_LIVE_RESPONSIBILITY` on      | You accept the risk described below. The phone of somebody who knows about the test, but has no recorded consent, gets exactly the approved text with your name and how to stop |
 
-Live mode by itself sends only the codes that people ask for and the answers to `STOP` and `HELP`. `ENV_SMS_USE_CASES` has to match what the registration covers, and a kind that is missing there is never sent, whatever its switch says.
+Live mode by itself sends only the codes that people ask for and the answers to `STOP` and `HELP`. [Whatever arrives](../integrations/sms.md#texts-from-anybody) already shows to the person who has the number. `ENV_SMS_USE_CASES` has to match what the registration covers, and a kind that is missing there is never sent, whatever its switch says.
 
 **Stage 7 goes against the rules of the provider.** Twilio asks for the consent of every person who gets a message, and can filter the messages, block the number or close the account for all kinds of message. With this switch any user of the installation can text any Canadian mobile number [on their own responsibility](../integrations/sms.md#on-your-own-responsibility). Leave it off unless you can do without the number. Turning it off again holds what waits for these people.
 
-**Reading by OpenAI is no stage.** Each person turns it on, and it needs a [key and a model](../integrations/openai.md). Try it in simulation first, where it asks the real OpenAI too: with two reminders at the same time and with two people who wait.
+**Reading by OpenAI is no stage.** Each person turns on that it reads replies and that it adds tasks and events, and both need a [key and a model](../integrations/openai.md). Try them in simulation first, which asks the real OpenAI too: two reminders at the same time, two people who wait, an appointment from somebody new, another time for it, and an advertisement.
 
 Changing the mode cancels every message that waits. Conversations, consents and opt-outs stay, and simulated ones never mix with real ones.
 
@@ -30,7 +30,7 @@ Changing the mode cancels every message that waits. Conversations, consents and 
 2. Under **Settings → Integrations → SMS**, connect a fictional phone such as `+1 416 555 0123` with the code `246810`, turn on the first four choices and write your first and last name.
 3. Turn on **Remind me by text** for a test task that starts soon.
 4. On a test event choose **Text a person** and type a fictional number, such as `+1 514 555 0124`. Take the responsibility in the review. Then text another number, and record a consent for it instead.
-5. Under **Simulation** on the SMS page, write as your phone and as each person: `DONE`, `SNOOZE`, `CONFIRM`, words of your own, `STOP`, `START` and `HELP`.
+5. Under **Simulation** on the SMS page, write as your phone, as each person and as somebody new: `DONE`, `SNOOZE`, `CONFIRM`, words of your own, `STOP`, `START` and `HELP`. Then block the new one and write again.
 6. Try the [numbers that fail](../integrations/sms.md#simulation), then **Stop every message** and **Resume messages**.
 
 Before stage 2, end the assignment of the simulated number. A person has one number at a time.
@@ -71,7 +71,7 @@ Use the smallest step that is enough. A message that Twilio already took cannot 
 
 | To stop                 | Do this                                                                                                            | What happens                                                                                                                                              |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| One person              | **Suspend** on their number                                                                                        | Their messages wait until they are too late. What arrives waits for their review                                                                          |
+| One person              | **Suspend** on their number                                                                                        | Their messages wait until they are too late. What other people write still shows, and what they write from their own phone does nothing                   |
 | One kind of message     | Turn its `ENV_SMS_LIVE_…` switch off                                                                               | Messages of that kind wait until they are too late                                                                                                        |
 | Everything, at once     | **Stop every message**                                                                                             | Nothing new goes out within seconds, except the answer to `STOP` and `HELP`. Arriving texts are still read                                                |
 | Text messages           | `ENV_SMS_MODE` = `disabled`                                                                                        | What waits is cancelled. An opt-out that arrives still counts                                                                                             |
@@ -137,7 +137,9 @@ The simulation proves the rules. Only real phones show what carriers do. Use two
 | 12   | B texts `STOP`, or `ARRET` in French                                                              | One answer. DayByDay then refuses to write to B                                       |
 | 13   | B texts `START`                                                                                   | One answer. Nothing old arrives, and A cannot text B before a new written consent     |
 | 14   | B texts `HELP`                                                                                    | One answer with the name and a contact                                                |
-| 15   | Compare **Messages** and **Costs** with the message log at Twilio                                 | The same messages, states, segments and prices                                        |
+| 15   | A phone that A never texted writes to the number                                                  | It shows under **Messages** with its number, and A's phone stays quiet                |
+| 16   | A lets OpenAI add tasks and events, and B texts another time for the event                        | The event stays as it is until A applies the change in DayByDay                       |
+| 17   | Compare **Messages** and **Costs** with the message log at Twilio                                 | The same messages, states, segments and prices                                        |
 
 **Stop the pilot** and choose **Stop every message** when a text reaches a wrong phone, arrives after a `STOP`, arrives twice, or does something that its writer did not mean.
 

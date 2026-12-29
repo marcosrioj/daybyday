@@ -23,7 +23,9 @@ internal static class ParticipantRules
             ? language
             : throw ApiErrorException.Rejected("invalid_sms", "language", "Use en or fr.");
 
-    // What a page and an assistant see: the name, or the masked number of somebody without one.
-    public static string Label(string name, string number) =>
-        name.Length > 0 ? name : PhoneRules.Mask(number);
+    // What stands for a person: the name, or the number of somebody without one. Only the user sees the whole number.
+    public static string Label(string name, string number, bool whole) =>
+        name.Length > 0 ? name
+        : whole ? PhoneRules.Show(number)
+        : PhoneRules.Mask(number);
 }

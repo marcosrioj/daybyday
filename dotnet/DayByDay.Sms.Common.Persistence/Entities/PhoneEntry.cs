@@ -26,6 +26,9 @@ public sealed class PhoneEntry
 
     // OpenAI reads the replies to this number that hold a person's own words. It is no consent to a message.
     public bool Reading { get; set; }
+
+    // OpenAI also adds tasks and events from texts to this number and links the texts to those that exist. No consent either.
+    public bool Sorting { get; set; }
     public DateTimeOffset? PausedUtc { get; set; }
     public DateTimeOffset VerifiedUtc { get; init; }
     public DateTimeOffset? RevokedUtc { get; set; }

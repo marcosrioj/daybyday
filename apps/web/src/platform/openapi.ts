@@ -8759,6 +8759,83 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/sms/participants/{id}/block": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsBlockRequestDto"];
+          "text/json": components["schemas"]["SmsBlockRequestDto"];
+          "application/*+json": components["schemas"]["SmsBlockRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/sms/participants/{id}/consents": {
     parameters: {
       query?: never;
@@ -9432,6 +9509,101 @@ export interface paths {
         };
         /** @description Not Found */
         404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/sms/messages/{id}/suggestion": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsSuggestionRequestDto"];
+          "text/json": components["schemas"]["SmsSuggestionRequestDto"];
+          "application/*+json": components["schemas"]["SmsSuggestionRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
           headers: {
             [name: string]: unknown;
           };
@@ -10987,6 +11159,20 @@ export interface components {
       /** Format: date-time */
       oldestUtc: null | string;
     };
+    SmsBlockRequestDto: {
+      blocked: boolean;
+    };
+    SmsChangeDto: {
+      version: string;
+      /** Format: date-time */
+      startUtc: null | string;
+      /** Format: date-time */
+      endUtc: null | string;
+      /** Format: date */
+      date: null | string;
+      location: null | string;
+      note: null | string;
+    };
     SmsChargeRequestDto: {
       month: string;
       category: string;
@@ -11072,6 +11258,20 @@ export interface components {
       text: string;
       /** @default false */
       includeTitle: boolean;
+    };
+    SmsEffectDto: {
+      outcome: string;
+      itemKind: string;
+      itemId: string;
+      title: null | string;
+      /** Format: date-time */
+      startUtc: null | string;
+      /** Format: date-time */
+      endUtc: null | string;
+      /** Format: date */
+      date: null | string;
+      location: null | string;
+      change: null | components["schemas"]["SmsChangeDto"];
     };
     SmsEndpointsDto: {
       inboundUrl: null | string;
@@ -11180,6 +11380,7 @@ export interface components {
       source: string;
       agent: null | string;
       needsReview: boolean;
+      effect: null | components["schemas"]["SmsEffectDto"];
       /** Format: int32 */
       version: number | string;
       /** Format: date-time */
@@ -11193,12 +11394,14 @@ export interface components {
       /** Format: uuid */
       id: string;
       name: string;
+      label: string;
       maskedNumber: string;
       language: string;
       consented: boolean;
       responsible: boolean;
       declined: boolean;
       suppressed: boolean;
+      blocked: boolean;
       consent: null | components["schemas"]["SmsConsentDto"];
       /** Format: int32 */
       version: number | string;
@@ -11226,6 +11429,7 @@ export interface components {
       forwarding: boolean;
       previews: boolean;
       reading: boolean;
+      sorting: boolean;
       /** Format: date-time */
       responsibleSinceUtc: null | string;
       paused: boolean;
@@ -11320,6 +11524,7 @@ export interface components {
       forwarding: boolean;
       previews: boolean;
       reading: boolean;
+      sorting: boolean;
       responsibility: boolean;
       paused: boolean;
       noticeVersion: string;
@@ -11328,6 +11533,7 @@ export interface components {
       text: string;
       /** Format: uuid */
       participantId?: null | string;
+      number?: null | string;
     };
     SmsSpendingDto: {
       currency: string;
@@ -11362,6 +11568,10 @@ export interface components {
       /** Format: int32 */
       keepDays: number | string;
     };
+    SmsSuggestionRequestDto: {
+      apply: boolean;
+      version?: null | string;
+    };
     SmsThreadChangeRequestDto: {
       read?: null | boolean;
       closed?: null | boolean;
@@ -11371,6 +11581,7 @@ export interface components {
       thread: components["schemas"]["SmsThreadSummaryDto"];
       messages: components["schemas"]["SmsMessageDto"][];
       hasEarlier: boolean;
+      number: null | string;
       problem: null | string;
       /** Format: date-time */
       expiresUtc: string;
@@ -11385,9 +11596,9 @@ export interface components {
       /** Format: uuid */
       id: string;
       kind: string;
-      itemKind: string;
-      itemId: string;
-      title: string;
+      itemKind: null | string;
+      itemId: null | string;
+      title: null | string;
       itemRemoved: boolean;
       /** Format: date-time */
       startUtc: null | string;

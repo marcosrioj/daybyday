@@ -403,6 +403,22 @@ public sealed partial class McpTransportTests
                     "MESSAGE_BLOCKED",
                     "Ask the user what to write"
                 ),
+                (
+                    new ApiErrorException("sms_blocked", 409)
+                    {
+                        Details = new Dictionary<string, object?> { ["reason"] = "person_blocked" },
+                    },
+                    "MESSAGE_BLOCKED",
+                    "Only the user can end that"
+                ),
+                (
+                    new ApiErrorException("sms_blocked", 409)
+                    {
+                        Details = new Dictionary<string, object?> { ["reason"] = "sends_only" },
+                    },
+                    "MESSAGE_BLOCKED",
+                    "takes no answers"
+                ),
                 (new ApiErrorException("sms_conversation_missing", 404), "NOT_FOUND", "not found"),
                 (new ApiErrorException("sms_draft_sent", 409), "MESSAGE_BLOCKED", "sent before"),
             }
@@ -483,7 +499,22 @@ public sealed partial class McpTransportTests
                     null,
                     null,
                     null,
-                    [new(Guest, "Sam Guest", "+1 *** *** 0120", "en", true, false, false, false, null, 1)],
+                    [
+                        new(
+                            Guest,
+                            "Sam Guest",
+                            "Sam Guest",
+                            "+1 *** *** 0120",
+                            "en",
+                            true,
+                            false,
+                            false,
+                            false,
+                            false,
+                            null,
+                            1
+                        ),
+                    ],
                     "USD",
                     0,
                     30,
@@ -501,7 +532,7 @@ public sealed partial class McpTransportTests
         }
 
         public Task<SmsThreadDto> Thread(Guid id, CancellationToken ct) =>
-            Task.FromResult(new SmsThreadDto(Summary, [], false, null, Now));
+            Task.FromResult(new SmsThreadDto(Summary, [], false, null, null, Now));
 
         public Task<SmsDraftResultDto> CreateDraft(SmsDraftRequestDto request, CancellationToken ct)
         {
@@ -589,6 +620,15 @@ public sealed partial class McpTransportTests
 
         public Task<bool> RemoveParticipant(Guid id, CancellationToken ct) =>
             throw new NotSupportedException();
+
+        public Task<bool> BlockParticipant(Guid id, SmsBlockRequestDto request, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DecideSuggestion(
+            Guid messageId,
+            SmsSuggestionRequestDto request,
+            CancellationToken ct
+        ) => throw new NotSupportedException();
 
         public Task<SmsConsentDto[]> Consents(Guid participantId, CancellationToken ct) =>
             throw new NotSupportedException();

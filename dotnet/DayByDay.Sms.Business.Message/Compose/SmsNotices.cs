@@ -13,8 +13,8 @@ using Microsoft.EntityFrameworkCore;
 namespace DayByDay.Sms.Business.Message.Compose;
 
 // What the owner's own phone gets apart from reminders: what a participant wrote, as a message of its own on another leg
-// than the one that arrived, and the answer to a text of the owner that did nothing or that could have meant several
-// things. Names and words of other people are in it only when the owner chose that.
+// than the one that arrived, and the answer to a text of the owner that did nothing, that could have meant several things or
+// that OpenAI put into the planner. Names and words of other people are in it only when the owner chose that.
 internal sealed class SmsNotices(
     SmsStore store,
     SmsPolicy policy,
@@ -131,7 +131,8 @@ internal sealed class SmsNotices(
     // whether the phone still has to learn how to stop, and whether titles and names may be in it.
     public async Task Answer(
         SmsDbContext db,
-        SmsReceipts.Letter letter,
+        UserKey key,
+        Guid receipt,
         SmsStore.Route? route,
         PhoneEntry phone,
         ConversationEntry? thread,
@@ -159,14 +160,14 @@ internal sealed class SmsNotices(
         var titles = await Titles(db, route, phone, ct);
         var message = outbox.Add(
             db,
-            letter.Key,
+            key,
             route,
             thread,
             new(
-                $"answer:{letter.Receipt.Id:N}",
+                $"answer:{receipt:N}",
                 MessageEntry.Result,
                 MessageEntry.Owner,
-                letter.Key.OpenPhone(phone.Id, phone.Number),
+                key.OpenPhone(phone.Id, phone.Number),
                 SmsPolicy.Control,
                 SmsPolicy.Control,
                 now,

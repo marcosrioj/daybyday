@@ -11,6 +11,7 @@ import { Dialog, SearchField, Skeleton } from "../../shared/ui/controls";
 import { useCalendar } from "../planning/calendar-data";
 import { useTasks } from "../planning/tasks";
 import {
+  firstOf,
   ItemIcon,
   itemKey,
   itemsOf,
@@ -104,15 +105,7 @@ const suggested = 5;
 
 // The tasks and events of one conversation. Without words it offers what changed last and what comes next, because a
 // message is most often about one of these.
-export function LinkItems({
-  thread,
-  person,
-  close,
-}: {
-  thread: SmsThreadSummary;
-  person: string;
-  close: () => void;
-}) {
+export function LinkItems({ thread, close }: { thread: SmsThreadSummary; close: () => void }) {
   const { api } = useSession();
   const { zone } = useLocale();
   const { link, linked, error } = useLinking();
@@ -159,8 +152,9 @@ export function LinkItems({
   const offered = new Set([...latest, ...next].map(itemKey));
   // Something that the user found with words is still there when they clear them.
   const added = thread.links.filter((item) => isNew(item) && !offered.has(itemKey(item)));
+  const began = firstOf(thread);
   const row = (item: About) => {
-    const first = itemKey(item) === itemKey(thread);
+    const first = !!began && itemKey(item) === itemKey(began);
     return (
       <Choice
         key={itemKey(item)}
@@ -185,8 +179,8 @@ export function LinkItems({
     <Dialog title="Link tasks and events" close={close}>
       <div className="stack">
         <p>
-          The conversation with {person} shows on each task and event that you check. Every check is
-          saved at once, and nothing is sent.
+          This conversation shows on each task and event that you check. Every check is saved at
+          once, and nothing is sent.
         </p>
         <SearchField
           focus={searchFirst()}
@@ -267,7 +261,8 @@ export function LinkConversations({ item, close }: { item: SmsItem; close: () =>
             <Choices title="Conversations">
               {threads.map((thread) => {
                 const items = itemsOf(thread);
-                const first = itemKey(thread) === here;
+                const began = firstOf(thread);
+                const first = !!began && itemKey(began) === here;
                 return (
                   <Choice
                     key={thread.id}
@@ -288,7 +283,9 @@ export function LinkConversations({ item, close }: { item: SmsItem; close: () =>
                       <small>
                         {first
                           ? `The conversation began with this ${kind}.`
-                          : "About " + items.map(itemTitle).join(", ")}
+                          : items.length
+                            ? "About " + items.map(itemTitle).join(", ")
+                            : "About no task or event yet."}
                         {thread.state === "closed" && " Closed."}
                       </small>
                     </span>

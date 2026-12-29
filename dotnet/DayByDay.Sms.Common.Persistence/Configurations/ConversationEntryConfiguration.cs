@@ -15,6 +15,7 @@ internal sealed class ConversationEntryConfiguration : IEntityTypeConfiguration<
                 "(kind = 'personal' AND participant_id IS NULL) OR (kind = 'guest' AND participant_id IS NOT NULL)"
             );
             table.HasCheckConstraint("conversations_item_kind", "item_kind IN ('task', 'event')");
+            table.HasCheckConstraint("conversations_item", "(item_kind IS NULL) = (item_id IS NULL)");
             table.HasCheckConstraint("conversations_state", "state IN ('open', 'closed')");
         });
         builder.HasKey(row => row.Id).HasName("conversations_pkey");
@@ -50,7 +51,7 @@ internal sealed class ConversationEntryConfiguration : IEntityTypeConfiguration<
             .HasForeignKey(row => row.AssignmentId)
             .HasConstraintName("conversations_assignment_fkey")
             .OnDelete(DeleteBehavior.Restrict);
-        // One open conversation for a person and an item. The user's own one has no participant.
+        // One open conversation for a person and an item, and one free one. The user's own ones have no participant.
         builder
             .HasIndex(row => new
             {

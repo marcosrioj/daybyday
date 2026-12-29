@@ -175,9 +175,9 @@ This lets each person turn on email sorting. It needs [section 5](#5-open-it-to-
 
 ## 8. Send text messages (optional)
 
-People can get a [reminder by SMS](integrations/sms.md), answer it, and text somebody about a task or an event. Text messages are off until an admin turns them on.
+People can get a [reminder by SMS](integrations/sms.md), answer it, text somebody about a task or an event, and see what anybody texts to their service number. Text messages are off until an admin turns them on.
 
-**To try them, skip this section.** Set `ENV_SMS_MODE` to `simulation` under [**Admin → SMS**](https://localhost:7443/#/admin/sms) and follow the [first stage](operations/sms.md#turn-it-on-in-stages). No message leaves the computer, and it needs no account, no number and no tunnel. OpenAI gets the replies you try only if you [let it read them](integrations/sms.md#your-own-words-with-openai).
+**To try them, skip this section.** Set `ENV_SMS_MODE` to `simulation` under [**Admin → SMS**](https://localhost:7443/#/admin/sms) and follow the [first stage](operations/sms.md#turn-it-on-in-stages). No message leaves the computer, and it needs no account, no number and no tunnel. OpenAI gets the texts you try only if you [let it read them](integrations/sms.md#your-own-words-with-openai).
 
 Real messages need [section 5](#5-open-it-to-other-devices-optional), a paid Twilio account and one Canadian number for each person who uses them. Read [what the rules say](integrations/sms.md#before-live-use) before you buy anything, and ask Twilio's support in writing which registration a Canadian local number needs for appointment messages inside Canada. Keep the answer.
 

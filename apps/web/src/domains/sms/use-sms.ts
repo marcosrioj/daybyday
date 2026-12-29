@@ -30,6 +30,10 @@ export function useMoney() {
     });
 }
 
+// The service number as a phone shows it.
+export const shownNumber = (number: string) =>
+  number.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "+1 $1-$2-$3");
+
 export const smsSettingsPath = ["integrations", "sms"];
 export const threadPath = (id: string) => ["view", id];
 

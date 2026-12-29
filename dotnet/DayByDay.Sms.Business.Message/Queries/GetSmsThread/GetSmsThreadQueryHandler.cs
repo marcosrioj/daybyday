@@ -38,6 +38,7 @@ internal sealed class GetSmsThreadQueryHandler(
             (await views.Threads(db, key, [thread], ct))[0],
             await views.Messages(db, key, newest, ct),
             rows.Length > newest.Length,
+            await views.Number(db, key, thread, ct),
             await Problem(db, key, thread, ct),
             thread.ExpiresUtc
         );
@@ -59,7 +60,8 @@ internal sealed class GetSmsThreadQueryHandler(
         {
             return "closed";
         }
-        if (await threads.About(db, thread, ct) is not { } item)
+        var item = await threads.About(db, thread, ct);
+        if (item == null && thread.ItemKind != null)
         {
             return "item_removed";
         }

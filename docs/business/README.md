@@ -31,7 +31,7 @@ A question has 1–500 characters, an answer up to 8,000 and at most 12 tags. A 
 
 - **An account** under **Settings → Integrations** copies tasks and events both ways. [How sync works](../integrations/README.md#two-way-sync).
 - **Mail** can become tasks and events, and assistants can read and send it if allowed. [Mail](../integrations/mail.md).
-- **Your phone** can get reminders by SMS and answer them, and you can text somebody about a task or an event, when an admin offers it. You answer with one word, or in your own words when you let OpenAI read them. Connect the phone under **Settings → Integrations → SMS**. The conversations are under **Messages** and on each task and event that they are about. [Text messages](../integrations/sms.md).
+- **Your phone** can get reminders by SMS and answer them, and you can text somebody about a task or an event, when an admin offers it. You answer with one word, or in your own words when you let OpenAI read them. Whatever anybody texts to your service number shows as well. When you allow it, OpenAI makes a task or an event of a text, or links it to one, and suggests a change that you confirm with one tap. Connect the phone under **Settings → Integrations → SMS**. The conversations are under **Messages** and on each task and event that they are about. [Text messages](../integrations/sms.md).
 - **An assistant** connects at your own address under **Settings → MCP access**. There you say for each one whether DayByDay is your central memory, and write rules for all of them. After a no, DayByDay asks again in 30 days, or when you choose. A yes is not asked again. [MCP](../integrations/mcp.md).
 
 ## Check what changed

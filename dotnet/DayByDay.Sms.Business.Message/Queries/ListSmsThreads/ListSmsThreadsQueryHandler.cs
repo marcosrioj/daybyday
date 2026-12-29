@@ -94,7 +94,7 @@ internal sealed class ListSmsThreadsQueryHandler(SmsStore store, SmsItems items,
             return [];
         }
         var names = await db.Participants.AsNoTracking().Where(row => row.Number != "").ToArrayAsync(ct);
-        var people = names.Where(row => Has(SmsViews.Label(key, row))).Select(row => row.Id).ToHashSet();
+        var people = names.Where(row => Has(views.Label(key, row))).Select(row => row.Id).ToHashSet();
         var ids = rows.Select(row => row.Id).ToArray();
         var texts = await db
             .Messages.Where(row => row.ConversationId != null && ids.Contains(row.ConversationId.Value))
@@ -104,15 +104,17 @@ internal sealed class ListSmsThreadsQueryHandler(SmsStore store, SmsItems items,
                 row.Id,
                 Thread = row.ConversationId!.Value,
                 row.Body,
+                row.Direction,
+                row.Kind,
             })
             .Take(MaxSearchedTexts)
             .ToArrayAsync(ct);
         var said = texts
-            .Where(row => Has(key.OpenBody(row.Id, row.Body)))
+            .Where(row => Has(views.Text(key, row.Id, row.Body, row.Direction, row.Kind)))
             .Select(row => row.Thread)
             .ToHashSet();
         // A renamed record is found by its present title and by the one that the messages were about.
-        var titles = await items.Titles(rows.Select(row => (row.ItemKind, row.ItemId)), ct);
+        var titles = await views.Titles(rows, ct);
         var linked = await items.Linked(db, ids, ct);
         return
         [
@@ -120,7 +122,7 @@ internal sealed class ListSmsThreadsQueryHandler(SmsStore store, SmsItems items,
                 said.Contains(row.Id)
                 || (row.ParticipantId is { } person && people.Contains(person))
                 || Has(key.OpenTitle(row.Id, row.Title))
-                || (titles.GetValueOrDefault((row.ItemKind, row.ItemId)) is { } item && Has(item.Title))
+                || (titles.GetValueOrDefault(row.Id) is { } item && Has(item.Title))
                 || linked[row.Id].Any(link => Has(link.Title))
             ),
         ];

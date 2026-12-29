@@ -2,7 +2,9 @@ namespace DayByDay.Sms.Common.Persistence.Entities;
 
 // One user, at most one participant, one number and the task, event or occurrence with which it began. The title and the time
 // are a copy of what the messages were about. Facts is a digest of the time and the title, which tells whether they changed
-// since. The user can link more of them to a conversation with a participant, as a LinkEntry each.
+// since. More of them can be linked to a conversation, as a LinkEntry each.
+// A free conversation began with a text that was about none of them: somebody wrote to the service number first, or the user
+// did. It has no item, no title and no facts.
 public sealed class ConversationEntry
 {
     public const string Personal = "personal";
@@ -17,8 +19,8 @@ public sealed class ConversationEntry
     public required string Kind { get; init; }
     public Guid? ParticipantId { get; init; }
     public Guid AssignmentId { get; init; }
-    public required string ItemKind { get; init; }
-    public required string ItemId { get; init; }
+    public string? ItemKind { get; init; }
+    public string? ItemId { get; init; }
     public required string Title { get; set; }
     public DateTimeOffset? StartUtc { get; set; }
     public DateOnly? ItemDate { get; set; }
@@ -26,7 +28,8 @@ public sealed class ConversationEntry
     public required string State { get; set; }
     public DateTimeOffset? ConfirmedUtc { get; set; }
 
-    // When the first message with the sender and the opt-out words was accepted. Until then every message carries them.
+    // When the first message of the user was accepted, or when the other person wrote first. Before that the next message
+    // still invites.
     public DateTimeOffset? IntroducedUtc { get; set; }
     public bool NeedsReview { get; set; }
     public int Unread { get; set; }

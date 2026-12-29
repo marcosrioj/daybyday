@@ -1,3 +1,5 @@
+using System.Text.Json;
+using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Models.Sms.Constants;
 using DayByDay.Models.Sms.Dtos.Sms;
 using DayByDay.Security.Common.Domain;
@@ -13,10 +15,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Projections;
 
-// Opens rows with the key of their user and gives them the form that a page and an assistant see, with the phones masked.
+// Opens rows with the key of their user and gives them the form that a page and an assistant see, with the phones masked. The
+// number of somebody without a name is whole on the page, because the user has to know who wrote. An assistant gets neither
+// that nor a text with a code.
 internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
 {
     private const int MaxLastText = 160;
+
+    private bool ForUser => store.Source == "web";
 
     public async Task<SmsMessageDto[]> Messages(
         SmsDbContext db,
@@ -26,6 +32,7 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
     )
     {
         var names = await Names(db, key, [.. rows.Select(row => row.ParticipantId)], ct);
+        var effects = await Effects(key, rows, ct);
         return
         [
             .. rows.Select(row => new SmsMessageDto(
@@ -35,7 +42,7 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
                 row.Leg,
                 Name(names, row.ParticipantId),
                 row.Kind,
-                key.OpenBody(row.Id, row.Body),
+                Text(key, row.Id, row.Body, row.Direction, row.Kind),
                 row.State,
                 row.Reason,
                 row.Segments,
@@ -45,6 +52,7 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
                 row.Source,
                 row.Agent,
                 row.NeedsReview,
+                effects.GetValueOrDefault(row.Id),
                 row.Version,
                 row.CreatedUtc,
                 row.AcceptedUtc,
@@ -52,6 +60,73 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
             )),
         ];
     }
+
+    // The words of a message as this reader may see them. A notice repeats what a person wrote.
+    public string Text(UserKey key, Guid id, string body, string direction, string kind)
+    {
+        var text = key.OpenBody(id, body);
+        return ForUser || (direction == MessageEntry.Out && kind != MessageEntry.Notification)
+            ? text
+            : CodeRules.Hide(text);
+    }
+
+    // What OpenAI suggested because of this message, or null.
+    public static SortingRules.Proposal? Proposal(UserKey key, MessageEntry row) =>
+        row.Proposal == null
+            ? null
+            : JsonSerializer.Deserialize<SortingRules.Proposal>(key.OpenProposal(row.Id, row.Proposal));
+
+    private async Task<Dictionary<Guid, SmsEffectDto>> Effects(
+        UserKey key,
+        IReadOnlyList<MessageEntry> rows,
+        CancellationToken ct
+    )
+    {
+        var named = rows.Where(row => row.Effect != null).ToArray();
+        var titles = await items.Titles(named.Select(row => (row.ItemKind!, row.ItemId!)), ct);
+        var effects = new Dictionary<Guid, SmsEffectDto>();
+        foreach (var row in named)
+        {
+            var item = titles.GetValueOrDefault((row.ItemKind!, row.ItemId!));
+            var effect = new SmsEffectDto(
+                row.Effect!,
+                row.ItemKind!,
+                row.ItemId!,
+                item?.Title,
+                item?.StartUtc,
+                item?.EndUtc,
+                item?.Date,
+                null,
+                null
+            );
+            effects[row.Id] =
+                Proposal(key, row) is { } change
+                && await items.Find(row.ItemKind, row.ItemId, ct) is { } record
+                    ? Suggested(effect, change, record)
+                    : effect;
+        }
+        return effects;
+    }
+
+    // Somebody can make the change in DayByDay instead. Then nothing waits for a decision any more.
+    private static SmsEffectDto Suggested(SmsEffectDto effect, SortingRules.Proposal change, SmsItem item) =>
+        change.IsMet(item)
+            ? effect with
+            {
+                Outcome = MessageEntry.Applied,
+            }
+            : effect with
+            {
+                Location = item.Location,
+                Change = new(
+                    item.Version,
+                    change.StartUtc,
+                    change.EndUtc,
+                    change.Date,
+                    change.Location,
+                    change.Note
+                ),
+            };
 
     public async Task<SmsThreadSummaryDto[]> Threads(
         SmsDbContext db,
@@ -61,7 +136,8 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
     )
     {
         var ids = rows.Select(row => row.Id).ToArray();
-        // What the two people said comes before the notices about it to the user's own phone.
+        // What the two people said comes before the notices about it to the user's own phone, and what the user wrote before
+        // the answer of DayByDay to it.
         var last = await db
             .Messages.AsNoTracking()
             .Where(row => row.ConversationId != null && ids.Contains(row.ConversationId.Value))
@@ -69,13 +145,14 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
             .Select(group =>
                 group
                     .OrderByDescending(row => row.Leg == MessageEntry.Participant)
+                    .ThenBy(row => row.Kind == MessageEntry.Result)
                     .ThenByDescending(row => row.CreatedUtc)
                     .ThenByDescending(row => row.Id)
                     .First()
             )
             .ToArrayAsync(ct);
         var names = await Names(db, key, [.. rows.Select(row => row.ParticipantId)], ct);
-        var titles = await items.Titles(rows.Select(row => (row.ItemKind, row.ItemId)), ct);
+        var titles = await Titles(rows, ct);
         var linked = await items.Linked(db, ids, ct);
         var newest = last.ToDictionary(row => row.ConversationId!.Value);
         return
@@ -83,14 +160,14 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
             .. rows.Select(row =>
             {
                 var found = newest.TryGetValue(row.Id, out var message);
-                var item = titles.GetValueOrDefault((row.ItemKind, row.ItemId));
+                var item = titles.GetValueOrDefault(row.Id);
                 return new SmsThreadSummaryDto(
                     row.Id,
                     row.Kind,
                     row.ItemKind,
                     row.ItemId,
-                    item?.Title ?? key.OpenTitle(row.Id, row.Title),
-                    item == null,
+                    row.ItemKind == null ? null : item?.Title ?? key.OpenTitle(row.Id, row.Title),
+                    item == null && row.ItemKind != null,
                     item == null ? row.StartUtc : item.StartUtc,
                     item?.Date,
                     [
@@ -110,12 +187,27 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
                     row.ConfirmedUtc,
                     row.NeedsReview,
                     row.Unread,
-                    found ? Short(key.OpenBody(message!.Id, message.Body)) : null,
+                    found
+                        ? Short(Text(key, message!.Id, message.Body, message.Direction, message.Kind))
+                        : null,
                     found ? message!.State : null,
                     row.UpdatedUtc
                 );
             }),
         ];
+    }
+
+    // The items with which these conversations began, as they are now, by conversation. A deleted one is missing.
+    public async Task<Dictionary<Guid, RecordSummaryDto>> Titles(
+        IReadOnlyList<ConversationEntry> rows,
+        CancellationToken ct
+    )
+    {
+        var about = rows.Where(row => row.ItemKind != null).ToArray();
+        var titles = await items.Titles(about.Select(row => (row.ItemKind!, row.ItemId!)), ct);
+        return about
+            .Where(row => titles.ContainsKey((row.ItemKind!, row.ItemId!)))
+            .ToDictionary(row => row.Id, row => titles[(row.ItemKind!, row.ItemId!)]);
     }
 
     // The participants with what allows a message to each of them from the present number.
@@ -185,12 +277,14 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
                     return new SmsParticipantDto(
                         row.Id,
                         key.OpenName(row.Id, row.Name),
+                        Label(key, row),
                         PhoneRules.Mask(key.OpenNumber(row.Id, row.Number)),
                         row.Language,
                         permission == Permission.Consent,
                         permission == Permission.Responsibility,
                         permission == Permission.Declined,
                         optedOut && optOut.Active,
+                        row.BlockedUtc != null,
                         consent == null ? null : Consent(key, consent),
                         row.Version
                     );
@@ -235,18 +329,34 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
             row.Forwarding,
             row.Previews,
             row.Reading,
+            row.Sorting,
             responsibleSince,
             row.PausedUtc != null,
             suppressed,
             row.Version
         );
 
-    // The name of a person, or their masked number when the user gave none.
-    public static string Label(UserKey key, ParticipantEntry row) =>
-        ParticipantRules.Label(key.OpenName(row.Id, row.Name), key.OpenNumber(row.Id, row.Number));
+    // The name of a person, or their number when nobody gave one.
+    public string Label(UserKey key, ParticipantEntry row) =>
+        ParticipantRules.Label(key.OpenName(row.Id, row.Name), key.OpenNumber(row.Id, row.Number), ForUser);
+
+    // The whole number of the person in a conversation, or null when an assistant asks or it is gone.
+    public async Task<string?> Number(
+        SmsDbContext db,
+        UserKey key,
+        ConversationEntry thread,
+        CancellationToken ct
+    ) =>
+        ForUser
+        && await db
+            .Participants.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.Id == thread.ParticipantId, ct)
+            is { Number.Length: > 0 } person
+            ? PhoneRules.Show(key.OpenNumber(person.Id, person.Number))
+            : null;
 
     // A person who left the list long ago has neither a name nor a number any more.
-    private static Task<Dictionary<Guid, string>> Names(
+    private Task<Dictionary<Guid, string>> Names(
         SmsDbContext db,
         UserKey key,
         Guid?[] people,

@@ -4,9 +4,12 @@ using DayByDay.Sms.Business.Message.BusinessRules;
 using DayByDay.Sms.Business.Message.Commands.AnswerBySms;
 using DayByDay.Sms.Business.Message.Commands.CompleteBySms;
 using DayByDay.Sms.Business.Message.Commands.ControlSms;
+using DayByDay.Sms.Business.Message.Commands.NoteBySms;
 using DayByDay.Sms.Business.Message.Commands.SnoozeBySms;
+using DayByDay.Sms.Business.Message.Commands.SortSms;
 using DayByDay.Sms.Business.Message.Commands.WriteBySms;
 using DayByDay.Sms.Business.Message.Persistence;
+using DayByDay.Sms.Business.Message.Provider;
 using DayByDay.Sms.Business.Message.Receive;
 using DayByDay.Sms.Common.Persistence.DbContext;
 using MediatR;
@@ -21,12 +24,15 @@ namespace DayByDay.Sms.Business.Message.Commands.ApplySmsReceipt;
 // 3. OpenAI reads the person's own words, when the user turned that on. It only points to one of the things that the text
 //    can be about, and this code and the handler of the action check that.
 // 4. When it is still not certain, nothing is done with a text of the user. A text of another person stays in the
-//    conversation in which the user wrote to them last, where it can reach nobody but the user.
+//    conversation in which the user wrote to them last, or in a free one, where it can reach nobody but the user.
+// 5. When the user turned that on, OpenAI then looks for a task or an event in the text. A text of the user that answers
+//    nothing is a note for that.
 internal sealed class ApplySmsReceiptCommandHandler(
     SmsStore store,
     SmsReceipts receipts,
     SmsMatters matters,
     SmsLedger ledger,
+    SmsPolicy policy,
     IOpenAiService openai,
     ISender sender,
     ILogger<ApplySmsReceiptCommandHandler> logger,
@@ -36,8 +42,8 @@ internal sealed class ApplySmsReceiptCommandHandler(
     // OpenAI reads at most this many texts of one user in a day, so nobody can run up its cost by writing.
     private const int ReadingsPerDay = 200;
 
-    // What to do with a text, or the reason why nothing is done.
-    private sealed record Decision(IRequest<bool>? Next, string Problem = "unclear");
+    // What to do with a text, or the reason why nothing is done. Sort says that it can belong in the planner.
+    private sealed record Decision(IRequest<bool>? Next, string Problem = "unclear", bool Sort = false);
 
     public async Task<bool> Handle(ApplySmsReceiptCommand command, CancellationToken ct)
     {
@@ -55,9 +61,24 @@ internal sealed class ApplySmsReceiptCommandHandler(
         }
         var found = await matters.Find(db, letter, ct);
         var decision = found.User ? await User(letter, found, ct) : await Person(letter, found, ct);
-        return decision.Next == null
-            ? await SetAside(db, command.ReceiptId, decision.Problem, ct)
-            : await sender.Send(decision.Next, ct);
+        if (
+            decision is { Next: null, Problem: "unclear" or "nothing_waits" or "closed" }
+            && found.Sorting
+            && policy.ActionsOn
+            && ReplyRules.Read(letter.Payload.Text) == null
+        )
+        {
+            decision = new(new NoteBySmsCommand(command.ReceiptId), Sort: true);
+        }
+        var handled =
+            decision.Next == null
+                ? await SetAside(db, command.ReceiptId, decision.Problem, ct)
+                : await sender.Send(decision.Next, ct);
+        if (handled && decision.Sort && found.Sorting)
+        {
+            await sender.Send(new SortSmsCommand(command.ReceiptId), ct);
+        }
+        return handled;
     }
 
     private async Task<Decision> User(SmsReceipts.Letter letter, SmsMatters.Found found, CancellationToken ct)
@@ -128,12 +149,12 @@ internal sealed class ApplySmsReceiptCommandHandler(
         CancellationToken ct
     )
     {
-        if (found.Matters.FirstOrDefault(matter => !matter.Closed) is not { } last)
-        {
-            return new(null, "closed");
-        }
         var id = letter.Receipt.Id;
         var text = letter.Payload.Text;
+        if (found.Matters.FirstOrDefault(matter => !matter.Closed) is not { } last)
+        {
+            return new(new WriteBySmsCommand(id, null, false), Sort: true);
+        }
         if (ReplyRules.Read(text) is { Word: ReplyRules.Confirm } && MatterRules.Confirms(found.Matters))
         {
             return new(new WriteBySmsCommand(id, new(last.ThreadId), true));
@@ -142,6 +163,7 @@ internal sealed class ApplySmsReceiptCommandHandler(
         if (
             found.Reading
             && text.Length > 0
+            && !CodeRules.Has(text)
             && (found.Matters.Count > 1 || last is { Open: true, Timed: true })
             && (await Read(letter, found, found.Matters, ct)).Reading is { } reading
             && ReadingRules.Find(reading, found.Matters) is { Closed: false } matter
@@ -149,10 +171,11 @@ internal sealed class ApplySmsReceiptCommandHandler(
         {
             var confirms = reading.Action == ReadingRules.Confirm && matter is { Open: true, Timed: true };
             return new(
-                new WriteBySmsCommand(id, new(matter.ThreadId, Read: confirms || matter != last), confirms)
+                new WriteBySmsCommand(id, new(matter.ThreadId, Read: confirms || matter != last), confirms),
+                Sort: !confirms
             );
         }
-        return new(new WriteBySmsCommand(id, new(last.ThreadId), false));
+        return new(new WriteBySmsCommand(id, new(last.ThreadId), false), Sort: true);
     }
 
     // What OpenAI understood, or the reason why it did not read the text. A request that failed is not made again, because it

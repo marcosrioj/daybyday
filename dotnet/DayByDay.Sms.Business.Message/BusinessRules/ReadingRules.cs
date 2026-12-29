@@ -23,9 +23,6 @@ internal static class ReadingRules
     internal const string UserVersion = "sms_user_v2";
     internal const string PersonVersion = "sms_person_v2";
 
-    // Enough of an earlier message to know what it was about.
-    private const int MaxSaid = 300;
-
     // The last ones that the user linked. They are only a hint, so a long list does not grow the request.
     private const int MaxLinked = 5;
 
@@ -103,7 +100,7 @@ internal static class ReadingRules
     )
     {
         var input = new StringBuilder()
-            .Append(CultureInfo.InvariantCulture, $"Current time: {Local(sent, zone)}\n")
+            .Append(CultureInfo.InvariantCulture, $"Current time: {PromptText.Local(sent, zone)}\n")
             .Append(CultureInfo.InvariantCulture, $"Time zone: {zone.Id}\n\nEntries:\n\"\"\"\n");
         for (var index = 0; index < matters.Count; index++)
         {
@@ -111,24 +108,26 @@ internal static class ReadingRules
             input
                 .Append(CultureInfo.InvariantCulture, $"{index + 1}. ")
                 .Append(
-                    matter.Reminder ? "Reminder" : $"Conversation with {Quoted(Name(matter.Person, user))}"
+                    matter.Reminder
+                        ? "Reminder"
+                        : $"Conversation with {PromptText.Quoted(Name(matter.Person, user))}"
                 )
-                .Append(" about the ")
-                .Append(matter.IsTask ? "task " : "event ")
-                .Append(Quoted(matter.Title))
-                .Append(matter.When == "" ? "" : $", {matter.When}")
+                .Append(matter.Free ? "" : About(matter))
                 .Append(matter.Linked.Count == 0 ? "" : $". Also linked: {Linked(matter.Linked)}")
-                .Append(CultureInfo.InvariantCulture, $". Last sent: {Local(matter.SentUtc, zone)}\n");
+                .Append(
+                    CultureInfo.InvariantCulture,
+                    $". Last sent: {PromptText.Local(matter.SentUtc, zone)}\n"
+                );
             foreach (var line in matter.Said)
             {
                 input
                     .Append("   ")
                     .Append(line.ByUser ? "User: " : "Person: ")
-                    .Append(Said(line.Text))
+                    .Append(PromptText.Line(line.Text))
                     .Append('\n');
             }
         }
-        input.Append("\"\"\"\n\nText message:\n\"\"\"\n").Append(Plain(text)).Append("\n\"\"\"\n");
+        input.Append("\"\"\"\n\nText message:\n\"\"\"\n").Append(PromptText.Plain(text)).Append("\n\"\"\"\n");
         return new(
             OpenAiUse.Sms,
             user ? UserInstructions : PersonInstructions,
@@ -201,8 +200,8 @@ internal static class ReadingRules
     // whole words, because then the model wrote something itself.
     public static string? Quote(string text, string? words)
     {
-        var source = Plain(text);
-        var part = Plain(words ?? "").Trim();
+        var source = PromptText.Plain(text);
+        var part = PromptText.Plain(words ?? "").Trim();
         for (var start = 0; part.Length > 0 && start <= source.Length - part.Length; start++)
         {
             start = source.IndexOf(part, start, StringComparison.OrdinalIgnoreCase);
@@ -231,30 +230,17 @@ internal static class ReadingRules
         : user ? "somebody without a name"
         : "this person";
 
+    private static string About(MatterRules.Matter matter) =>
+        $" about the {(matter.IsTask ? "task" : "event")} {PromptText.Quoted(matter.Title)}"
+        + (matter.When == "" ? "" : $", {matter.When}");
+
     private static string Linked(IReadOnlyList<MatterRules.Link> links) =>
         string.Join(
             ", ",
-            links.TakeLast(MaxLinked).Select(link => (link.IsTask ? "task " : "event ") + Quoted(link.Title))
+            links
+                .TakeLast(MaxLinked)
+                .Select(link => (link.IsTask ? "task " : "event ") + PromptText.Quoted(link.Title))
         );
-
-    private static string Quoted(string text) => $"\"{Said(text)}\"";
-
-    private static string Said(string text)
-    {
-        var line = Plain(text).ReplaceLineEndings(" ");
-        return line.Length <= MaxSaid
-            ? line
-            : line[..(char.IsHighSurrogate(line[MaxSaid - 1]) ? MaxSaid - 1 : MaxSaid)] + "...";
-    }
-
-    // The quotes that enclose untrusted text never stand inside it.
-    private static string Plain(string text) =>
-        text.ReplaceLineEndings("\n").Replace("\"\"\"", "\" \" \"", StringComparison.Ordinal);
-
-    private static string Local(DateTimeOffset time, TimeZoneInfo zone) =>
-        TimeZoneInfo
-            .ConvertTime(time, zone)
-            .ToString("yyyy-MM-dd HH:mm (dddd)", CultureInfo.InvariantCulture);
 
     private static int? Number(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null

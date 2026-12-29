@@ -2,7 +2,7 @@ using DayByDay.Models.Sms.Dtos.Sms;
 
 namespace DayByDay.Sms.Business.Message.Abstractions;
 
-// Text messages of one user: their phone, their participants and their conversations about tasks and events.
+// Text messages of one user: their phone, their participants and their conversations.
 public interface ISmsService
 {
     Task<SmsStatusDto> Status(CancellationToken ct);
@@ -23,6 +23,7 @@ public interface ISmsService
 
     Task<bool> UpdateParticipant(Guid id, SmsParticipantUpdateRequestDto request, CancellationToken ct);
     Task<bool> RemoveParticipant(Guid id, CancellationToken ct);
+    Task<bool> BlockParticipant(Guid id, SmsBlockRequestDto request, CancellationToken ct);
     Task<SmsConsentDto[]> Consents(Guid participantId, CancellationToken ct);
     Task<Guid> RecordConsent(Guid participantId, SmsConsentRequestDto request, CancellationToken ct);
 
@@ -39,6 +40,7 @@ public interface ISmsService
     Task<SmsSendResultDto> Reply(Guid id, SmsReplyRequestDto request, CancellationToken ct);
     Task<SmsReviewPageDto> Reviews(int offset, int limit, CancellationToken ct);
     Task<bool> ReviewMessage(Guid id, CancellationToken ct);
+    Task<bool> DecideSuggestion(Guid messageId, SmsSuggestionRequestDto request, CancellationToken ct);
     Task<SmsDeliveryDto> Delivery(Guid messageId, CancellationToken ct);
 
     Task<SmsDraftResultDto> CreateDraft(SmsDraftRequestDto request, CancellationToken ct);

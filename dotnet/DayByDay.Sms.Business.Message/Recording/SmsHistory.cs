@@ -13,8 +13,9 @@ internal sealed class SmsHistory(IChangeLog log)
     // Changes of the user's phone and participants belong to no record of the planner.
     public const string Settings = "sms";
 
-    public Task Record(string action, SmsItem item, string field, string? before, string? after) =>
-        log.Record(action, item.Target, new FieldChange(field, before, after));
+    // Item is null for a message of a free conversation.
+    public Task Record(string action, SmsItem? item, string field, string? before, string? after) =>
+        log.Record(action, item?.Target ?? Settings, new FieldChange(field, before, after));
 
     public Task Record(string action, string field, string? before, string? after) =>
         log.Record(action, Settings, new FieldChange(field, before, after));

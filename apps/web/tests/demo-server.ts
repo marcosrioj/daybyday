@@ -48,8 +48,17 @@ export async function demoServer(page: Page, today: string, options?: { messages
       const saved = await send("planning/tasks/" + id, "PUT", { ...task, title });
       if (!saved.ok) throw new Error("The sample task was not renamed.");
     },
+    async event(id: string): Promise<CalendarRecord> {
+      return (await send("planning/calendar/" + id)).json();
+    },
+    // Another tab writes the description of an event, so its version is a new one.
+    async describeEvent(id: string, description: string) {
+      const event = await this.event(id);
+      const saved = await send("planning/calendar/" + id, "PUT", { ...event, description });
+      if (!saved.ok) throw new Error("The sample event was not changed.");
+    },
     async deleteEvent(id: string) {
-      const { etag }: CalendarRecord = await (await send("planning/calendar/" + id)).json();
+      const { etag } = await this.event(id);
       const gone = await send("planning/calendar/" + id, "DELETE", undefined, { "If-Match": etag });
       if (!gone.ok) throw new Error("The sample event was not deleted.");
     },

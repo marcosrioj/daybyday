@@ -16,6 +16,15 @@ internal sealed class MessageEntryConfiguration : IEntityTypeConfiguration<Messa
                 "messages_state",
                 "state IN ('draft', 'pending', 'accepted', 'sent', 'delivered', 'failed', 'expired', 'suppressed', 'unknown', 'cancelled', 'received')"
             );
+            table.HasCheckConstraint(
+                "messages_effect",
+                "effect IN ('created', 'linked', 'suggested', 'applied', 'dismissed')"
+            );
+            table.HasCheckConstraint("messages_item_kind", "item_kind IN ('task', 'event')");
+            table.HasCheckConstraint(
+                "messages_item",
+                "(effect IS NULL) = (item_id IS NULL) AND (item_kind IS NULL) = (item_id IS NULL)"
+            );
         });
         builder.HasKey(row => row.Id).HasName("messages_pkey");
         builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
@@ -37,6 +46,10 @@ internal sealed class MessageEntryConfiguration : IEntityTypeConfiguration<Messa
         builder.Property(row => row.Source).HasColumnName("source").HasMaxLength(8);
         builder.Property(row => row.Agent).HasColumnName("agent").HasMaxLength(80);
         builder.Property(row => row.NeedsReview).HasColumnName("needs_review");
+        builder.Property(row => row.Effect).HasColumnName("effect").HasMaxLength(16);
+        builder.Property(row => row.ItemKind).HasColumnName("item_kind").HasMaxLength(8);
+        builder.Property(row => row.ItemId).HasColumnName("item_id").HasMaxLength(64);
+        builder.Property(row => row.Proposal).HasColumnName("proposal").HasColumnType("text");
         builder.Property(row => row.Version).HasColumnName("version").IsConcurrencyToken();
         builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");
         builder.Property(row => row.UpdatedUtc).HasColumnName("updated_utc");

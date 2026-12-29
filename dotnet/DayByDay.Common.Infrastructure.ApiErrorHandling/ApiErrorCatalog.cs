@@ -209,6 +209,11 @@ public static class ApiErrorCatalog
             ),
             "sms_conversation_missing" => new(NotFound, "Text conversation not found.", api.Details),
             "sms_draft_missing" => new(NotFound, "Text message draft not found.", api.Details),
+            "sms_suggestion_closed" => new(
+                conflict,
+                "The user already decided about this suggested change.",
+                api.Details
+            ),
             var code when SmsReason(code, api) is { } reason => new(
                 MessageBlocked,
                 $"Nothing was sent. {SmsRule(reason)}",
@@ -289,6 +294,8 @@ public static class ApiErrorCatalog
                 "The participant never agreed to messages, so the message needs words of its own. Ask the user what to write.",
             "not_enabled" => "An admin has not turned on messages of this kind.",
             "country" => "Messages to this number are not allowed.",
+            "sends_only" => "This sender is a company's short code or name. It takes no answers by text.",
+            "person_blocked" => "The user blocked this person. Only the user can end that, in DayByDay.",
             "too_long" => "The message needs too many segments. Shorten it.",
             _ => "Read sms_status for what is missing.",
         };

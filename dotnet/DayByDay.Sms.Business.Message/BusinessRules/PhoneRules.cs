@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Sms.Constants;
 
 namespace DayByDay.Sms.Business.Message.BusinessRules;
@@ -134,11 +135,42 @@ internal static class PhoneRules
     public static bool IsFictional(string number) =>
         number.Length == 12 && number.AsSpan(5, 5).SequenceEqual("55501");
 
-    // The number with only its last four digits, for every place that does not send to it.
+    // A sender that somebody types into simulation: a fictional number, or a short code or a name such as a company uses.
+    public static string Simulated(string raw)
+    {
+        var text = raw.Trim();
+        return Normalize(text) is { } number && IsFictional(number) ? number
+            : text.Length is >= 3 and <= 11
+            && (text.All(char.IsAsciiDigit) ? text.Length <= 6 : text.Any(char.IsAsciiLetter))
+            && text.All(c => char.IsAsciiLetterOrDigit(c) || c == ' ')
+                ? text
+            : throw ApiErrorException.Rejected(
+                "invalid_sms",
+                "number",
+                "Use a number from 555-0100 to 555-0199 with an area code, or a name of 3 to 11 letters."
+            );
+    }
+
+    // Whether a text can go to it. A short code, and a name in the place of a number, belong to a company and only send.
+    public static bool IsPhone(string number) => number.StartsWith('+');
+
+    // The number with only its last four digits, for every place that does not send to it. What a company sends from says
+    // nothing about a person and stays as it is.
     public static string Mask(string number) =>
-        number.Length >= 8
-            ? $"+1 \u2022\u2022\u2022 \u2022\u2022\u2022 {number[^4..]}"
-            : "\u2022\u2022\u2022\u2022";
+        !IsPhone(number)
+            ? number.Length > 0
+                ? number
+                : "\u2022\u2022\u2022\u2022"
+            : IsNorthAmerican(number)
+                ? $"+1 \u2022\u2022\u2022 \u2022\u2022\u2022 {number[^4..]}"
+                : $"\u2022\u2022\u2022 \u2022\u2022\u2022 {number[^4..]}";
+
+    // The whole number as people here write it, for the user who has to know who wrote to them.
+    public static string Show(string number) =>
+        IsNorthAmerican(number) ? $"+1 {number[2..5]}-{number[5..8]}-{number[8..]}" : number;
+
+    private static bool IsNorthAmerican(string number) =>
+        number.Length == 12 && number.StartsWith("+1", StringComparison.Ordinal);
 
     private static bool InService(string area, DateOnly today) =>
         Canadian.Contains(area) || (Planned.TryGetValue(area, out var from) && today >= from);

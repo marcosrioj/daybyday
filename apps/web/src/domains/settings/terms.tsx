@@ -45,9 +45,10 @@ export function TermsOfService() {
         message to another person is yours: it carries your first and last name, and you alone
         answer for it. Text people who agreed to it in writing. If the installation also lets you
         text somebody who did not agree, that is your responsibility too: be able to say where you
-        found the number, and stop when they ask. Do not use text messages for marketing, for
-        personal chat or in an emergency. A text message can arrive late or not at all, and the
-        phone companies may charge you and the other person for it.
+        found the number, and stop when they ask. Write first only about a task or an event of
+        yours, and do not use text messages for marketing or in an emergency. A text message can
+        arrive late or not at all, and the phone companies may charge you and the other person for
+        it.
       </p>
       <h3>Connected services</h3>
       <p>
@@ -56,8 +57,9 @@ export function TermsOfService() {
       </p>
       <h3>Automatic suggestions</h3>
       <p>
-        Email sorting, the reading of replies by text and assistants use artificial intelligence and
-        can be wrong. Check dates, links and requests for payment before you act on them.
+        Email sorting, the reading of text messages and assistants use artificial intelligence and
+        can be wrong. Check dates, links and requests for payment before you act on them. Anybody
+        can text your service number, and the name or number of a sender can be forged.
       </p>
       <h3>Availability and responsibility</h3>
       <p>

@@ -11,6 +11,7 @@ from backup_checks import sql
 OWNER = "+14165550142"
 GUEST = "+16135550120"
 STRANGER = "+16045550133"
+VISITOR = "+17785550121"
 PASSCODE = "246810"
 
 
@@ -25,13 +26,14 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
         return request(path, status, data, method=method, **local)
 
     def wait(read, done, what):
-        # The worker looks every few seconds. The person can also ask for a look at once.
-        for _ in range(60):
+        # The worker looks every few seconds. The person can also ask for a look at once. One look a second leaves room for
+        # the other checks in the 600 requests that a person has in a minute.
+        for _ in range(40):
             value = read()
             if done(value):
                 return value
             change("sms/run", {})
-            time.sleep(0.5)
+            time.sleep(1)
         raise SystemExit(f"Text messages: {what} did not happen.")
 
     def letters(thread):
@@ -70,8 +72,9 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     phone = request("sms")["phone"]
     assert phone["maskedNumber"] == "+1 ••• ••• 0142"
     assert not any(phone[name] for name in ("reminders", "commands", "forwarding", "previews"))
-    names = ("version", "zone", "leadMinutes", "dayTime", "senderName", "reading", "paused")
-    assert phone["reading"] is False
+    names = ("version", "zone", "leadMinutes", "dayTime", "senderName")
+    names += ("reading", "sorting", "paused")
+    assert phone["reading"] is False and phone["sorting"] is False
     settings = {
         **{name: phone[name] for name in names},
         "quietFrom": "00:00",
@@ -83,6 +86,8 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     }
     # Other people read the first and last name of the person, so one word is not enough.
     change("sms/settings", {**settings, "senderName": "Pat"}, status=422, method="PUT")
+    # OpenAI adds nothing from a text that it may not read.
+    change("sms/settings", {**settings, "sorting": True}, status=422, method="PUT")
     change("sms/settings", settings, method="PUT")
     change("sms/settings", settings, status=409, method="PUT")
 
@@ -190,7 +195,8 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     change(simulate, {"text": "Could we do 3 pm?", "participantId": guest})
     assert "Reply with your answer" in text("owner", "Could we do 3 pm?")
     # Someone who counts on OpenAI also writes to DayByDay itself. Without it, as on this host, no text goes to a person.
-    reading = {**settings, "reading": True, "version": request("sms")["phone"]["version"]}
+    reading = {**settings, "reading": True, "sorting": True}
+    reading["version"] = request("sms")["phone"]["version"]
     change("sms/settings", reading, method="PUT")
     assert reason("tell Sam 3 pm works") == "openai_key_required"
     settings["version"] = request("sms")["phone"]["version"]
@@ -292,9 +298,39 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     text("owner", "When can you come?", asked)
     assert change("sms/preview", more)["problem"] is None
 
+    # Anybody can write to the number. It shows as about nothing, and rings the phone of nobody.
+    def free():
+        return [row for row in request("sms/threads")["items"] if row["itemId"] is None]
+
+    code = "Your sign-in code is 481516"
+    for words in ("Are you open today?", code):
+        change(simulate, {"text": words, "number": VISITOR})
+    (wrote,) = wait(free, lambda rows: rows and rows[0]["unread"] == 2, "a text of somebody new")
+    visitor = wrote["participantId"]
+    assert wrote["participant"] == "+1 778-555-0121" and not wrote["needsReview"]
+    assert [row["leg"] for row in letters(wrote["id"])] == ["participant"] * 2
+    # The person may answer. It needs neither a consent nor the responsibility for texting strangers.
+    answer = {"text": "Until six."}
+    preview = change("sms/preview", {**answer, "threadId": wrote["id"]})
+    assert preview["problem"] is None
+    change(f"sms/threads/{wrote['id']}/reply", {**answer, "approval": preview["approval"]})
+    text("participant", "Until six.", wrote["id"])
+    # Whoever is blocked reaches nobody, and is not told.
+    block = f"sms/participants/{visitor}/block"
+    change(block, {"blocked": True})
+    change(simulate, {"text": "Hello?", "number": VISITOR})
+    change(block, {"blocked": False})
+    change(simulate, {"text": "Hello again", "number": VISITOR})
+    rows = wait(free, lambda rows: len(rows) == 2, "a text after the block")
+    assert [row["lastText"] for row in rows] == ["Hello again", preview["text"]]
+
     # An assistant reads with its own permission and sends nothing without another one.
     assistant("sms:read")
     assert "3 pm works." in json.dumps(invoke("sms_get", {"threadId": thread}))
+    # It gets no whole number and no code of somebody else.
+    seen = json.dumps(invoke("sms_get", {"threadId": wrote["id"]}))
+    assert "Are you open today?" in seen
+    assert not any(private in seen for private in ("481516", "778-555", VISITOR[2:]))
     invoke("sms_send", status=403)
     invoke("sms_draft_create", status=403)
     invoke("tasks_list", status=403)
@@ -316,9 +352,12 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
             "Pat Sample",
             "Is the job still open",
             "What is next",
+            "Are you open",
+            "481516",
             OWNER[2:],
             GUEST[2:],
             STRANGER[2:],
+            VISITOR[2:],
         ):
             assert private not in rows, (table, "holds readable text")
     recorded = [request(f"activity?source={name}&limit=100") for name in ("sms", "mcp")]
@@ -330,12 +369,15 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
         "Sam Guest",
         "Is the job still open",
         "What is next",
+        "Are you open",
         "•••",
         OWNER[2:],
         GUEST[2:],
         STRANGER[2:],
+        VISITOR[2:],
     ):
         assert private not in activity
+    change(f"sms/participants/{visitor}", method="DELETE")
 
     # STOP counts at once and for good. START brings nothing back by itself, and nobody answers for a person who said no.
     change(simulate, {"text": "STOP", "participantId": guest})

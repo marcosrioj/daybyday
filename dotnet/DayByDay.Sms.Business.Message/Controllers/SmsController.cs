@@ -107,6 +107,16 @@ public sealed class SmsController(ISmsService service) : ControllerBase
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     public Task<bool> RemoveParticipant(Guid id, CancellationToken ct) => service.RemoveParticipant(id, ct);
 
+    // Nothing that a blocked person writes is kept. Their conversations close.
+    [HttpPost("participants/{id:guid}/block")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public Task<bool> BlockParticipant(
+        Guid id,
+        [FromBody] SmsBlockRequestDto request,
+        CancellationToken ct
+    ) => service.BlockParticipant(id, request, ct);
+
     [HttpGet("participants/{id:guid}/consents")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
     [ProducesResponseType<SmsConsentDto[]>(StatusCodes.Status200OK)]
@@ -171,7 +181,7 @@ public sealed class SmsController(ISmsService service) : ControllerBase
         CancellationToken ct
     ) => service.ChangeThread(id, request, ct);
 
-    // Links one more task or event to a conversation with a person, or takes the link away. Nothing is sent.
+    // Links one more task or event to a conversation, or takes the link away. Nothing is sent.
     [HttpPut("threads/{id:guid}/items/{itemKind}/{itemId}")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
@@ -211,6 +221,18 @@ public sealed class SmsController(ISmsService service) : ControllerBase
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     public Task<bool> ReviewMessage(Guid id, CancellationToken ct) => service.ReviewMessage(id, ct);
+
+    // Makes the change of a task or an event that OpenAI suggested because of this message, or dismisses it.
+    [HttpPost("messages/{id:guid}/suggestion")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public Task<bool> DecideSuggestion(
+        Guid id,
+        [FromBody] SmsSuggestionRequestDto request,
+        CancellationToken ct
+    ) => service.DecideSuggestion(id, request, ct);
 
     [HttpGet("messages/{id:guid}/delivery")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
@@ -270,7 +292,7 @@ public sealed class SmsController(ISmsService service) : ControllerBase
     [ProducesResponseType<bool>(StatusCodes.Status200OK)]
     public Task<bool> Run(CancellationToken ct) => service.Run(ct);
 
-    // Writes a message as the user's phone or as a participant. It works in simulation only.
+    // Writes a message as the user's phone, as a participant or as somebody new. It works in simulation only.
     [HttpPost("simulation/inbound")]
     [RequestSizeLimit(MaxRequestBytes)]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]

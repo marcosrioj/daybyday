@@ -41,6 +41,7 @@ export type SmsThread = Schema["SmsThreadDto"];
 export type SmsThreadSummary = Schema["SmsThreadSummaryDto"];
 export type SmsLink = Schema["SmsLinkDto"];
 export type SmsMessage = Schema["SmsMessageDto"];
+export type SmsEffect = Schema["SmsEffectDto"];
 export type SmsAdmin = Schema["SmsAdminDto"];
 export type SmsLine = Schema["SmsLineDto"];
 export type SmsThreadFilters = PageFilters & {

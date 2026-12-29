@@ -14,8 +14,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Commands.SimulateSms;
 
-// Writes a message as if it came from the user's phone or from a participant's. From here on it goes the same way as a real
-// one, so what works here works with a provider. Outside simulation nobody can put words in another person's mouth.
+// Writes a message as if it came from the user's phone, from a participant's or from a sender that the user never texted. From
+// here on it goes the same way as a real one, so what works here works with a provider. Outside simulation nobody can put
+// words in another person's mouth.
 internal sealed class SimulateSmsCommandHandler(SmsStore store, SmsPolicy policy, ISender sender)
     : IRequestHandler<SimulateSmsCommand, bool>
 {
@@ -32,6 +33,15 @@ internal sealed class SimulateSmsCommandHandler(SmsStore store, SmsPolicy policy
         {
             throw ApiErrorException.Rejected("invalid_sms", "text", $"Use 1 to {MaxInbound} characters.");
         }
+        if (command.Request is { ParticipantId: not null, Number: not null })
+        {
+            throw ApiErrorException.Rejected(
+                "invalid_sms",
+                "number",
+                "Use participantId or number, not both."
+            );
+        }
+        var stranger = command.Request.Number is { } typed ? PhoneRules.Simulated(typed) : null;
         var key = await store.Key(ct);
         string number;
         LineEntry line;
@@ -39,7 +49,11 @@ internal sealed class SimulateSmsCommandHandler(SmsStore store, SmsPolicy policy
         {
             line = (await store.Current(db, ct))?.Line
                 ?? throw new ApiErrorException("sms_number_required", 409);
-            if (command.Request.ParticipantId is { } id)
+            if (stranger != null)
+            {
+                number = stranger;
+            }
+            else if (command.Request.ParticipantId is { } id)
             {
                 var participant = await db
                     .Participants.AsNoTracking()

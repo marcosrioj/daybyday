@@ -57,6 +57,7 @@ internal sealed class SmsOwner(SmsHarness app, Guid id)
                         true,
                         true,
                         phone.Reading,
+                        phone.Sorting,
                         phone.ResponsibleSinceUtc != null,
                         false,
                         SmsNotice.Version
@@ -135,6 +136,9 @@ internal sealed class SmsOwner(SmsHarness app, Guid id)
     // Lets OpenAI read replies in a person's own words.
     public Task Reads(bool on = true) => Choose(settings => settings with { Reading = on });
 
+    // Lets OpenAI also add tasks and events from texts and link the conversations to those that exist.
+    public Task Sorts() => Choose(settings => settings with { Reading = true, Sorting = true });
+
     // Takes the responsibility for texting people who agreed to nothing.
     public Task Answers() => Choose(settings => settings with { Responsibility = true });
 
@@ -210,6 +214,10 @@ internal sealed class SmsOwner(SmsHarness app, Guid id)
     // A text message to the service number in simulation, from their own phone or from a participant's.
     public Task Says(string text, Guid? guest = null) =>
         Do(service => service.Simulate(new(text, guest), default));
+
+    // A text message to the service number in simulation from somebody whom they never texted.
+    public Task Hears(string from, string text) =>
+        Do(service => service.Simulate(new(text, Number: from), default));
 
     public Task<SmsThreadDto> Thread(Guid thread) => Do(service => service.Thread(thread, default));
 

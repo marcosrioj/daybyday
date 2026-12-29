@@ -702,11 +702,18 @@ public sealed class SmsLiveTests(PlanningDatabase database)
         app.Twilio.Arrived(Sam, Service, "STOP");
         app.Twilio.Arrived("+15145550229", Service, "Who is this?");
         await app.Pass(TimeSpan.FromHours(1));
-        Assert.True(Assert.Single((await ana.Status()).Participants).Suppressed);
+        // So is a text of somebody new, whose message nobody would have seen.
+        var people = (await ana.Status()).Participants;
+        Assert.Equal(
+            [true, false],
+            people.OrderByDescending(item => item.Name).Select(item => item.Suppressed)
+        );
         // Found a second time, it is still one message.
         await app.Pass(TimeSpan.FromHours(1));
         await using var db = app.Db();
         Assert.Equal(2, await db.Receipts.IgnoreQueryFilters().CountAsync());
+        var free = Assert.Single((await ana.Threads(new(Unread: true))).Items);
+        Assert.Equal((1, "Who is this?"), (free.Unread, free.LastText));
     }
 
     [PlanningFact]
@@ -749,13 +756,12 @@ public sealed class SmsLiveTests(PlanningDatabase database)
     }
 
     [PlanningFact]
-    public async Task AMessageOfNobodyKeepsNoTextAndReachesNobody()
+    public async Task AMessageToNobodyKeepsNoText()
     {
         await using var app = await SmsHarness.StartLive(database);
         var (ana, _, _) = await Invited(app);
         await app.Tick();
         await app.TwilioLine("+16045550201");
-        await app.Receive("+15145550229", "Is this the dentist?");
         // From a service number, so an answer to it could go on for ever.
         await app.Receive("+16045550201", "STOP or reply YES");
         // To a number that nobody has.
@@ -763,10 +769,11 @@ public sealed class SmsLiveTests(PlanningDatabase database)
         await app.Tick();
         await using var db = app.Db();
         var receipts = await db.Receipts.IgnoreQueryFilters().OrderBy(row => row.CreatedUtc).ToArrayAsync();
-        Assert.Equal(["unknown_sender", "loop", "unassigned"], receipts.Select(row => row.Outcome));
+        Assert.Equal(["loop", "unassigned"], receipts.Select(row => row.Outcome));
         Assert.All(receipts, row => Assert.Null(row.Payload));
         Assert.All(receipts, row => Assert.Null(row.UserId));
         Assert.Empty(await ana.Reviews());
+        Assert.Equal((1, 0), ((await ana.Threads()).Total, (await ana.Status()).Unread));
         Assert.Single(app.Twilio.Outbound);
 
         // A number that is not of this installation, or that another service holds, is refused.

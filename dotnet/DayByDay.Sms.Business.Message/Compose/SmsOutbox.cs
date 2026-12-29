@@ -187,7 +187,7 @@ internal sealed class SmsOutbox(
                 letter.Use,
                 now,
                 SmsComposer.Useful(letter, now),
-                items.Facts(letter.Item)
+                letter.Item == null ? null : items.Facts(letter.Item)
             ),
             SmsComposer.Render(letter),
             draft

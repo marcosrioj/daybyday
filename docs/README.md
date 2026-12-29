@@ -8,9 +8,9 @@ Start with [setup](setup.md) to run DayByDay and with [AGENTS.md](../AGENTS.md) 
 | [Daily use](business/README.md)                    | Tasks, events, questions, mail sorting, activity and undo                       |
 | [Integrations](integrations/README.md)             | Providers, two-way sync, conflicts, and how to add a provider                   |
 | [Mail](integrations/mail.md)                       | Mail permissions, assistant mail tools and sorting                              |
-| [Text messages](integrations/sms.md)               | Reminders by SMS, answers by text, consent, states and the rules behind them    |
+| [Text messages](integrations/sms.md)               | Reminders and answers by SMS, texts from anybody, consent, states and the rules |
 | [MCP](integrations/mcp.md)                         | Connect an assistant, central memory, permissions, tools and OAuth              |
-| [OpenAI](integrations/openai.md)                   | The one Platform key that sorts email and understands replies by text           |
+| [OpenAI](integrations/openai.md)                   | The one Platform key that sorts email and understands texts                     |
 | [Privacy statement and terms](security/privacy.md) | What is kept, what leaves, how to delete it and the terms of service            |
 
 | Operate DayByDay                              | Contents                                                  |

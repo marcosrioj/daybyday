@@ -223,9 +223,10 @@ public sealed class SmsWordingRulesTests
     {
         Assert.Equal("Sam Guest", WordingRules.Person("Sam Guest", "+15145550120"));
         Assert.Equal("the number ending in 0120", WordingRules.Person("", "+15145550120"));
-        Assert.Equal("Sam Guest", ParticipantRules.Label("Sam Guest", "+15145550120"));
-        Assert.EndsWith("0120", ParticipantRules.Label("", "+15145550120"));
-        Assert.DoesNotContain("514", ParticipantRules.Label("", "+15145550120"));
+        Assert.Equal("Sam Guest", ParticipantRules.Label("Sam Guest", "+15145550120", whole: false));
+        Assert.EndsWith("0120", ParticipantRules.Label("", "+15145550120", whole: false));
+        Assert.DoesNotContain("514", ParticipantRules.Label("", "+15145550120", whole: false));
+        Assert.Equal("+1 514-555-0120", ParticipantRules.Label("", "+15145550120", whole: true));
     }
 
     private static string Notification(

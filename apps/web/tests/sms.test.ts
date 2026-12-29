@@ -15,12 +15,13 @@ import {
 import { isFullName } from "../src/domains/sms/sms-others";
 import {
   kindText,
+  onlySends,
   outcomeOf,
-  personName,
   reasonText,
   reminderReason,
 } from "../src/domains/sms/sms-text";
-import { itemKey, itemsOf, itemTitle, personOf } from "../src/domains/sms/thread-row";
+import { firstOf, itemKey, itemsOf, itemTitle, personOf } from "../src/domains/sms/thread-row";
+import { shownNumber } from "../src/domains/sms/use-sms";
 import { ApiFailure, client, message } from "../src/platform/api";
 import type { SmsThreadSummary } from "../src/shared/types/contracts";
 
@@ -63,10 +64,13 @@ describe("the words about text messages", () => {
       expect(isFullName(name)).toBe(false);
   });
 
-  it("shows the end of the number for a person without a name", () => {
-    const maskedNumber = "+1 ••• ••• 0188";
-    expect(personName({ name: "", maskedNumber })).toBe(maskedNumber);
-    expect(personName({ name: "Sam Guest", maskedNumber })).toBe("Sam Guest");
+  it("tells a company that only sends from a phone, and writes a number as a phone does", () => {
+    for (const maskedNumber of ["+1 ••• ••• 0188", "••• ••• 4567", "••••"])
+      expect(onlySends({ maskedNumber })).toBe(false);
+    for (const maskedNumber of ["Parcel Co", "72345"])
+      expect(onlySends({ maskedNumber })).toBe(true);
+    expect(shownNumber("+16045550100")).toBe("+1 604-555-0100");
+    expect(shownNumber("+442071234567")).toBe("+442071234567");
   });
 
   it("asks an account holder for each choice about their own phone on its own", () => {
@@ -102,13 +106,18 @@ describe("the words about text messages", () => {
     const general = reasonText("not a reason");
     for (const code of ["unclear", "several", "nothing_waits", "closed", "reading_limit", "file"])
       expect(reasonText(code)).not.toBe(general);
+    // The same for a text that OpenAI could put into the planner, and for whoever wrote it.
+    for (const code of ["nothing_to_add", "task_limit", "event_limit", "list_full"])
+      expect(reasonText(code)).not.toBe(general);
+    expect(reasonText("person_blocked")).toBe("You blocked this person.");
+    expect(reasonText("sends_only")).toBe("This sender takes no answers.");
     expect(reasonText("openai_quota")).toMatch(/^It was not understood\. The OpenAI account/);
     expect(reasonText("openai_new_problem")).toMatch(/^It was not understood\. /);
     // Every kind of message that the server keeps has a name of its own.
     const entity = await source("dotnet/DayByDay.Sms.Common.Persistence/Entities/MessageEntry.cs");
-    const block = entity.slice(entity.indexOf("string Reminder"), entity.indexOf("Guid Id"));
+    const block = entity.slice(entity.indexOf("string Reminder"), entity.indexOf("string Created"));
     const kinds = [...block.matchAll(/string \w+ = "(\w+)"/g)].map(([, kind]) => kind);
-    expect(kinds).toHaveLength(14);
+    expect(kinds).toHaveLength(15);
     expect(new Set(kinds.map(kindText)).size).toBe(kinds.length);
   });
 
@@ -151,6 +160,14 @@ describe("where text messages show", () => {
     expect(personOf(thread)).toBe("Sam Guest");
     expect(personOf({ ...thread, participant: null })).toBe("Removed person");
     expect(personOf({ ...thread, kind: "personal", participant: null })).toBe("Your phone");
+
+    // Somebody wrote about none of them, and what was linked later is all that there is.
+    const free = { ...thread, itemKind: null, itemId: null, title: null, itemRemoved: false };
+    expect(firstOf(free)).toBeUndefined();
+    expect(itemsOf(free).map(itemKey)).toEqual(["task:lunch"]);
+    expect(itemsOf({ ...free, links: [] })).toEqual([]);
+    expect(personOf({ ...free, participant: "+1 514-555-0129" })).toBe("+1 514-555-0129");
+    expect(personOf({ ...free, kind: "personal", participant: null })).toBe("Your notes");
   });
 
   it("links a conversation and its activity to the exact task or event", () => {
@@ -225,6 +242,20 @@ describe("requests about text messages", () => {
       "/api/overview/search?query=walk&zone=UTC&limit=25&types=tasks&types=events&from=2026-10-16",
       expect.objectContaining({ method: "GET" }),
     );
+    await api.blockSmsParticipant("a/b", true);
+    expect(fetch).toHaveBeenLastCalledWith(
+      "/api/sms/participants/a%2Fb/block",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ blocked: true }) }),
+    );
+    await api.decideSmsSuggestion("a/b", true, "version-1");
+    expect(fetch).toHaveBeenLastCalledWith(
+      "/api/sms/messages/a%2Fb/suggestion",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ apply: true, version: "version-1" }),
+      }),
+    );
+    expect(message(new ApiFailure(409, "sms_suggestion_closed"))).toContain("already decided");
     expect(message(new ApiFailure(409, "sms_link_limit"))).toContain("20 more tasks and events");
     expect(message(new ApiFailure(409, "sms_first_item"))).toContain("began with this");
   });
@@ -250,7 +281,7 @@ describe("the demo of text messages", () => {
   it("refuses an approval of other words and counts each waiting thing once", async () => {
     const demo = createDemo("2026-12-17", { messages: true });
     const status = await (await demo(request(""))).json();
-    expect(status).toMatchObject({ mode: "simulation", unread: 1, needsReview: 2, waiting: 2 });
+    expect(status).toMatchObject({ mode: "simulation", unread: 3, needsReview: 3, waiting: 4 });
     const { items } = await (await demo(request("/threads"))).json();
     const [thread] = items;
     // The list shows what the other person said, and not the notice about it.
@@ -309,7 +340,37 @@ describe("the demo of text messages", () => {
     expect((await draft({ number: "604 555 2368" })).status).toBe(422);
     expect((await draft({})).status).toBe(404);
     const { participants } = await (await demo(request(""))).json();
-    expect(participants).toHaveLength(3);
-    expect(participants[2]).toMatchObject({ id, name: "Kim Example", responsible: false });
+    expect(participants).toHaveLength(5);
+    expect(participants.at(-1)).toMatchObject({ id, label: "Kim Example", responsible: false });
+  });
+
+  it("keeps the text of anybody, and changes a record only after a yes to what it is now", async () => {
+    const demo = createDemo("2026-12-17", { messages: true });
+    const text = (body: object) => demo(request("/simulation/inbound", "POST", body));
+    const threads = async () => (await (await demo(request("/threads"))).json()).items;
+    await text({ number: "514 555 0129", text: "Are you open today?" });
+    await text({ number: "514 555 0129", text: "Hello?" });
+    const wrote = (await threads()).find(
+      (row: SmsThreadSummary) => row.participant === "+1 514-555-0129",
+    );
+    expect(wrote).toMatchObject({ itemKind: null, title: null, unread: 2, needsReview: false });
+    // Nothing of a blocked person is kept, and nothing of a stranger who only wants no texts.
+    await demo(request(`/participants/${wrote.participantId}/block`, "POST", { blocked: true }));
+    await text({ number: "514 555 0129", text: "Still there?" });
+    await text({ number: "514 555 0128", text: "STOP" });
+    expect(await threads()).toHaveLength(5);
+
+    const parcel = "/threads/00000000-0000-4000-8000-0000000000b4";
+    const suggestion = async () => (await (await demo(request(parcel))).json()).messages[0];
+    const { id, effect } = await suggestion();
+    expect(effect).toMatchObject({ outcome: "suggested", title: "Art supply delivery" });
+    const decide = (apply: boolean, version: string) =>
+      demo(request(`/messages/${id}/suggestion`, "POST", { apply, version }));
+    expect((await decide(true, "an earlier version")).status).toBe(409);
+    expect((await decide(true, effect.change.version)).ok).toBe(true);
+    const done = (await suggestion()).effect;
+    expect(done).toMatchObject({ outcome: "applied", change: null });
+    expect(done.startUtc).toBe(effect.change.startUtc);
+    expect((await decide(false, effect.change.version)).status).toBe(409);
   });
 });

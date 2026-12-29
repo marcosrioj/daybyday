@@ -15,6 +15,7 @@ public static class SmsCipher
     private const string ParticipantNumber = "sms.participant.number";
     private const string Title = "sms.conversation.title";
     private const string Body = "sms.message.body";
+    private const string Proposal = "sms.message.proposal";
     private const string Recipient = "sms.dispatch.recipient";
     private const string Evidence = "sms.consent.evidence";
 
@@ -56,6 +57,12 @@ public static class SmsCipher
 
     public static string OpenBody(this UserKey key, Guid id, string text) => key.Open(text, id, Body);
 
+    public static string SealProposal(this UserKey key, Guid id, string change) =>
+        key.Seal(change, id, Proposal);
+
+    public static string OpenProposal(this UserKey key, Guid id, string change) =>
+        key.Open(change, id, Proposal);
+
     public static string SealRecipient(this UserKey key, Guid id, string number) =>
         key.Seal(number, id, Recipient);
 
@@ -89,8 +96,14 @@ public static class SmsCipher
     public static void Rekey(this ConversationEntry row, UserKey current, UserKey next) =>
         row.Title = next.SealTitle(row.Id, current.OpenTitle(row.Id, row.Title));
 
-    public static void Rekey(this MessageEntry row, UserKey current, UserKey next) =>
+    public static void Rekey(this MessageEntry row, UserKey current, UserKey next)
+    {
         row.Body = next.SealBody(row.Id, current.OpenBody(row.Id, row.Body));
+        if (row.Proposal != null)
+        {
+            row.Proposal = next.SealProposal(row.Id, current.OpenProposal(row.Id, row.Proposal));
+        }
+    }
 
     public static void Rekey(this DispatchEntry row, UserKey current, UserKey next) =>
         row.Recipient = next.SealRecipient(row.Id, current.OpenRecipient(row.Id, row.Recipient));

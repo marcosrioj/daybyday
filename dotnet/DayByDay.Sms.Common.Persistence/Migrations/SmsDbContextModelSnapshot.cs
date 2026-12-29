@@ -16,7 +16,7 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229183333_ConversationLinks";
+    public override string LastMigrationId => "20261229194901_FreeMessages";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -370,13 +370,11 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("item_date");
 
                 b.Property<string>("ItemId")
-                    .IsRequired()
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)")
                     .HasColumnName("item_id");
 
                 b.Property<string>("ItemKind")
-                    .IsRequired()
                     .HasMaxLength(8)
                     .HasColumnType("character varying(8)")
                     .HasColumnName("item_kind");
@@ -446,6 +444,8 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("conversations", "sms", t =>
                     {
+                        t.HasCheckConstraint("conversations_item", "(item_kind IS NULL) = (item_id IS NULL)");
+
                         t.HasCheckConstraint("conversations_item_kind", "item_kind IN ('task', 'event')");
 
                         t.HasCheckConstraint("conversations_kind", "(kind = 'personal' AND participant_id IS NULL) OR (kind = 'guest' AND participant_id IS NOT NULL)");
@@ -827,6 +827,11 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(3)")
                     .HasColumnName("direction");
 
+                b.Property<string>("Effect")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("effect");
+
                 b.Property<long>("EstimateMicros")
                     .HasColumnType("bigint")
                     .HasColumnName("estimate_micros");
@@ -834,6 +839,16 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IncludeTitle")
                     .HasColumnType("boolean")
                     .HasColumnName("include_title");
+
+                b.Property<string>("ItemId")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("item_id");
+
+                b.Property<string>("ItemKind")
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("item_kind");
 
                 b.Property<string>("Kind")
                     .IsRequired()
@@ -858,6 +873,10 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                 b.Property<long?>("PriceMicros")
                     .HasColumnType("bigint")
                     .HasColumnName("price_micros");
+
+                b.Property<string>("Proposal")
+                    .HasColumnType("text")
+                    .HasColumnName("proposal");
 
                 b.Property<string>("Reason")
                     .HasMaxLength(32)
@@ -918,6 +937,12 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("messages_direction", "direction IN ('in', 'out')");
 
+                        t.HasCheckConstraint("messages_effect", "effect IN ('created', 'linked', 'suggested', 'applied', 'dismissed')");
+
+                        t.HasCheckConstraint("messages_item", "(effect IS NULL) = (item_id IS NULL) AND (item_kind IS NULL) = (item_id IS NULL)");
+
+                        t.HasCheckConstraint("messages_item_kind", "item_kind IN ('task', 'event')");
+
                         t.HasCheckConstraint("messages_leg", "leg IN ('owner', 'participant')");
 
                         t.HasCheckConstraint("messages_state", "state IN ('draft', 'pending', 'accepted', 'sent', 'delivered', 'failed', 'expired', 'suppressed', 'unknown', 'cancelled', 'received')");
@@ -929,6 +954,10 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid")
                     .HasColumnName("id");
+
+                b.Property<DateTimeOffset?>("BlockedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("blocked_utc");
 
                 b.Property<DateTimeOffset>("CreatedUtc")
                     .HasColumnType("timestamp with time zone")
@@ -1062,6 +1091,10 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text")
                     .HasColumnName("sender_name");
+
+                b.Property<bool>("Sorting")
+                    .HasColumnType("boolean")
+                    .HasColumnName("sorting");
 
                 b.Property<DateTimeOffset>("UpdatedUtc")
                     .HasColumnType("timestamp with time zone")

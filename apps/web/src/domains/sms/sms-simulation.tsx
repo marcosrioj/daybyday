@@ -18,17 +18,23 @@ const endings: [string, string][] = [
   ["97", "No report arrives, so the message stays sent."],
 ];
 
+const stranger = "new";
+
 // Plays the other side of a conversation. No message leaves this installation, and what works here goes the same way as a
 // real message.
 export function SmsSimulation({ status }: { status: SmsStatus }) {
   const { api, write, busy, error } = useWrite();
   const [from, setFrom] = useState("");
+  const [sender, setSender] = useState("");
   const [text, setText] = useState("");
   function send(event: FormEvent) {
     event.preventDefault();
     if (busy || !text.trim()) return;
     void write(
-      () => api.simulateSms(text, from || null),
+      () =>
+        api.simulateSms(
+          from === stranger ? { text, number: sender } : { text, participantId: from || null },
+        ),
       () => {
         setText("");
         toast.success("The service number has the message");
@@ -54,13 +60,28 @@ export function SmsSimulation({ status }: { status: SmsStatus }) {
           <Field label="Write from" description="The phone that the message comes from.">
             <select value={from} disabled={busy} onChange={(event) => setFrom(event.target.value)}>
               <option value="">Your phone ({status.phone.maskedNumber})</option>
+              <option value={stranger}>Somebody new</option>
               {status.participants.map((person) => (
                 <option key={person.id} value={person.id}>
-                  {person.name ? `${person.name} (${person.maskedNumber})` : person.maskedNumber}
+                  {person.name ? `${person.name} (${person.maskedNumber})` : person.label}
                 </option>
               ))}
             </select>
           </Field>
+          {from === stranger && (
+            <Field
+              label="Their number or name"
+              description="A fictional number such as 604 555 0177, or a name of up to 11 letters as companies use it."
+            >
+              <input
+                required
+                maxLength={32}
+                value={sender}
+                disabled={busy}
+                onChange={(event) => setSender(event.target.value)}
+              />
+            </Field>
+          )}
           <Field
             label="Text message"
             description="For example DONE or SNOOZE 30 after a reminder, CONFIRM after an invitation, STOP, or words of your own."

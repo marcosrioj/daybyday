@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, ScrollText, Trash2 } from "lucide-react";
+import { Ban, Pencil, ScrollText, Trash2, UserRoundCheck } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
@@ -12,7 +12,7 @@ import { Field } from "../../shared/ui/form-fields";
 import { ListPagination, useListPage, usePageSize } from "../../shared/ui/pagination";
 import { stillReviewing } from "../settings/settings-route";
 import { noticeVersion, participantNotice } from "./sms-notice";
-import { methodText, personName } from "./sms-text";
+import { methodText, onlySends } from "./sms-text";
 import { after, smsSettingsPath } from "./use-sms";
 
 const root = [...smsSettingsPath, "people"];
@@ -20,6 +20,8 @@ const root = [...smsSettingsPath, "people"];
 // What allows a message to another person: their own agreement in writing, or the responsibility that the user took for
 // texting people without it. Their own no ends both.
 function permission(person: SmsParticipant): [string, string] {
+  if (person.blocked) return ["Blocked", "badge red"];
+  if (onlySends(person)) return ["Only sends", "badge"];
   if (person.suppressed) return ["Opted out", "badge red"];
   if (person.consented) return ["Agreed", "badge green"];
   if (person.declined) return ["Wants no texts", "badge red"];
@@ -28,7 +30,7 @@ function permission(person: SmsParticipant): [string, string] {
     : ["No consent yet", "badge amber"];
 }
 
-function PersonForm({ person, close }: { person: SmsParticipant; close: () => void }) {
+export function PersonForm({ person, close }: { person: SmsParticipant; close: () => void }) {
   const { api, write, busy, error } = useWrite();
   const [name, setName] = useState(person.name);
   const [number, setNumber] = useState("");
@@ -48,11 +50,11 @@ function PersonForm({ person, close }: { person: SmsParticipant; close: () => vo
     );
   }
   return (
-    <Dialog title={"Edit " + personName(person)} close={close}>
+    <Dialog title={"Edit " + person.label} close={close}>
       <form className="stack field-form" onSubmit={save} autoComplete="off">
         <Field
           label="Name (optional)"
-          description="Only you see this name. Without one, the end of the number stands for the person."
+          description="Only you see this name. Without one, the number stands for the person."
         >
           <input
             data-focus
@@ -171,7 +173,7 @@ export function ConsentDialog({
     person.consented ? null : person.suppressed ? "ended" : "agreed",
   );
   const granted = what === "agreed";
-  const name = personName(person);
+  const name = person.label;
   const [method, setMethod] = useState("form");
   const [obtained, setObtained] = useState(() =>
     local(new Date().toISOString(), zone).toPlainDateTime().toString({ smallestUnit: "minute" }),
@@ -323,8 +325,39 @@ export function ConsentDialog({
   );
 }
 
-// Everyone the user texted. The list fills itself, because a message needs a number and nothing else. It is where a name, a
-// consent or a removal is kept.
+// Asks before somebody is blocked, because nobody can bring back what they write from then on.
+export function BlockDialog({
+  name,
+  busy,
+  close,
+  block,
+}: {
+  name: string;
+  busy: boolean;
+  close: () => void;
+  block: () => void;
+}) {
+  return (
+    <Dialog title={"Block " + name} close={close}>
+      <p>
+        DayByDay keeps nothing that they write from now on, and sends them nothing. Their
+        conversations close, and you can still read them. They are not told. A STOP from them still
+        counts, and you can unblock them at any time.
+      </p>
+      <div className="actions mt-5">
+        <button data-focus onClick={close}>
+          Cancel
+        </button>
+        <button className="danger" disabled={busy} onClick={block}>
+          Block
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+// Everyone the user texted or who texted the service number. The list fills itself, because a message needs a number and
+// nothing else. It is where a name, a consent, a block or a removal is kept.
 export function SmsPeople({ status }: { status: SmsStatus }) {
   const { path, navigate } = useRoute();
   const { stamp } = useLocale();
@@ -334,19 +367,21 @@ export function SmsPeople({ status }: { status: SmsStatus }) {
   const [id, step] = after(root, path);
   const person = status.participants.find((item) => item.id === id);
   const close = () => navigate(smsSettingsPath, true);
-  function remove(target: SmsParticipant) {
-    if (busy || !stillReviewing(...root, target.id, "remove")) return;
+  // What a dialog asked is done only while that dialog is open.
+  function confirm(target: SmsParticipant, asked: string, action: () => Promise<unknown>) {
+    if (busy || !stillReviewing(...root, target.id, asked)) return;
     close();
-    void write(() => api.removeSmsParticipant(target.id));
+    void write(action);
   }
   return (
-    <section className="panel stack" aria-label="People you text" ref={list.target} tabIndex={-1}>
+    <section className="panel stack" aria-label="People" ref={list.target} tabIndex={-1}>
       <div>
-        <h2>People you text</h2>
+        <h2>People</h2>
         <p>
-          You add nobody here. Open a task or an event, choose Text a person and type the number.
-          DayByDay keeps it, so that an answer finds its conversation and a STOP is respected.
-          {!status.features.responsibility && " Each person has to agree in writing first."}
+          Everyone you texted, and everyone who texted the service number. You add nobody here: to
+          write first, open a task or an event and choose Text a person. DayByDay keeps the number,
+          so that an answer finds its conversation and a STOP is respected.
+          {!status.features.responsibility && " Before that, each person has to agree in writing."}
         </p>
       </div>
       {!status.features.participants && (
@@ -355,10 +390,10 @@ export function SmsPeople({ status }: { status: SmsStatus }) {
         </ContextHint>
       )}
       {status.participants.length ? (
-        <ul className="failure-list sms-people" aria-label="People">
+        <ul className="failure-list sms-people" aria-label="Names and numbers">
           {list.rows.map((item) => {
             const [text, badge] = permission(item);
-            const name = personName(item);
+            const name = item.label;
             return (
               <li key={item.id}>
                 <div>
@@ -374,14 +409,16 @@ export function SmsPeople({ status }: { status: SmsStatus }) {
                   </small>
                 </div>
                 <div className="actions">
-                  <button
-                    aria-label={"Consent of " + name}
-                    disabled={busy}
-                    onClick={() => navigate([...root, item.id, "consent"])}
-                  >
-                    <ScrollText aria-hidden />
-                    Consent
-                  </button>
+                  {!onlySends(item) && (
+                    <button
+                      aria-label={"Consent of " + name}
+                      disabled={busy}
+                      onClick={() => navigate([...root, item.id, "consent"])}
+                    >
+                      <ScrollText aria-hidden />
+                      Consent
+                    </button>
+                  )}
                   <button
                     aria-label={"Edit " + name}
                     disabled={busy}
@@ -390,6 +427,25 @@ export function SmsPeople({ status }: { status: SmsStatus }) {
                     <Pencil aria-hidden />
                     Edit
                   </button>
+                  {item.blocked ? (
+                    <button
+                      aria-label={"Unblock " + name}
+                      disabled={busy}
+                      onClick={() => void write(() => api.blockSmsParticipant(item.id, false))}
+                    >
+                      <UserRoundCheck aria-hidden />
+                      Unblock
+                    </button>
+                  ) : (
+                    <button
+                      aria-label={"Block " + name}
+                      disabled={busy}
+                      onClick={() => navigate([...root, item.id, "block"])}
+                    >
+                      <Ban aria-hidden />
+                      Block
+                    </button>
+                  )}
                   <button
                     className="danger"
                     aria-label={"Remove " + name}
@@ -420,18 +476,31 @@ export function SmsPeople({ status }: { status: SmsStatus }) {
       {person && step === "consent" && (
         <ConsentDialog key={person.id} person={person} status={status} close={close} />
       )}
+      {person && step === "block" && !person.blocked && (
+        <BlockDialog
+          name={person.label}
+          busy={busy}
+          close={close}
+          block={() => confirm(person, "block", () => api.blockSmsParticipant(person.id, true))}
+        />
+      )}
       {person && step === "remove" && (
-        <Dialog title={"Remove " + personName(person)} close={close}>
+        <Dialog title={"Remove " + person.label} close={close}>
           <p>
             Messages that wait are cancelled and their conversations close. You can still read them
             until they are deleted. The records stay. A consent does not come back when you text the
-            number again, and a STOP still holds.
+            number again, and a STOP still holds. When they write again they are back in this list,
+            also after a block.
           </p>
           <div className="actions mt-5">
             <button data-focus onClick={close}>
               Cancel
             </button>
-            <button className="danger" disabled={busy} onClick={() => remove(person)}>
+            <button
+              className="danger"
+              disabled={busy}
+              onClick={() => confirm(person, "remove", () => api.removeSmsParticipant(person.id))}
+            >
               Remove person
             </button>
           </div>

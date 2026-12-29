@@ -44,10 +44,10 @@ export function PrivacyStatement() {
           you allow mail: your sorting settings, recent message IDs and notifications.
         </li>
         <li>
-          If you connect a phone for text messages: its number and your choices, your first and last
-          name for messages to other people, the numbers you text with the names you gave them, the
-          records of what you and they agreed to or refused and of the responsibility that you took,
-          and the messages with how far each one came.
+          If you use text messages: the number of your phone and your choices, your first and last
+          name for messages to other people, the numbers you text and those that text you with the
+          names you gave them, the records of what you and they agreed to or refused and of the
+          responsibility that you took, and the messages with how far each one came.
         </li>
         <li>Backups you create.</li>
       </ul>
@@ -99,8 +99,10 @@ export function PrivacyStatement() {
       </p>
       <ul>
         <li>
-          DayByDay sees only what someone texts to its service number. It has no app on your phone
-          and cannot see your contacts, your calls or your other messages.
+          DayByDay sees only what someone texts to its service number. It keeps each text for the
+          person whose number that is, whoever wrote it, except from somebody they blocked. It does
+          not open or keep pictures and files. It has no app on your phone and cannot see your
+          contacts, your calls or your other messages.
         </li>
         <li>
           A message to another person is yours. It starts with your first and last name. You approve
@@ -152,17 +154,21 @@ export function PrivacyStatement() {
           connect it, your task, calendar and mail requests, under permissions you approve.
         </li>
         <li>
-          <strong>OpenAI,</strong> only if you turn on email sorting or let it read the replies to
-          your text messages. Each has a switch of its own, under Settings, Mail and in the SMS
-          settings. For email, DayByDay sends the sender, recipients, date, subject and up to 12,000
-          characters of text of each new inbox message that it sorts, to decide whether it becomes a
-          task or an event. Automatic mail, such as calendar notices and newsletters, is never sent.
-          For text messages, it sends what you and the people you text write to the service number,
-          with the titles, times and names of what it can be about, the titles of the tasks and
-          events that you linked to a conversation, and the last messages, to find out what each one
-          answers. It adds no phone number, and never sends a STOP. DayByDay uses the one OpenAI key
-          of this installation, asks OpenAI not to store the answer and does not allow the text to
-          be used to train models.
+          <strong>OpenAI,</strong> only if you turn on email sorting, let it read the replies to
+          your text messages, or let it add tasks and events from texts. Each has a switch of its
+          own, under Settings, Mail and in the SMS settings. For email, DayByDay sends the sender,
+          recipients, date, subject and up to 12,000 characters of text of each new inbox message
+          that it sorts, to decide whether it becomes a task or an event. Automatic mail, such as
+          calendar notices and newsletters, is never sent. For text messages, it sends what you and
+          the people you text write to the service number, with the titles, times and names of what
+          it can be about, the titles of the tasks and events that you linked to a conversation, and
+          the last messages, to find out what each one answers. To add or link tasks and events, it
+          sends every text to the service number, with the name of its writer, the last messages,
+          and the titles, times and places of your tasks and events. OpenAI changes nothing that you
+          have without your yes. DayByDay adds no phone number, and never sends a STOP or a text of
+          somebody else with a code to sign in. It uses the one OpenAI key of this installation,
+          asks OpenAI not to store the answer and does not allow the text to be used to train
+          models.
         </li>
         <li>
           <strong>Twilio,</strong> only if this installation uses it for text messages. It receives
@@ -234,12 +240,12 @@ export function PrivacyStatement() {
         </li>
         <li>
           A conversation by text is deleted a number of days after its last change, 180 unless an
-          admin sets another one. The SMS settings show it. A number that you texted is deleted with
-          its last conversation, unless that person agreed to your messages. A phone that you
-          disconnect and a person that you remove are deleted after the same time. The records of
-          who agreed or refused, and of the responsibility that you took, stay as long as your
-          account, because they show why a message was allowed. They hold no name and no number,
-          except what you write in the note yourself.
+          admin sets another one. The SMS settings show it. The number of a person is deleted with
+          their last conversation, unless they agreed to your messages or you blocked them. A phone
+          that you disconnect and a person that you remove are deleted after the same time. The
+          records of who agreed or refused, and of the responsibility that you took, stay as long as
+          your account, because they show why a message was allowed. They hold no name and no
+          number, except what you write in the note yourself.
         </li>
         <li>
           <strong>Disconnect</strong> under Settings, Integrations deletes the saved access to your

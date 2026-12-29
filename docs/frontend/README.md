@@ -26,22 +26,22 @@ The web app is a React and TypeScript application in [apps/web](../../apps/web),
 - **Text from people and email** is rendered as text or safe Markdown, never as HTML.
 - **Layout.** Pages work from 320 px wide, by keyboard, and in light and dark themes with sufficient contrast. The colours and sizes are tokens in [app.css](../../apps/web/src/css/app.css).
 - **Touch.** A tap answers at once, also while an earlier change is being saved. For a text, [useReadingWrite](../../apps/web/src/shared/lib/reading-write.ts) shows the change and sends one write at a time. Nothing that appears during a save, such as "Saving…", may move what is under the finger. Give a new control at least 44 px on a touch screen.
-- **Text messages.** Show **Messages** and the actions of a record only where they can work, with [useSms](../../apps/web/src/domains/sms/use-sms.ts). Never call a message delivered before the carrier reports it, and never read. The words that a person agrees to, and those that a user accepts to text somebody without that, are in [sms-notice.ts](../../apps/web/src/domains/sms/sms-notice.ts). They share one version: a change of any of them needs a new one there and on the server, and the new words in the [guide](../integrations/sms.md#text-another-person). Name the user in everything that another person reads, never DayByDay.
+- **Text messages.** Show **Messages** and the actions of a record only where they can work, with [useSms](../../apps/web/src/domains/sms/use-sms.ts). Never call a message delivered before the carrier reports it, and never read. The words that a person agrees to, and those that a user accepts to text somebody without that, are in [sms-notice.ts](../../apps/web/src/domains/sms/sms-notice.ts). They share one version: a change of any of them needs a new one there and on the server, and the new words in the [guide](../integrations/sms.md#text-another-person). Name the user in everything that another person reads, never DayByDay. A change that a text suggests shows the value of now beside the new one, and waits for a tap.
 - **Privacy.** Keep search text, drafts and credentials out of the address and out of browser storage.
 
 ## Routes
 
 The [router](../../apps/web/src/shared/lib/route.ts) uses the address fragment, so Back, reload and bookmarks work.
 
-| Page      | Examples                                                                                                        |
-| --------- | --------------------------------------------------------------------------------------------------------------- |
-| Today     | `#/today`, `#/today/task/new`, `#/today/task/view/{listId}/{taskId}`                                            |
-| Calendar  | `#/calendar/week/2026-12-18`, `#/calendar/tasks/overdue`, `#/calendar/day/2026-12-18/view/{eventId}`            |
-| Knowledge | `#/questions/new`, `#/questions/view/{id}`, `#/questions/tag/view/{tagId}`                                      |
-| Messages  | `#/messages`, `#/messages/view/{conversationId}/link`, and `/sms` or `/sms/link` after a task or an event       |
-| Activity  | `#/activity/view/{interactionId}`                                                                               |
-| Settings  | `#/settings/integrations`, `integrations/sms`, `mail`, `mcp`, `encryption`, `backups`, `privacy`, `preferences` |
-| Admin     | `#/admin/overview`, `variables`, `people`, `storage`, `openai`, `sms`                                           |
+| Page      | Examples                                                                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Today     | `#/today`, `#/today/task/new`, `#/today/task/view/{listId}/{taskId}`                                                                     |
+| Calendar  | `#/calendar/week/2026-12-18`, `#/calendar/tasks/overdue`, `#/calendar/day/2026-12-18/view/{eventId}`                                     |
+| Knowledge | `#/questions/new`, `#/questions/view/{id}`, `#/questions/tag/view/{tagId}`                                                               |
+| Messages  | `#/messages`, `#/messages/view/{conversationId}` with `/link`, `/person` or `/block`, and `/sms` or `/sms/link` after a task or an event |
+| Activity  | `#/activity/view/{interactionId}`                                                                                                        |
+| Settings  | `#/settings/integrations`, `integrations/sms`, `mail`, `mcp`, `encryption`, `backups`, `privacy`, `preferences`                          |
+| Admin     | `#/admin/overview`, `variables`, `people`, `storage`, `openai`, `sms`                                                                    |
 
 Add `/edit` to a record for its editor. A task is found by its ID alone, because the list in its address is where it was when the link was made. **Knowledge** is the name of the page. Its records are questions, so the addresses, the routes and the buttons say question.
 

@@ -219,9 +219,10 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         Assert.True(Assert.Single((await ana.Status()).Participants).Suppressed);
         Assert.Equal("closed", (await ana.Thread(sent.ThreadId)).Problem);
 
-        // A word about the earlier event does nothing, and the reminder follows the event that came back.
+        // A word about the earlier event confirms nothing, and the reminder follows the event that came back.
         await ana.Says("CONFIRM", sam);
-        Assert.Equal("closed", (await ana.Reviews())[0].Reason);
+        var word = (await ana.Threads()).Items[0];
+        Assert.Equal((null, "CONFIRM", null), (word.ItemKind, word.LastText, word.ConfirmedUtc));
         Assert.Null((await ana.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
         Assert.Equal("Lunch", (await ana.Event(visit)).Title);
         await app.Pass(TimeSpan.FromHours(27));

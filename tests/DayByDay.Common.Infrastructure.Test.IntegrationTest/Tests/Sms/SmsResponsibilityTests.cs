@@ -148,8 +148,10 @@ public sealed class SmsResponsibilityTests(PlanningDatabase database)
 
         var sent = await Write(ana, await Job(ana, "Apply at Example"), sam, "Is the position open?");
         await app.Settle();
-        // Pages and the notice on the user's phone say the number, of which only the end is shown.
-        Assert.Equal(person.MaskedNumber, (await ana.Thread(sent.ThreadId)).Thread.Participant);
+        // The user has to know who it is, so their pages say the whole number. An assistant and the notice on the phone get
+        // the end of it.
+        Assert.Equal(("+1 514-555-0120", "+1 514-555-0120"), await Shown(null));
+        Assert.Equal((person.MaskedNumber, null), await Shown("Sample assistant"));
         await ana.Says("Yes, who are you?", sam);
         Assert.StartsWith(
             "DayByDay: the number ending in 0120 wrote: \"Yes, who are you?\"",
@@ -184,6 +186,12 @@ public sealed class SmsResponsibilityTests(PlanningDatabase database)
             );
         }
         Assert.EndsWith("0121", (await ana.Person(lee)).MaskedNumber);
+
+        async Task<(string?, string?)> Shown(string? agent)
+        {
+            var read = await ana.Do(service => service.Thread(sent.ThreadId, default), agent);
+            return (read.Thread.Participant, read.Number);
+        }
     }
 
     // An assistant needs no list either. The number comes with the message, and the user keeps every decision.
@@ -393,9 +401,10 @@ public sealed class SmsResponsibilityTests(PlanningDatabase database)
         Assert.NotEqual(sam, again);
         Assert.Equal("unanswered", (await Draft(ana, other, again, "Hello again")).Preview.Problem);
 
-        // Any words of theirs are an answer. The conversations closed with the person, so these wait in the review list.
+        // Any words of theirs are an answer. The conversations closed with the person, so these start a new one.
         await ana.Says("Yes, it is. Who are you?", again);
-        Assert.Equal("closed", (await ana.Reviews())[0].Reason);
+        var answered = (await ana.Threads(new(ParticipantId: again))).Items[0];
+        Assert.Equal((null, "Yes, it is. Who are you?"), (answered.ItemKind, answered.LastText));
         await Write(ana, other, again, "I am Ana, the applicant");
         await app.Settle();
         Assert.Equal("Ana Sample: I am Ana, the applicant", (await ana.Last(Sam)).Text);

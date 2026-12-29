@@ -311,6 +311,60 @@ dialog > .stack > .search-box {
   margin: 0;
   font-size: 0.88rem;
 }
+
+/* What became of a message in the planner. A suggestion has the amber of everything that waits for a decision. */
+.sms-effect {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.sms-effect > .sms-about > span > .lucide {
+  display: inline;
+  width: 17px;
+  height: 17px;
+  margin-inline-end: 3px;
+  vertical-align: -3px;
+}
+.sms-effect[data-waits] {
+  padding: 12px 14px;
+  border: 1px solid light-dark(#f1d39b, #6a4f2a);
+  border-radius: 10px;
+  background: light-dark(#fff7e5, #392b1c);
+}
+.sms-effect[data-waits] > .sms-about {
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.sms-change {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.sms-change dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.sms-change dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+.sms-change del {
+  color: var(--muted);
+}
+.sms-change ins {
+  font-weight: 650;
+  text-decoration: none;
+  white-space: pre-wrap;
+}
+.sms-change .lucide {
+  display: inline;
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
 .sms-steps {
   margin-top: 8px;
   padding-inline-start: 14px;
@@ -325,6 +379,7 @@ dialog > .stack > .search-box {
 }
 .failure-list.sms-people li > .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .sms-name {

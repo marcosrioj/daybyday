@@ -35,7 +35,7 @@ internal sealed class CompleteBySmsCommandHandler(
         problem ??=
             !policy.ActionsOn ? "not_enabled"
             : !match!.Same ? "item_changed"
-            : !match.Item.Simple ? "needs_sign_in"
+            : match.Item is not { Simple: true } ? "needs_sign_in"
             : null;
         if (problem != null)
         {
@@ -43,7 +43,7 @@ internal sealed class CompleteBySmsCommandHandler(
         }
         else
         {
-            var item = match!.Item;
+            var item = match!.Item!;
             // It can be complete already, after an interruption or in DayByDay. Then there is nothing left to do.
             if (!item.Completed)
             {
@@ -63,7 +63,8 @@ internal sealed class CompleteBySmsCommandHandler(
                 var zone = LocalTime.Find(match.Phone.Zone) ?? TimeZoneInfo.Utc;
                 await notices.Answer(
                     db,
-                    letter,
+                    letter.Key,
+                    letter.Receipt.Id,
                     match.Route,
                     match.Phone,
                     match.Thread,

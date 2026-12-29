@@ -1,4 +1,4 @@
-import { CalendarDays, ListChecks, Smartphone, UserRound } from "lucide-react";
+import { CalendarDays, ListChecks, NotebookPen, Smartphone, UserRound } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { useLocale } from "../../providers/preferences";
 import { useRoute } from "../../shared/lib/route";
@@ -11,14 +11,25 @@ import { threadPath } from "./use-sms";
 // A task or an event as a conversation shows it. Only the one with which the conversation began can be a deleted one.
 export type About = SmsLink & { itemRemoved?: boolean };
 
-// Everything that a conversation is about: the task or event with which it began, and then what the user linked to it.
-export const itemsOf = (thread: SmsThreadSummary): About[] => [thread, ...thread.links];
+// The task or event with which a conversation began. One that began with a text about neither has none.
+export const firstOf = (thread: SmsThreadSummary): About | undefined => {
+  const { itemKind, itemId, title, itemRemoved, startUtc, date } = thread;
+  return itemKind && itemId
+    ? { itemKind, itemId, title: title ?? "", itemRemoved, startUtc, date }
+    : undefined;
+};
+// Everything that a conversation is about: the task or event with which it began, and then what was linked to it.
+export const itemsOf = (thread: SmsThreadSummary): About[] => {
+  const first = firstOf(thread);
+  return first ? [first, ...thread.links] : thread.links;
+};
 export const itemKey = ({ itemKind, itemId }: Pick<About, "itemKind" | "itemId">) =>
   itemKind + ":" + itemId;
 export const itemTitle = ({ itemKind, title }: Pick<About, "itemKind" | "title">) =>
   title || (itemKind === "task" ? "Untitled task" : "Untitled event");
-export const personOf = ({ kind, participant }: SmsThreadSummary) =>
-  kind === "guest" ? participant || "Removed person" : "Your phone";
+// The user's own phone has the reminders of each task and event, and one conversation for everything else that they text.
+export const personOf = ({ kind, itemKind, participant }: SmsThreadSummary) =>
+  kind === "guest" ? participant || "Removed person" : itemKind ? "Your phone" : "Your notes";
 
 export function ItemIcon({ kind }: { kind: string }) {
   return kind === "task" ? <ListChecks aria-hidden /> : <CalendarDays aria-hidden />;
@@ -38,16 +49,18 @@ export function ItemTime({ item, short = false }: { item: About; short?: boolean
   return item.date ? <time dateTime={item.date}>{date(item.date)}</time> : null;
 }
 
-function ItemChip({ item, short }: { item: About; short: boolean }) {
+// Nobody knows the title of something that was deleted, unless a message told it.
+export function ItemChip({ item, short = false }: { item: About; short?: boolean }) {
   const { page, path } = useRoute();
-  const { itemKind, itemId, itemRemoved } = item;
-  const name = itemTitle(item);
+  const { itemKind, itemId, itemRemoved, title } = item;
+  const named = !itemRemoved || !!title;
+  const name = named ? itemTitle(item) : itemKind === "task" ? "Deleted task" : "Deleted event";
   const words = (
     <>
       <ItemIcon kind={itemKind} />
       <span className="sr-only">{itemKind === "task" ? "Task:" : "Event:"}</span>
       <span className="sms-chip-title">{name}</span>
-      {itemRemoved ? <small>Deleted</small> : <ItemTime item={item} short={short} />}
+      {itemRemoved ? named && <small>Deleted</small> : <ItemTime item={item} short={short} />}
     </>
   );
   return itemRemoved ? (
@@ -85,7 +98,7 @@ export function ItemChips({
   const id = useId();
   // One more takes no more room than the words that would stand for it.
   const shown = all || items.length <= most + 1 ? items : items.slice(0, most);
-  if (!items.length) return null;
+  if (!items.length) return children ? <div className="sms-about">{children}</div> : null;
   return (
     <div className="sms-about">
       {label && <span id={id}>{label}</span>}
@@ -111,7 +124,8 @@ export function ItemChips({
 // as somebody could think of another.
 export function ThreadRow({ thread, here }: { thread: SmsThreadSummary; here?: string }) {
   const { stamp } = useLocale();
-  const Icon = thread.kind === "guest" ? UserRound : Smartphone;
+  const Icon = thread.kind === "guest" ? UserRound : thread.itemKind ? Smartphone : NotebookPen;
+  const first = firstOf(thread);
   const unread = Number(thread.unread);
   const outcome = thread.lastState ? outcomeOf(thread.lastState) : undefined;
   const others = itemsOf(thread).filter((item) => itemKey(item) !== here);
@@ -127,7 +141,7 @@ export function ThreadRow({ thread, here }: { thread: SmsThreadSummary; here?: s
           <span className="meta">
             <time dateTime={thread.updatedUtc}>{stamp(thread.updatedUtc)}</time>
             {thread.confirmedUtc && (
-              <span>Confirmed{thread.links.length > 0 && ` · ${itemTitle(thread)}`}</span>
+              <span>Confirmed{first && thread.links.length > 0 && ` · ${itemTitle(first)}`}</span>
             )}
             {thread.state === "closed" && <span>Closed</span>}
           </span>

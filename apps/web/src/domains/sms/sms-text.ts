@@ -3,9 +3,9 @@ import { ApiFailure, message } from "../../platform/api";
 // The words for what the server tells with a stable code. A code without words here is shown as a general sentence, and
 // never as the text of a provider.
 
-// A number is enough to text somebody, so a person can be without a name.
-export const personName = ({ name, maskedNumber }: { name: string; maskedNumber: string }) =>
-  name || maskedNumber;
+// A company that writes under a name or a short number takes no answers. Nothing of what it sends from is masked.
+export const onlySends = ({ maskedNumber }: { maskedNumber: string }) =>
+  !/^[+•]/.test(maskedNumber);
 
 type Outcome = { label: string; tone: string; detail: string };
 
@@ -99,6 +99,8 @@ const sentences = new Map([
   ["account_disabled", "The account is disabled."],
   ["phone_changed", "The phone was replaced or disconnected."],
   ["participant_removed", "The person was removed from your list."],
+  ["person_blocked", "You blocked this person."],
+  ["sends_only", "This sender takes no answers."],
   ["number_changed", "The service number changed."],
   ["mode_changed", "Text messages were turned off or changed to another mode."],
   ["item_changed", "The task or event changed after the message was written."],
@@ -131,6 +133,13 @@ const sentences = new Map([
   ],
   ["nothing_waits", "Nothing was left that it could answer."],
   ["reading_limit", "OpenAI already read the most texts that it reads for one person in a day."],
+  ["nothing_to_add", "OpenAI found no task and no event in it."],
+  ["task_limit", "You have as many tasks as DayByDay keeps, so none was added."],
+  ["event_limit", "You have as many events as DayByDay keeps, so none was added."],
+  [
+    "list_full",
+    "Too many people wrote to you, so DayByDay did not keep who this one is from. Remove or block some in the SMS settings.",
+  ],
   ["commands_off", "Acting by reply is off in your settings."],
   ["needs_sign_in", "This needs a decision in DayByDay, for example a task that repeats."],
   ["opt_out", "This person opted out."],
@@ -179,6 +188,7 @@ const kinds = new Map([
   ["snooze", "Reminder snoozed"],
   ["confirm", "Appointment confirmed"],
   ["answer", "Message to you"],
+  ["note", "Note to DayByDay"],
   ["result", "What your text did"],
   ["unmatched", "Without an effect"],
 ]);

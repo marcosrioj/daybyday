@@ -3,12 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Archive,
   ArrowLeft,
+  Ban,
   CheckCheck,
   Link2,
   MailOpen,
+  Pencil,
   PencilLine,
   Send,
   Truck,
+  UserRoundCheck,
 } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
@@ -18,12 +21,14 @@ import { Dialog, State } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
 import { SmsDelivery } from "./sms-delivery";
 import { announce, MessageField, SmsDraftReview } from "./sms-draft";
+import { SmsEffect } from "./sms-effect";
 import { LinkItems } from "./sms-linking";
 import { SmsMissing } from "./sms-others";
+import { BlockDialog, PersonForm } from "./sms-people";
 import { SmsPreviewCard } from "./sms-preview";
 import { kindText, outcomeOf, reasonText } from "./sms-text";
-import { ItemChips, itemsOf, itemTitle, personOf } from "./thread-row";
-import { after, threadPath, useMoney } from "./use-sms";
+import { firstOf, ItemChips, itemsOf, itemTitle, personOf } from "./thread-row";
+import { after, threadPath, useMoney, useSms } from "./use-sms";
 
 // Which phone a message came from or went to. The notice about what somebody wrote is a message of its own.
 function route({ direction, leg }: SmsMessage, person: string) {
@@ -60,6 +65,7 @@ function Message({
       </div>
       <p className="sms-text">{message.text || "No words yet"}</p>
       {message.reason && <p className="sms-reason">{reasonText(message.reason)}</p>}
+      {message.effect && <SmsEffect message={message} effect={message.effect} />}
       <div className="meta">
         <span>{kindText(message.kind)}</span>
         <time dateTime={message.createdUtc}>{stamp(message.createdUtc)}</time>
@@ -158,7 +164,7 @@ function ReplyForm({ thread, person }: { thread: SmsThread; person: string }) {
         >
           <MessageField
             label="Your message"
-            description="Your first and last name are put in front. A message never changes the appointment."
+            description="Your first and last name are put in front. A message never changes a task or an event."
             value={text}
             change={setText}
             disabled={busy}
@@ -179,24 +185,35 @@ function Thread({ thread }: { thread: SmsThread }) {
   const { path, navigate } = useRoute();
   const { stamp } = useLocale();
   const { api, write, busy, error } = useWrite();
-  const { thread: about, messages, problem } = thread;
+  const { data: status } = useSms();
+  const { thread: about, messages, number } = thread;
   const root = threadPath(about.id);
   const [step, target] = after(root, path);
   const close = () => navigate(root, true);
   const guest = about.kind === "guest";
   const person = about.participant || (guest ? "a removed person" : "your phone");
+  // Nobody that was removed from the list can be named or blocked.
+  const sender = status?.participants.find(({ id }) => id === about.participantId);
+  const problem = sender?.blocked ? "person_blocked" : thread.problem;
+  const first = firstOf(about);
+  // The reminders of one task or event belong to it alone.
+  const linkable = guest || !first;
   const chosen = messages.find((message) => message.id === target);
-  function end() {
+  // What a dialog asked is done only while that dialog is open.
+  function confirm(asked: string, action: () => Promise<unknown>) {
     const now = parseRoute(location.hash);
-    if (busy || now.page !== "messages" || after(root, now.path)[0] !== "close") return;
+    if (busy || now.page !== "messages" || after(root, now.path)[0] !== asked) return;
     close();
-    void write(() => api.changeSmsThread(about.id, { closed: true }));
+    void write(action);
   }
   return (
     <>
       <section className="panel stack" aria-label="Conversation">
         <div className="between">
-          <h2>{personOf(about)}</h2>
+          <div>
+            <h2>{personOf(about)}</h2>
+            {number && number !== about.participant && <small>{number}</small>}
+          </div>
           <div className="actions">
             {about.confirmedUtc && (
               <span className="badge green">Confirmed {stamp(about.confirmedUtc)}</span>
@@ -205,14 +222,21 @@ function Thread({ thread }: { thread: SmsThread }) {
               <span className="badge blue">{Number(about.unread)} new</span>
             )}
             {about.needsReview && <span className="badge amber">Needs review</span>}
+            {sender?.blocked && <span className="badge red">Blocked</span>}
             {about.state === "closed" && <span className="badge">Closed</span>}
           </div>
         </div>
         <ItemChips items={itemsOf(about)} all>
-          {guest && (
+          {linkable && (
             <button className="sms-add" onClick={() => navigate([...root, "link"])}>
               <Link2 aria-hidden />
               Link a task or event
+            </button>
+          )}
+          {sender && !sender.name && (
+            <button className="sms-add" onClick={() => navigate([...root, "person"])}>
+              <Pencil aria-hidden />
+              Add a name
             </button>
           )}
         </ItemChips>
@@ -235,17 +259,11 @@ function Thread({ thread }: { thread: SmsThread }) {
               Mark as reviewed
             </button>
           )}
-          {about.state === "open" && (
-            <button disabled={busy} onClick={() => navigate([...root, "close"])}>
-              <Archive aria-hidden />
-              Close conversation
-            </button>
-          )}
         </div>
         {about.confirmedUtc && (
           <p>
-            {person} confirmed {about.links.length ? `“${itemTitle(about)}” at ` : ""}the time that
-            the message had. If you change the time, ask them to confirm again.
+            {person} confirmed {first && about.links.length ? `“${itemTitle(first)}” at ` : ""}the
+            time that the message had. If you change the time, ask them to confirm again.
           </p>
         )}
         {error && <p role="alert">{error}</p>}
@@ -265,6 +283,30 @@ function Thread({ thread }: { thread: SmsThread }) {
         ) : (
           <p>There is no message here.</p>
         )}
+        <div className="actions">
+          {about.state === "open" && (
+            <button disabled={busy} onClick={() => navigate([...root, "close"])}>
+              <Archive aria-hidden />
+              Close conversation
+            </button>
+          )}
+          {sender?.blocked ? (
+            <button
+              disabled={busy}
+              onClick={() => void write(() => api.blockSmsParticipant(sender.id, false))}
+            >
+              <UserRoundCheck aria-hidden />
+              Unblock
+            </button>
+          ) : (
+            sender && (
+              <button disabled={busy} onClick={() => navigate([...root, "block"])}>
+                <Ban aria-hidden />
+                Block
+              </button>
+            )
+          )}
+        </div>
       </section>
       {guest &&
         (problem ? (
@@ -276,7 +318,16 @@ function Thread({ thread }: { thread: SmsThread }) {
         ) : (
           <ReplyForm thread={thread} person={person} />
         ))}
-      {step === "link" && guest && <LinkItems thread={about} person={person} close={close} />}
+      {step === "link" && linkable && <LinkItems thread={about} close={close} />}
+      {step === "person" && sender && <PersonForm person={sender} close={close} />}
+      {step === "block" && sender && !sender.blocked && (
+        <BlockDialog
+          name={person}
+          busy={busy}
+          close={close}
+          block={() => confirm("block", () => api.blockSmsParticipant(sender.id, true))}
+        />
+      )}
       {step === "delivery" && chosen?.direction === "out" && (
         <SmsDelivery key={chosen.id} message={chosen} close={close} />
       )}
@@ -293,14 +344,20 @@ function Thread({ thread }: { thread: SmsThread }) {
       {step === "close" && about.state === "open" && (
         <Dialog title="Close conversation" close={close}>
           <p>
-            Messages that wait are cancelled, and a later answer waits under Messages to review. You
-            can still read the conversation, but it cannot be opened again.
+            Messages that wait are cancelled. You can still read the conversation, but it cannot be
+            opened again. A later text starts a new one.
           </p>
           <div className="actions mt-5">
             <button data-focus onClick={close}>
               Cancel
             </button>
-            <button className="danger" disabled={busy} onClick={end}>
+            <button
+              className="danger"
+              disabled={busy}
+              onClick={() =>
+                confirm("close", () => api.changeSmsThread(about.id, { closed: true }))
+              }
+            >
               Close conversation
             </button>
           </div>

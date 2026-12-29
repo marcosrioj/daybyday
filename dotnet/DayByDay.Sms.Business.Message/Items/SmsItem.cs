@@ -21,6 +21,9 @@ public sealed record SmsItem(
     string? ListId
 )
 {
+    // Where an event takes place. A task has none.
+    public string Location { get; init; } = "";
+
     public bool IsTask => Kind == ConversationEntry.Task;
 
     // Completing it means one thing: no later date, no open step, and a record that DayByDay may change.

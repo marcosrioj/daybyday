@@ -245,9 +245,12 @@ public sealed class SmsConversationTests(PlanningDatabase database)
         Assert.Null((await ana.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
         Assert.False((await ana.Todo(chore)).Completed);
         Assert.Equal(
-            [("closed", "Lee Guest"), ("unclear", null)],
+            [("unclear", null)],
             (await ana.Reviews()).Select(message => (message.Reason!, message.Participant))
         );
+        // Nobody asked Lee, so the word confirms nothing. It is a message like any other.
+        var free = Assert.Single((await ana.Threads(new(ParticipantId: lee))).Items);
+        Assert.Equal(("CONFIRM", null, false), (free.LastText, free.ConfirmedUtc, free.NeedsReview));
         // What the guest wrote is text for the owner, and nobody passed anything on.
         Assert.Equal(
             ["DONE", "SNOOZE 30"],
@@ -622,21 +625,27 @@ public sealed class SmsConversationTests(PlanningDatabase database)
         Assert.Equal((0, 0, 0), (status.Unread, status.NeedsReview, status.Waiting));
         Assert.DoesNotContain((await ana.Thread(asked.Id)).Messages, message => message.State == "read");
 
-        // A closed conversation takes no answer, and what the guest writes goes to one that is open.
+        // A closed conversation takes no answer, and what the guest writes goes to one that is open. Without any it starts one
+        // that is about nothing yet.
         await ana.Do(service => service.ChangeThread(asked.Id, new(Closed: true), default));
         await ana.Says("Hello?", sam);
         Assert.Equal("closed", (await ana.Thread(asked.Id)).Problem);
         Assert.Equal(first.ThreadId, Assert.Single((await ana.Threads(new(NeedsReview: true))).Items).Id);
         await ana.Do(service => service.ChangeThread(first.ThreadId, new(Closed: true), default));
         await ana.Says("Nobody there?", sam);
-        var left = (await ana.Reviews())[0];
+        Assert.Empty(await ana.Reviews());
+        var left = (await ana.Threads()).Items[0];
         Assert.Equal(
-            ("closed", "Sam Guest", null, "Nobody there?"),
-            (left.Reason, left.Participant, left.ThreadId, left.Text)
+            ("Sam Guest", null, null, "Nobody there?", true),
+            (left.Participant, left.ItemKind, left.Title, left.LastText, left.NeedsReview)
+        );
+        Assert.Equal(
+            "DayByDay: Sam Guest wrote: \"Nobody there?\" Reply with your answer, or open DayByDay.",
+            (await ana.Last(Ana)).Text
         );
 
         async Task<string[]> Titles(SmsThreadQueryDto query) =>
-            [.. (await ana.Threads(query)).Items.Select(thread => thread.Title)];
+            [.. (await ana.Threads(query)).Items.Select(thread => thread.Title!)];
     }
 
     [PlanningFact]

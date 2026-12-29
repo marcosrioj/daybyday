@@ -221,7 +221,7 @@ public sealed class SmsLinkTests(PlanningDatabase database)
         await Undo(app, ana, Event, lunch);
         Assert.Equal(("Picnic", null), await Titles());
 
-        async Task<(string, string?)> Titles()
+        async Task<(string?, string?)> Titles()
         {
             var item = Assert.Single((await ana.Threads()).Items);
             Assert.False(item.ItemRemoved);
@@ -492,7 +492,7 @@ public sealed class SmsLinkTests(PlanningDatabase database)
         string text
     ) => owner.Do(service => service.CreateDraft(new(kind, item, text, person), default));
 
-    private static async Task<(string, string)> Began(SmsOwner owner, Guid thread)
+    private static async Task<(string?, string?)> Began(SmsOwner owner, Guid thread)
     {
         var item = (await owner.Thread(thread)).Thread;
         return (item.ItemKind, item.ItemId);

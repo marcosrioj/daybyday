@@ -22,12 +22,13 @@ internal sealed class SmsMatters(SmsStore store, SmsItems items, TimeProvider cl
     // For how long a text of the user can answer a message. DONE never completes the task of a reminder from last week.
     private static readonly TimeSpan AnswerTime = TimeSpan.FromHours(72);
 
-    // User says that the text is from the user's own phone. Commands and Reading are what the user chose, and the newest
-    // matter comes first.
+    // User says that the text is from the user's own phone. Commands, Reading and Sorting are what the user chose, and the
+    // newest matter comes first.
     public sealed record Found(
         bool User,
         bool Commands,
         bool Reading,
+        bool Sorting,
         TimeZoneInfo Zone,
         IReadOnlyList<MatterRules.Matter> Matters
     );
@@ -70,7 +71,14 @@ internal sealed class SmsMatters(SmsStore store, SmsItems items, TimeProvider cl
                 }
             );
         }
-        return new(user, phone?.Commands ?? false, phone?.Reading ?? false, zone, matters);
+        return new(
+            user,
+            phone?.Commands ?? false,
+            phone?.Reading ?? false,
+            phone?.Sorting ?? false,
+            zone,
+            matters
+        );
     }
 
     // When the last message of each conversation went to this phone, and when it was written, for two that went together.
@@ -169,9 +177,16 @@ internal sealed class SmsMatters(SmsStore store, SmsItems items, TimeProvider cl
                 .. last.Reverse()
                     .Select(row => new MatterRules.Line(
                         row.Direction == MessageEntry.Out,
-                        key.OpenBody(row.Id, row.Body)
+                        Said(key.OpenBody(row.Id, row.Body), row.Direction)
                     )),
             ]
-        );
+        )
+        {
+            Free = thread.ItemKind == null,
+        };
     }
+
+    // OpenAI reads these to understand the next text. It never gets a code that somebody sent.
+    private static string Said(string text, string direction) =>
+        direction == MessageEntry.In ? CodeRules.Hide(text) : text;
 }

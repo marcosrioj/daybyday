@@ -122,7 +122,8 @@ public sealed class SmsNumberTests(PlanningDatabase database)
         Assert.Empty(await ana.Reviews());
         Assert.Single(app.Twilio.Outbound);
         // What belonged to nobody goes after a month, so the first one is no longer there.
-        Assert.Equal(["unknown_sender", "earlier_user", "earlier_user"], await Outcomes());
+        Assert.Equal(["earlier_user", "earlier_user", "earlier_user"], await Outcomes());
+        Assert.Equal(0, (await ben.Threads()).Total);
         Assert.Equal(0, await db.Receipts.IgnoreQueryFilters().CountAsync(row => row.Payload != null));
 
         // Three months later the present user writes to them, and an answer is for that message.
@@ -159,7 +160,12 @@ public sealed class SmsNumberTests(PlanningDatabase database)
         await app.Receive(Sam, "CONFIRM", to: Second);
         await app.Tick();
         Assert.Null((await ana.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
-        Assert.Equal("closed", Assert.Single(await ben.Reviews()).Reason);
+        // For the user of the other number it is the first word of somebody who was asked nothing.
+        var free = Assert.Single((await ben.Threads()).Items);
+        Assert.Equal(
+            (null, "CONFIRM", null, 1),
+            (free.ItemKind, free.LastText, free.ConfirmedUtc, free.Unread)
+        );
         Assert.Empty(await ana.Reviews());
         // It counts where it belongs.
         await app.Receive(Sam, "CONFIRM", to: First);

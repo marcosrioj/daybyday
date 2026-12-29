@@ -9796,6 +9796,98 @@
         ]
       }
     },
+    "/api/sms/participants/{id}/block": {
+      "post": {
+        "tags": [
+          "Sms"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsBlockRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsBlockRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsBlockRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
     "/api/sms/participants/{id}/consents": {
       "get": {
         "tags": [
@@ -10657,6 +10749,118 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/sms/messages/{id}/suggestion": {
+      "post": {
+        "tags": [
+          "Sms"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsSuggestionRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsSuggestionRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsSuggestionRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -14815,6 +15019,66 @@
           }
         }
       },
+      "SmsBlockRequestDto": {
+        "required": [
+          "blocked"
+        ],
+        "type": "object",
+        "properties": {
+          "blocked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SmsChangeDto": {
+        "required": [
+          "version",
+          "startUtc",
+          "endUtc",
+          "date",
+          "location",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "startUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SmsChargeRequestDto": {
         "required": [
           "month",
@@ -15130,6 +15394,74 @@
           "includeTitle": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "SmsEffectDto": {
+        "required": [
+          "outcome",
+          "itemKind",
+          "itemId",
+          "title",
+          "startUtc",
+          "endUtc",
+          "date",
+          "location",
+          "change"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string"
+          },
+          "itemKind": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "change": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SmsChangeDto"
+              }
+            ]
           }
         }
       },
@@ -15511,6 +15843,7 @@
           "source",
           "agent",
           "needsReview",
+          "effect",
           "version",
           "createdUtc",
           "acceptedUtc",
@@ -15596,6 +15929,16 @@
           "needsReview": {
             "type": "boolean"
           },
+          "effect": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SmsEffectDto"
+              }
+            ]
+          },
           "version": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -15628,12 +15971,14 @@
         "required": [
           "id",
           "name",
+          "label",
           "maskedNumber",
           "language",
           "consented",
           "responsible",
           "declined",
           "suppressed",
+          "blocked",
           "consent",
           "version"
         ],
@@ -15644,6 +15989,9 @@
             "format": "uuid"
           },
           "name": {
+            "type": "string"
+          },
+          "label": {
             "type": "string"
           },
           "maskedNumber": {
@@ -15662,6 +16010,9 @@
             "type": "boolean"
           },
           "suppressed": {
+            "type": "boolean"
+          },
+          "blocked": {
             "type": "boolean"
           },
           "consent": {
@@ -15732,6 +16083,7 @@
           "forwarding",
           "previews",
           "reading",
+          "sorting",
           "responsibleSinceUtc",
           "paused",
           "suppressed",
@@ -15782,6 +16134,9 @@
             "type": "boolean"
           },
           "reading": {
+            "type": "boolean"
+          },
+          "sorting": {
             "type": "boolean"
           },
           "responsibleSinceUtc": {
@@ -16109,6 +16464,7 @@
           "forwarding",
           "previews",
           "reading",
+          "sorting",
           "responsibility",
           "paused",
           "noticeVersion"
@@ -16161,6 +16517,9 @@
           "reading": {
             "type": "boolean"
           },
+          "sorting": {
+            "type": "boolean"
+          },
           "responsibility": {
             "type": "boolean"
           },
@@ -16187,6 +16546,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16358,6 +16723,23 @@
           }
         }
       },
+      "SmsSuggestionRequestDto": {
+        "required": [
+          "apply"
+        ],
+        "type": "object",
+        "properties": {
+          "apply": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SmsThreadChangeRequestDto": {
         "type": "object",
         "properties": {
@@ -16386,6 +16768,7 @@
           "thread",
           "messages",
           "hasEarlier",
+          "number",
           "problem",
           "expiresUtc"
         ],
@@ -16402,6 +16785,12 @@
           },
           "hasEarlier": {
             "type": "boolean"
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "problem": {
             "type": [
@@ -16474,13 +16863,22 @@
             "type": "string"
           },
           "itemKind": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "itemId": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "title": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "itemRemoved": {
             "type": "boolean"

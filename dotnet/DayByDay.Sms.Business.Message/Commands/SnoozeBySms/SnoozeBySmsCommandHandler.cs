@@ -39,14 +39,16 @@ internal sealed class SnoozeBySmsCommandHandler(
         problem ??=
             !policy.ActionsOn ? "not_enabled"
             : !match!.Same ? "item_changed"
+            : match.Item == null ? "nothing_waits"
             : null;
+        var item = problem == null ? match!.Item : null;
         var reminder =
-            problem != null
+            item == null
                 ? null
                 : await db.Reminders.SingleOrDefaultAsync(
                     row =>
-                        row.ItemKind == match!.Item.Kind
-                        && row.ItemId == match.Item.Id
+                        row.ItemKind == item.Kind
+                        && row.ItemId == item.Id
                         && row.State == ReminderEntry.Active,
                     ct
                 );
@@ -55,8 +57,8 @@ internal sealed class SnoozeBySmsCommandHandler(
         {
             due = ReminderRules
                 .Next(
-                    match!.Item,
-                    SmsReminders.Settings(match.Phone, reminder),
+                    item!,
+                    SmsReminders.Settings(match!.Phone, reminder),
                     reminder.CreatedUtc,
                     reminder.AnnouncedUtc,
                     later,
@@ -95,11 +97,12 @@ internal sealed class SnoozeBySmsCommandHandler(
             var zone = LocalTime.Find(match.Phone.Zone) ?? TimeZoneInfo.Utc;
             await notices.Answer(
                 db,
-                letter,
+                letter.Key,
+                letter.Receipt.Id,
                 match.Route,
                 match.Phone,
                 match.Thread,
-                (_, titles) => WordingRules.Snoozed(match.Item, zone, titles, due!.Value),
+                (_, titles) => WordingRules.Snoozed(item!, zone, titles, due!.Value),
                 ct
             );
         }
@@ -107,7 +110,7 @@ internal sealed class SnoozeBySmsCommandHandler(
         await transaction.CommitAsync(ct);
         await history.Record(
             "sms_snooze",
-            match.Item,
+            item,
             "Text reminder",
             null,
             $"Again in {command.Minutes} minutes"

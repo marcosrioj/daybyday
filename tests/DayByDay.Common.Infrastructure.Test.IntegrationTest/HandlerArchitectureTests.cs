@@ -32,9 +32,11 @@ public sealed partial class HandlerArchitectureTests
             "ControlSmsCommand",
             "DispatchSmsCommand",
             "ListSmsUsersQuery",
+            "NoteBySmsCommand",
             "PlanSmsReminderCommand",
             "PurgeSmsCommand",
             "SnoozeBySmsCommand",
+            "SortSmsCommand",
             "WriteBySmsCommand",
         ],
         ["What api/sms/inbound, api/sms/status and api/admin/sms/maintenance save from the provider"] =

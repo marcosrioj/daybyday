@@ -20,6 +20,13 @@ internal sealed class SmsItems(
     ILookupDigest digest
 )
 {
+    // How far ahead an event can be that a text is about, how many events and tasks are looked through, and how many dates
+    // of one repeating event count.
+    private const int Days = 60;
+    private const int Page = 100;
+    private const int MaxNear = 500;
+    private const int MaxDates = 3;
+
     // The item with its canonical ID, or null when it does not exist any more.
     public async Task<SmsItem?> Find(string? kind, string? id, CancellationToken ct)
     {
@@ -88,6 +95,51 @@ internal sealed class SmsItems(
             .ToLookup(row => row.ConversationId, row => titles[(row.ItemKind, row.ItemId)]);
     }
 
+    // What a text can be about besides the items of its conversation: the events from yesterday on for some weeks, a
+    // repeating one by its next dates, and the open tasks.
+    public async Task<List<SmsItem>> Near(DateTimeOffset now, TimeZoneInfo zone, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+        var found = new List<SmsItem>();
+        var dates = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var offset = 0; offset < MaxNear; offset += Page)
+        {
+            var page = await calendar.Search(
+                new(today.AddDays(-1), today.AddDays(Days), zone.Id, Offset: offset, Limit: Page),
+                ct
+            );
+            found.AddRange(page.Events.Where(row => !row.Completed && IsNext(row)).Select(Of));
+            if (!page.HasMore)
+            {
+                break;
+            }
+        }
+        for (var offset = 0; offset < MaxNear; offset += Page)
+        {
+            var page = await tasks.Search(new(Status: "open", Offset: offset, Limit: Page), ct);
+            found.AddRange(page.Tasks.OfType<TaskDto>().Select(Of));
+            if (!page.HasMore)
+            {
+                break;
+            }
+        }
+        return found;
+
+        bool IsNext(CalendarEventDto row)
+        {
+            if (row.SeriesId is not { } series)
+            {
+                return true;
+            }
+            if (row.EndUtc is { } end ? end <= now : row.DueDate < today)
+            {
+                return false;
+            }
+            var date = dates[series] = dates.GetValueOrDefault(series) + 1;
+            return date <= MaxDates;
+        }
+    }
+
     // A digest of what a message says about the item. It says nothing by itself and stays the same after a new key.
     public string Facts(SmsItem item) => digest.Of(item.About, "sms.item");
 
@@ -125,5 +177,8 @@ internal sealed class SmsItems(
             item.Completed,
             false,
             null
-        );
+        )
+        {
+            Location = item.Location,
+        };
 }

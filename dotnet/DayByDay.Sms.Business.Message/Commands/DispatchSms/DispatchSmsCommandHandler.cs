@@ -234,10 +234,11 @@ internal sealed class DispatchSmsCommandHandler(
         var item = thread == null ? null : await threads.About(db, thread, ct);
         // The owner's own phone gets what they agreed to and nothing else.
         var agreed = control || await store.Consented(db, line, order.Destination, order.Purpose, ct);
+        var free = thread is { ItemKind: null };
         var permission =
             agreed ? Permission.Consent
             : owner ? Permission.Missing
-            : await store.Permission(db, line, order.Destination, ct);
+            : ConsentRules.Within(await store.Permission(db, line, order.Destination, ct), free);
         return new(
             NowUtc: now,
             ExpiresUtc: order.ExpiresUtc,
@@ -257,7 +258,8 @@ internal sealed class DispatchSmsCommandHandler(
                     line.Provider == LineEntry.Simulated
                     || (line.OptOutReady && line.Registration is LineEntry.Approved or LineEntry.NotRequired)
                 ),
-            // An admin can add a service number that was the phone of a person before.
+            // An admin can add a service number that was the phone of a person before, and the user can block somebody whom
+            // they answered a moment ago.
             SamePhone: !await db.Lines.AnyAsync(row => row.Phone == number, ct)
                 && (
                     control
@@ -268,7 +270,8 @@ internal sealed class DispatchSmsCommandHandler(
                                 row =>
                                     row.Id == message.ParticipantId
                                     && row.Digest == order.Destination
-                                    && row.RemovedUtc == null,
+                                    && row.RemovedUtc == null
+                                    && row.BlockedUtc == null,
                                 ct
                             )
                     )
@@ -289,7 +292,7 @@ internal sealed class DispatchSmsCommandHandler(
                 || message.Kind switch
                 {
                     MessageEntry.Notification => true,
-                    MessageEntry.Text => item != null && items.Facts(item) == order.Facts,
+                    MessageEntry.Text => free || (item != null && items.Facts(item) == order.Facts),
                     _ => item is { Completed: false } && items.Facts(item) == order.Facts,
                 },
             ThreadOpen: control || (thread?.State == ConversationEntry.Open && thread.ExpiresUtc > now),
