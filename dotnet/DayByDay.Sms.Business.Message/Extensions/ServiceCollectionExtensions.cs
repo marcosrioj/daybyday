@@ -65,6 +65,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SmsNotices>();
         services.AddScoped<SmsRewording>();
         services.AddScoped<SmsReceipts>();
+        services.AddScoped<SmsMatters>();
         services.AddScoped<SmsVerifications>();
         services.AddScoped<SmsViews>();
         services.AddScoped<SmsHistory>();

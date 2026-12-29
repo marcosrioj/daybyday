@@ -25,7 +25,6 @@ public sealed class LineEntry
 
     // The messaging service. Opting out of one of its numbers opts out of all of them.
     public required string ServiceSid { get; init; }
-    public required string Country { get; init; }
     public required string Status { get; set; }
     public int Generation { get; set; }
     public DateTimeOffset? QuarantineUntilUtc { get; set; }

@@ -25,7 +25,6 @@ internal sealed class LineEntryConfiguration : IEntityTypeConfiguration<LineEntr
         builder.Property(row => row.Phone).HasColumnName("phone").HasMaxLength(16);
         builder.Property(row => row.PhoneSid).HasColumnName("phone_sid").HasMaxLength(34);
         builder.Property(row => row.ServiceSid).HasColumnName("service_sid").HasMaxLength(34);
-        builder.Property(row => row.Country).HasColumnName("country").HasMaxLength(2);
         builder.Property(row => row.Status).HasColumnName("status").HasMaxLength(16);
         builder.Property(row => row.Generation).HasColumnName("generation");
         builder.Property(row => row.QuarantineUntilUtc).HasColumnName("quarantine_until_utc");

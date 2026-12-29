@@ -6,7 +6,6 @@ public sealed class VerificationEntry
     public const string Pending = "pending";
     public const string Approved = "approved";
     public const string Failed = "failed";
-    public const string Expired = "expired";
     public const string Replaced = "replaced";
 
     public Guid Id { get; init; }

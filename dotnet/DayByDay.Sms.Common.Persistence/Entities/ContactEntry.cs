@@ -8,5 +8,4 @@ public sealed class ContactEntry
     public int Generation { get; init; }
     public required string Recipient { get; init; }
     public DateTimeOffset CreatedUtc { get; init; }
-    public DateTimeOffset LastUtc { get; set; }
 }

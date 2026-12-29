@@ -27,16 +27,15 @@ public sealed partial class HandlerArchitectureTests
         [
             "AnswerBySmsCommand",
             "ApplySmsReceiptCommand",
-            "AskBySmsCommand",
             "CheckSmsAttemptCommand",
             "CompleteBySmsCommand",
-            "ConfirmBySmsCommand",
             "ControlSmsCommand",
             "DispatchSmsCommand",
             "ListSmsUsersQuery",
             "PlanSmsReminderCommand",
             "PurgeSmsCommand",
             "SnoozeBySmsCommand",
+            "WriteBySmsCommand",
         ],
         ["What api/sms/inbound, api/sms/status and api/admin/sms/maintenance save from the provider"] =
         [
@@ -56,9 +55,9 @@ public sealed partial class HandlerArchitectureTests
             "SyncProviderCommand",
             "WatchProviderCommand",
         ],
+        ["What sorting mail and reading a text message ask OpenAI"] = ["CreateOpenAiResponseCommand"],
         ["Part of sorting new mail, which api/mail/push starts"] =
         [
-            "CreateOpenAiResponseCommand",
             "FindRepeatedEventQuery",
             "FindRepeatedTaskQuery",
             "ReviewMailCommand",

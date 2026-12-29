@@ -53,7 +53,7 @@ installation key (on the host only)
 │   ├── AES-256-GCM: questions, answers, history, activity and text messages
 │   └── HMAC-SHA-256: a digest that finds a question that is already there
 ├── key of each saved backup (random, stored encrypted in the file)
-├── HMAC-SHA-256: a digest that finds a phone number or a reply code, with a key for each purpose
+├── HMAC-SHA-256: a digest that finds a phone number, with a key for each purpose
 └── access to connected accounts
 ```
 

@@ -11,6 +11,11 @@ internal static class WordingRules
     public const string English = "en";
     public const string French = "fr";
 
+    // What the owner's own phone gets after an opt-out that the provider did not confirm itself, and after HELP.
+    public const string OwnerGoodbye = "DayByDay: you are opted out and will receive no more messages.";
+    public const string OwnerHelp =
+        "DayByDay sends you reminders and the answers of people you text. Reply STOP to receive no more.";
+
     // A title or a question is shortened in a message. The whole text is in DayByDay.
     private const int MaxTitle = 60;
     private const int MaxQuote = 160;
@@ -56,134 +61,155 @@ internal static class WordingRules
     public static string Reminder(
         SmsItem item,
         TimeZoneInfo zone,
-        string code,
         bool title,
         bool done,
         bool commands,
         bool introduce
     )
     {
-        var when = When(item, zone, English);
-        var what = title
-            ? $"{Short(item.Title, MaxTitle)}{(when == "" ? "" : $" - {when}")}"
-            : (item.IsTask ? "a task" : "an event")
-                + (when == "" ? "" : $" {(item.IsTask ? "for" : "on")} {when}");
         var actions =
             !commands ? ""
-            : done ? $" Text back DONE {code}, or SNOOZE {code} 30."
-            : $" Text back SNOOZE {code} 30.";
-        return Final($"DayByDay reminder: {what}.{actions}{(introduce ? OptOut(English) : "")}");
-    }
-
-    // A participant's question or confirmation, on another message and another leg than theirs. Code is null when the
-    // person did not allow replies that do something.
-    public static string Notification(
-        SmsItem item,
-        TimeZoneInfo zone,
-        string participant,
-        string? question,
-        bool isQuestion,
-        bool preview,
-        string? code,
-        bool introduce
-    )
-    {
-        var when = When(item, zone, English);
-        var who = preview ? Short(participant, MaxTitle) : "a participant";
-        var about = when == "" ? "" : $" {(isQuestion ? "about " : "")}{when}";
-        var quote = preview && isQuestion ? $" \"{Short(question ?? "", MaxQuote)}\"" : "";
-        var action =
-            !isQuestion ? ""
-            : code == null ? " Open DayByDay to answer."
-            : $" Text back REPLY {code} and your answer, or open DayByDay.";
+            : done ? " Reply DONE, or SNOOZE 30."
+            : " Reply SNOOZE 30.";
         return Final(
-            $"DayByDay: {who} {(isQuestion ? "asked" : "confirmed")}{about}.{quote}{action}{(introduce ? OptOut(English) : "")}"
+            $"DayByDay reminder: {What(item, zone, title)}.{actions}{(introduce ? OptOut(English) : "")}"
         );
     }
 
+    // What a participant wrote, on another message and another leg than theirs. When is the time that the conversation was
+    // about. Answers says whether the person allowed replies that do something.
+    public static string Notification(
+        string when,
+        string participant,
+        string text,
+        bool confirmed,
+        bool preview,
+        bool answers,
+        bool introduce
+    )
+    {
+        var who = preview ? Short(participant, MaxTitle) : "a participant";
+        var about = when == "" ? "" : $" {(confirmed ? "" : "about ")}{when}";
+        var quote = preview && !confirmed && text != "" ? $": \"{Short(text, MaxQuote)}\"" : ".";
+        var action =
+            confirmed ? ""
+            : answers ? " Reply with your answer, or open DayByDay."
+            : " Open DayByDay to answer.";
+        return Final(
+            $"DayByDay: {who} {(confirmed ? "confirmed" : "wrote")}{about}{quote}{action}{(introduce ? OptOut(English) : "")}"
+        );
+    }
+
+    // The answers to the owner's own text. Without one the text did what it said.
+
+    // Nothing happened, for whatever reason. DayByDay shows it next to the text.
+    public static string Nothing(bool introduce) =>
+        "DayByDay: your text changed nothing and went to nobody. Open DayByDay to see why."
+        + (introduce ? OptOut(English) : "");
+
+    // These name the one of several things that the text was about.
+    public static string Completed(SmsItem item, TimeZoneInfo zone, bool title) =>
+        Final($"DayByDay: complete: {What(item, zone, title)}.");
+
+    public static string Snoozed(SmsItem item, TimeZoneInfo zone, bool title, DateTimeOffset due) =>
+        Final(
+            $"DayByDay: you get this reminder again {When(due, null, zone, English)}: {What(item, zone, title)}."
+        );
+
+    public static string Passed(string when, string participant, bool preview) =>
+        Final(
+            $"DayByDay: your answer goes to {(preview ? Short(participant, MaxTitle) : "a participant")}{(when == "" ? "" : $" about {when}")}."
+        );
+
+    private static string What(SmsItem item, TimeZoneInfo zone, bool title)
+    {
+        var when = When(item, zone, English);
+        return title
+            ? $"{Short(item.Title, MaxTitle)}{(when == "" ? "" : $" - {when}")}"
+            : (item.IsTask ? "a task" : "an event")
+                + (when == "" ? "" : $" {(item.IsTask ? "for" : "on")} {when}");
+    }
+
+    // Somebody without a name is their last digits. A masked number would need characters outside the alphabet.
+    public static string Person(string name, string number) =>
+        name.Length > 0 ? name : $"the number ending in {number[^4..]}";
+
     // ---- a participant's phone ----
 
-    // The first message about an item. It says who writes, about what, how to answer and how to stop.
+    // These messages are the user's own. Each one names the user and never the product, which the person does not know.
+
+    // The first message about an item, to a person who agreed. It says who writes, about what and how to confirm. The first
+    // message to a phone also says how to stop.
     public static string Invitation(
         SmsItem item,
         TimeZoneInfo zone,
         string sender,
         string text,
-        string code,
         bool title,
+        bool introduce,
         string language
     )
     {
         var time = When(item, zone, language);
         var when = time == "" ? "" : $": {time}{(item.StartUtc == null ? "" : $" ({City(zone)})")}";
-        if (language == French)
-        {
-            var nom = title ? $" \"{Short(item.Title, MaxTitle)}\"" : "";
-            return Final(
-                $"{sender} via DayByDay: votre rendez-vous{nom}{when}.{Note(text)}"
-                    + $" R\u00e9pondez CONFIRMER {code}, ou QUESTION {code} et votre question.{OptOut(French)}"
-            );
-        }
         var name = title ? $" \"{Short(item.Title, MaxTitle)}\"" : "";
         return Final(
-            $"{sender} via DayByDay: your appointment{name}{when}.{Note(text)}"
-                + $" Reply CONFIRM {code}, or ASK {code} and your question.{OptOut(English)}"
+            (
+                language == French
+                    ? $"{sender}: votre rendez-vous{name}{when}.{Note(text)} R\u00e9pondez CONFIRMER, ou \u00e9crivez votre question."
+                    : $"{sender}: your appointment{name}{when}.{Note(text)} Reply CONFIRM, or write your question."
+            ) + (introduce ? OptOut(language) : "")
         );
     }
 
-    // A later message in the same conversation, such as an answer. The code is new in each one.
-    public static string Message(
-        string sender,
-        string text,
-        string code,
-        bool confirmed,
-        bool introduce,
-        string language
-    )
+    // Every other message is the user's own words after their name, and nothing else once the phone knows how to stop. Title
+    // is null when the user keeps it, and in a message that is not the first one of its conversation.
+    public static string Message(string sender, string text, string? title, bool introduce, string language)
     {
-        if (language == French)
-        {
-            var choix = confirmed ? $"QUESTION {code}" : $"CONFIRMER {code}, ou QUESTION {code}";
-            return Final(
-                $"{sender}:{Note(text)} R\u00e9pondez {choix} et votre question.{(introduce ? OptOut(French) : "")}"
-            );
-        }
-        var choice = confirmed ? $"ASK {code}" : $"CONFIRM {code}, or ASK {code}";
-        return Final(
-            $"{sender}:{Note(text)} Reply {choice} and your question.{(introduce ? OptOut(English) : "")}"
-        );
+        var about =
+            title == null ? ""
+            : language == French ? $" au sujet de \"{Short(title, MaxTitle)}\""
+            : $" about \"{Short(title, MaxTitle)}\"";
+        return Final($"{sender}{about}:{(introduce ? Note(text) + OptOut(language) : $" {text}")}");
     }
 
-    // ---- both ----
-
-    // The one answer to an opt-out that the provider did not confirm itself.
-    public static string Goodbye(string language) =>
-        language == French
-            ? "DayByDay: vous ne recevrez plus de messages. C'est confirm\u00e9."
-            : "DayByDay: you are opted out and will receive no more messages.";
+    // The one answer to an opt-out that the provider did not confirm itself. Sender is empty after the user took their name
+    // or their phone away.
+    public static string Goodbye(string sender, string language)
+    {
+        var from = sender == "" ? "" : sender + ": ";
+        return Final(
+            language == French
+                ? $"{from}Vous ne recevrez plus de messages. C'est confirm\u00e9."
+                : $"{from}You are opted out and will receive no more messages."
+        );
+    }
 
     public static string Help(string sender, string language) =>
         Final(
             language == French
-                ? $"DayByDay envoie des rappels et des messages de rendez-vous pour {sender}. ARRET pour ne plus en recevoir."
-                : $"DayByDay sends reminders and appointment messages for {sender}. Reply STOP to receive no more."
+                ? $"Ce num\u00e9ro envoie des messages {(sender == "" ? "personnels" : $"de {sender}")}. ARRET pour ne plus en recevoir."
+                : $"This number sends {(sender == "" ? "personal messages" : $"messages from {sender}")}. Reply STOP to receive no more."
         );
 
-    // The date and the time in a zone, or empty for an item without either.
-    public static string When(SmsItem item, TimeZoneInfo zone, string language)
+    public static string When(SmsItem item, TimeZoneInfo zone, string language) =>
+        When(item.StartUtc, item.Date, zone, language);
+
+    // The date and the time in a zone, or empty without either.
+    public static string When(DateTimeOffset? start, DateOnly? date, TimeZoneInfo zone, string language)
     {
-        if (item.StartUtc is { } start)
+        if (start is not { } instant)
         {
-            var local = TimeZoneInfo.ConvertTime(start, zone);
-            var day = Day(DateOnly.FromDateTime(local.DateTime), language);
-            return language == French
-                ? string.Create(CultureInfo.InvariantCulture, $"{day}, {local.Hour} h {local.Minute:00}")
-                : string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{day}, {(local.Hour + 11) % 12 + 1}:{local.Minute:00} {(local.Hour < 12 ? "am" : "pm")}"
-                );
+            return date is { } whole ? Day(whole, language) : "";
         }
-        return item.Date is { } date ? Day(date, language) : "";
+        var local = TimeZoneInfo.ConvertTime(instant, zone);
+        var day = Day(DateOnly.FromDateTime(local.DateTime), language);
+        return language == French
+            ? string.Create(CultureInfo.InvariantCulture, $"{day}, {local.Hour} h {local.Minute:00}")
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"{day}, {(local.Hour + 11) % 12 + 1}:{local.Minute:00} {(local.Hour < 12 ? "am" : "pm")}"
+            );
     }
 
     private static string Day(DateOnly date, string language) =>
@@ -196,9 +222,7 @@ internal static class WordingRules
         zone.Id[(zone.Id.LastIndexOf('/') + 1)..].Replace('_', ' ');
 
     private static string OptOut(string language) =>
-        language == French
-            ? " ARRET pour ne plus recevoir de messages, AIDE pour de l'aide."
-            : " Reply STOP to opt out, HELP for help.";
+        language == French ? " ARRET pour ne plus recevoir de messages." : " Reply STOP to opt out.";
 
     private static string Note(string text) => text == "" ? "" : $" {text}{(Ends(text) ? "" : ".")}";
 

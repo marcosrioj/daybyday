@@ -369,13 +369,10 @@ export function createDemo(today: string, { messages = false } = {}) {
         failures: [],
         canModify: true,
       } satisfies MailStatus);
-    if (path === "/api/openai" && request.method === "GET")
-      return Response.json({
-        ready: true,
-        problem: null,
-        model: "sample-model",
-        effort: "low",
-      } satisfies OpenAiStatus);
+    if (path === "/api/openai" && request.method === "GET") {
+      const ready = { ready: true, problem: null, model: "sample-model", effort: "low" };
+      return Response.json({ mail: ready, sms: ready } satisfies OpenAiStatus);
+    }
     if (path === "/api/sms" || /^\/api\/(admin\/)?sms\//.test(path + "/")) return sms(request);
     if (messages && path.startsWith("/api/admin/variables")) return sms(request);
     if (path.startsWith("/api/questions")) return questions(request);

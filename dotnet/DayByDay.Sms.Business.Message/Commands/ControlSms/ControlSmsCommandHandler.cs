@@ -63,7 +63,7 @@ internal sealed class ControlSmsCommandHandler(
                 phone.Version++;
                 phone.UpdatedUtc = clock.GetUtcNow();
             }
-            await routes.End(db, new(Recipient: receipt.Sender), SmsStates.Suppressed, "opted_out", ct);
+            await routes.Cancel(db, new(Recipient: receipt.Sender), SmsStates.Suppressed, "opted_out", ct);
         }
         var kind = receipt.Control switch
         {
@@ -111,7 +111,13 @@ internal sealed class ControlSmsCommandHandler(
     {
         foreach (var purpose in purposes)
         {
-            if (await store.Latest(db, line, receipt.Sender, purpose, ct) is not { Granted: true })
+            // The no of a person who never agreed is a record too, because from then on nobody can answer for them.
+            var latest = await store.Latest(db, line, receipt.Sender, purpose, ct);
+            if (
+                purpose == SmsPurposes.Appointments
+                    ? latest is { Granted: false, Method: ConsentEntry.Reply }
+                    : latest is not { Granted: true }
+            )
             {
                 continue;
             }
@@ -148,7 +154,6 @@ internal sealed class ControlSmsCommandHandler(
     {
         var receipt = letter.Receipt;
         var now = clock.GetUtcNow();
-        var language = participant?.Language ?? WordingRules.English;
         var number =
             phone != null ? letter.Key.OpenPhone(phone.Id, phone.Number)
             : participant != null ? letter.Key.OpenNumber(participant.Id, participant.Number)
@@ -168,7 +173,10 @@ internal sealed class ControlSmsCommandHandler(
             {
                 return;
             }
-            text = WordingRules.Goodbye(language);
+            text =
+                participant == null
+                    ? WordingRules.OwnerGoodbye
+                    : WordingRules.Goodbye(await Sender(db, letter.Key, ct), participant.Language);
         }
         else if (
             receipt.Control == ControlRules.Help
@@ -182,10 +190,11 @@ internal sealed class ControlSmsCommandHandler(
             )
         )
         {
-            var owner = await store.Phone(db, ct);
-            var sender = owner == null ? "" : letter.Key.OpenSender(owner.Id, owner.SenderName);
             key = $"help:{receipt.Id:N}";
-            text = WordingRules.Help(sender.Length == 0 ? "DayByDay" : sender, language);
+            text =
+                participant == null
+                    ? WordingRules.OwnerHelp
+                    : WordingRules.Help(await Sender(db, letter.Key, ct), participant.Language);
         }
         else
         {
@@ -210,4 +219,8 @@ internal sealed class ControlSmsCommandHandler(
             null
         );
     }
+
+    // Who the messages to other people are from, or empty after the user took their name or their phone away.
+    private async Task<string> Sender(SmsDbContext db, UserKey key, CancellationToken ct) =>
+        await store.Phone(db, ct) is { } phone ? key.OpenSender(phone.Id, phone.SenderName) : "";
 }

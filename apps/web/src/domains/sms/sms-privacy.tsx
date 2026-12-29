@@ -1,4 +1,13 @@
-import { Ban, Banknote, Inbox, KeyRound, RadioTower, Timer, type LucideIcon } from "lucide-react";
+import {
+  Ban,
+  Banknote,
+  Bot,
+  Inbox,
+  KeyRound,
+  RadioTower,
+  Timer,
+  type LucideIcon,
+} from "lucide-react";
 import { smsProvider } from "../../platform/providers";
 import type { SmsStatus } from "../../shared/types/contracts";
 
@@ -18,6 +27,12 @@ export function SmsPrivacy({ status }: { status: SmsStatus }) {
       icon: RadioTower,
     },
     {
+      title: "What OpenAI reads",
+      detail:
+        "Nothing, unless you turn that on above. Then it gets the texts that you and the people you text send to the service number, to say what each one answers. It writes no message and decides nothing by itself. A STOP is never sent to it.",
+      icon: Bot,
+    },
+    {
       title: "What it is not for",
       detail:
         "Never text a password, a payment card or a private health matter. DayByDay does not open pictures or files that arrive, and does not keep them.",
@@ -31,7 +46,7 @@ export function SmsPrivacy({ status }: { status: SmsStatus }) {
     },
     {
       title: "How long",
-      detail: `A conversation is deleted ${days} days after its last change. Records of consent stay while you have an account, because they show why a message was allowed.`,
+      detail: `A conversation is deleted ${days} days after its last change. A number leaves your list with its last conversation, unless that person agreed to your messages. The records of who agreed or refused, and of the responsibility that you took, stay while you have an account, because they show why a message was allowed.`,
       icon: Timer,
     },
     {

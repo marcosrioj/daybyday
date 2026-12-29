@@ -96,7 +96,7 @@ internal sealed class MaintainSmsCommandHandler(
         return await db.Installations.AsNoTracking().SingleAsync(ct);
     }
 
-    // Nothing that another installation planned happens here: no message that waits, no code and no phone that was proved
+    // Nothing that another installation planned happens here: no message that waits and no reply of a phone that was proved
     // there. The people keep their conversations, and who opted out stays opted out.
     private static async Task Hold(SmsDbContext db, DateTimeOffset now, CancellationToken ct)
     {
@@ -119,10 +119,6 @@ internal sealed class MaintainSmsCommandHandler(
                 ct
             );
         await waiting.ExecuteUpdateAsync(set => set.SetProperty(row => row.State, DispatchEntry.Done), ct);
-        await db
-            .Codes.IgnoreQueryFilters()
-            .Where(row => row.UsedUtc == null && row.RevokedUtc == null)
-            .ExecuteUpdateAsync(set => set.SetProperty(row => row.RevokedUtc, now), ct);
         await db
             .Verifications.IgnoreQueryFilters()
             .Where(row => row.State == VerificationEntry.Pending)

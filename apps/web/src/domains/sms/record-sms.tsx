@@ -12,69 +12,124 @@ import { recordRoute } from "../planning/record-route";
 import { leadChoices, leadText } from "./lead";
 import { ThreadRow } from "./messages";
 import { MessageField, SmsDraftReview } from "./sms-draft";
-import { reasonText, reminderReason } from "./sms-text";
+import { LanguageField } from "./sms-people";
+import { personName, reasonText, reminderReason } from "./sms-text";
 import { smsOn, smsSettingsPath, useSms } from "./use-sms";
 
 const step = "sms";
 
-// Writes to one person about this record. It is saved as a draft first, so that what the writer approves is exactly what
-// goes out.
+// Writes to any person about this record. The number is typed here and nobody has to be registered first: DayByDay keeps it
+// with the message. It is saved as a draft, so that what the writer approves is exactly what goes out.
 function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; close: () => void }) {
   const { api, write, busy, error } = useWrite();
-  const [participantId, setParticipantId] = useState(status.participants[0]?.id ?? "");
+  const [participantId, setParticipantId] = useState("");
+  const [number, setNumber] = useState("");
+  const [name, setName] = useState("");
+  const [language, setLanguage] = useState("en");
   const [text, setText] = useState("");
   const [includeTitle, setIncludeTitle] = useState(false);
-  const [draft, setDraft] = useState<string>();
-  const person = status.participants.find(({ id }) => id === participantId);
+  const [draft, setDraft] = useState<{ id: string; participantId: string }>();
+  const { participants } = status;
+  const known = participants.find(({ id }) => id === participantId);
   function review(event: FormEvent) {
     event.preventDefault();
-    if (busy || !person) return;
+    if (busy) return;
     void write(
-      () =>
-        api.createSmsDraft({
+      async () => {
+        // The same number brings the same person, so another try after a failure adds nobody twice.
+        const to =
+          known?.id ??
+          (await api.createSmsParticipant({ number, language, name: name.trim() || null }));
+        const { id } = await api.createSmsDraft({
           itemKind: item.itemKind,
           itemId: item.itemId,
-          participantId: person.id,
+          participantId: to,
           text,
           includeTitle,
-        }),
-      ({ id }) => setDraft(id),
+        });
+        return { id, participantId: to };
+      },
+      setDraft,
       false,
     );
   }
-  if (draft)
+  if (draft) {
+    const person = participants.find(({ id }) => id === draft.participantId);
     return (
-      <Dialog key="review" title={"Message to " + (person?.name ?? "a person")} close={close}>
-        <SmsDraftReview id={draft} done={close} />
+      <Dialog
+        key="review"
+        title={"Message to " + (person ? personName(person) : name.trim() || "a new number")}
+        close={close}
+      >
+        <SmsDraftReview id={draft.id} participantId={draft.participantId} done={close} />
       </Dialog>
     );
+  }
   return (
     <Dialog key="write" title="Text a person" close={close}>
       <form className="stack field-form" onSubmit={review} autoComplete="off">
-        <Field
-          label="Person"
-          description="Only people on your list can be chosen. Each of them agreed in writing to messages from you."
-        >
-          <select
-            data-focus
-            value={participantId}
-            disabled={busy}
-            onChange={(event) => setParticipantId(event.target.value)}
-          >
-            {status.participants.map(({ id, name, consented, suppressed }) => (
-              <option key={id} value={id}>
-                {name}
-                {suppressed ? " (opted out)" : consented ? "" : " (no consent yet)"}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {participants.length > 0 && (
+          <Field label="To" description="Type a new number, or choose somebody you texted before.">
+            <select
+              value={known ? participantId : ""}
+              disabled={busy}
+              onChange={(event) => setParticipantId(event.target.value)}
+            >
+              <option value="">A new number</option>
+              {participants.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {personName(person)}
+                  {person.suppressed ? " (opted out)" : person.declined ? " (wants no texts)" : ""}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {!known && (
+          <>
+            <div className="grid">
+              <Field
+                label="Mobile number"
+                description="A Canadian mobile number with its area code. DayByDay keeps it, so that an answer finds this conversation and a STOP is respected."
+              >
+                <input
+                  data-focus
+                  type="tel"
+                  inputMode="tel"
+                  required
+                  maxLength={32}
+                  value={number}
+                  disabled={busy}
+                  placeholder={status.mode === "simulation" ? "+1 604 555 0120" : "+1"}
+                  onChange={(event) => setNumber(event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Name (optional)"
+                description="Only you see this name. Without one, the end of the number stands for the person."
+              >
+                <input
+                  maxLength={60}
+                  value={name}
+                  disabled={busy}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </Field>
+            </div>
+            <LanguageField value={language} change={setLanguage} disabled={busy} />
+          </>
+        )}
         <MessageField
           label="Your message"
-          description="DayByDay adds your name, the date and time, how to confirm or ask, and how to stop. The first message can go without words of your own."
+          description={
+            known?.consented
+              ? "Your name, the date and time and how to confirm are added. The first message can go without words of your own."
+              : "Say why you write. Your first and last name are added, and in the first message to a number also how to stop."
+          }
           value={text}
           change={setText}
           disabled={busy}
+          required={!known?.consented}
         />
         <label className="check">
           <input
@@ -84,7 +139,7 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
             onChange={(event) => setIncludeTitle(event.target.checked)}
           />
           <span>
-            Show the title in the invitation
+            Show the title in the first message
             <small>
               “{item.title}”. The person and their carrier can read it. Later messages never repeat
               it.
@@ -93,7 +148,7 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
         </label>
         {error && <p role="alert">{error}</p>}
         <div className="actions">
-          <button className="primary" type="submit" disabled={busy || !person}>
+          <button className="primary" type="submit" disabled={busy}>
             Review message
           </button>
           <button type="button" disabled={busy} onClick={close}>
@@ -189,7 +244,7 @@ function Section({ record, status }: { record: Entry; status: SmsStatus }) {
     refetchInterval: 30_000,
   });
   const item = query.data;
-  const people = status.participants.length > 0;
+  const writes = !!status.phone && (status.features.participants || status.participants.length > 0);
   return (
     <section className="stack sms-record" aria-label="Text messages">
       <h3>
@@ -207,21 +262,17 @@ function Section({ record, status }: { record: Entry; status: SmsStatus }) {
               </ul>
             )}
             <div className="actions">
-              {people && status.phone && route && (
+              {writes && route && (
                 <button onClick={() => navigate([...route.root, step])}>
                   <MessageSquarePlus aria-hidden />
                   Text a person
                 </button>
               )}
               <RouteLink page="settings" path={smsSettingsPath} className="record-link">
-                {!status.phone
-                  ? "Connect your phone"
-                  : people
-                    ? "SMS settings"
-                    : "Add people you can text"}
+                {status.phone ? "SMS settings" : "Connect your phone"}
               </RouteLink>
             </div>
-            {composing && people && status.phone && route && (
+            {composing && writes && route && (
               <Compose item={item} status={status} close={() => navigate(route.root, true)} />
             )}
           </>

@@ -29,8 +29,8 @@ public sealed record SmsItem(
     // The name of the record in the activity log.
     public string Target => IsTask ? $"list={ListId} task={Id}" : $"primary event={Id}";
 
-    // What a message was about. A code stops working when one of these changes. The version alone would not do, because a
-    // sync raises it without changing anything that a person can see.
+    // What a message was about. DONE and CONFIRM do nothing after one of these changed. The version alone would not do,
+    // because a sync raises it without changing anything that a person can see.
     public string About =>
         string.Join(
             '\n',

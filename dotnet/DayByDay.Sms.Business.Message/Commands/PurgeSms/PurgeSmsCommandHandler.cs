@@ -7,8 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Commands.PurgeSms;
 
-// Conversations, messages and phones that are no longer connected go after the days that an admin set. A record of consent
-// stays as long as the account, because it proves why a message was allowed.
+// Conversations, messages and phones that are no longer connected go after the days that an admin set, and so do the people
+// who never agreed to messages once no conversation with them is left. A record of consent stays as long as the account,
+// because it proves why a message was allowed.
 internal sealed class PurgeSmsCommandHandler(SmsStore store, SmsPolicy policy, TimeProvider clock)
     : IRequestHandler<PurgeSmsCommand, bool>
 {
@@ -16,7 +17,8 @@ internal sealed class PurgeSmsCommandHandler(SmsStore store, SmsPolicy policy, T
 
     public async Task<bool> Handle(PurgeSmsCommand command, CancellationToken ct)
     {
-        var before = clock.GetUtcNow() - policy.Keep;
+        var now = clock.GetUtcNow();
+        var before = now - policy.Keep;
         await using var db = await store.Open(ct);
         var threads = await db
             .Conversations.Where(row => row.UpdatedUtc < before)
@@ -43,12 +45,14 @@ internal sealed class PurgeSmsCommandHandler(SmsStore store, SmsPolicy policy, T
             && row.Number != ""
             && !db.Conversations.Any(thread => thread.ParticipantId == row.Id)
         );
+        var idle = SmsPeople.Idle(db, db.Participants, before);
         if (
             messages.Length + threads.Length == 0
             && !await receipts.AnyAsync(ct)
             && !await verifications.AnyAsync(ct)
             && !await phones.AnyAsync(ct)
             && !await removed.AnyAsync(ct)
+            && !await idle.AnyAsync(ct)
         )
         {
             return false;
@@ -57,12 +61,6 @@ internal sealed class PurgeSmsCommandHandler(SmsStore store, SmsPolicy policy, T
         await db.LockUser(ct);
         await Delete(db, messages, ct);
         // A conversation whose messages did not all fit goes with the next run.
-        await db
-            .Codes.Where(row =>
-                threads.Contains(row.ConversationId)
-                && !db.Messages.Any(item => item.ConversationId == row.ConversationId)
-            )
-            .ExecuteDeleteAsync(ct);
         await db
             .Conversations.Where(row =>
                 threads.Contains(row.Id) && !db.Messages.Any(item => item.ConversationId == row.Id)
@@ -73,6 +71,15 @@ internal sealed class PurgeSmsCommandHandler(SmsStore store, SmsPolicy policy, T
         await phones.ExecuteDeleteAsync(ct);
         await removed.ExecuteUpdateAsync(
             set => set.SetProperty(row => row.Name, "").SetProperty(row => row.Number, ""),
+            ct
+        );
+        await idle.ExecuteUpdateAsync(
+            set =>
+                set.SetProperty(row => row.RemovedUtc, now)
+                    .SetProperty(row => row.Name, "")
+                    .SetProperty(row => row.Number, "")
+                    .SetProperty(row => row.Version, row => row.Version + 1)
+                    .SetProperty(row => row.UpdatedUtc, now),
             ct
         );
         await transaction.CommitAsync(ct);

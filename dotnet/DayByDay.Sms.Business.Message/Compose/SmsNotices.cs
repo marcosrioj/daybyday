@@ -2,9 +2,9 @@ using DayByDay.Models.Sms.Constants;
 using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Sms.Business.Message.BusinessRules;
-using DayByDay.Sms.Business.Message.Items;
 using DayByDay.Sms.Business.Message.Persistence;
 using DayByDay.Sms.Business.Message.Provider;
+using DayByDay.Sms.Business.Message.Receive;
 using DayByDay.Sms.Common.Persistence.DbContext;
 using DayByDay.Sms.Common.Persistence.Encryption;
 using DayByDay.Sms.Common.Persistence.Entities;
@@ -12,26 +12,35 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Compose;
 
-// Tells the owner on their own phone that a participant answered. It is a message of its own, on another leg than the one
-// that arrived, and carries a new code that only the owner's phone can use. The name and the words of the participant are
-// in it only when the owner chose that.
-internal sealed class SmsNotices(SmsStore store, SmsPolicy policy, SmsOutbox outbox, TimeProvider clock)
+// What the owner's own phone gets apart from reminders: what a participant wrote, as a message of its own on another leg
+// than the one that arrived, and the answer to a text of the owner that did nothing or that could have meant several
+// things. Names and words of other people are in it only when the owner chose that.
+internal sealed class SmsNotices(
+    SmsStore store,
+    SmsPolicy policy,
+    SmsOutbox outbox,
+    SmsLedger ledger,
+    ILookupDigest digest,
+    TimeProvider clock
+)
 {
     private const string Prefix = "notice:";
 
-    // The owner reads an answer in DayByDay in any case, so nothing is sent when they did not ask for it.
+    // A phone that answers by itself never keeps an exchange going for longer.
+    private const int AnswersPerDay = 20;
+
+    // The owner reads the message in DayByDay in any case, so nothing is sent when they did not ask for it.
     public async Task Add(
         SmsDbContext db,
-        UserKey key,
+        SmsReceipts.Letter letter,
         SmsStore.Route route,
         ConversationEntry thread,
-        SmsItem item,
         ParticipantEntry participant,
-        string? question,
-        Guid receipt,
+        bool confirmed,
         CancellationToken ct
     )
     {
+        var key = letter.Key;
         var phone = await store.Phone(db, ct);
         if (
             phone is not { Forwarding: true }
@@ -43,41 +52,33 @@ internal sealed class SmsNotices(SmsStore store, SmsPolicy policy, SmsOutbox out
             return;
         }
         var now = clock.GetUtcNow();
-        var preview =
-            phone.Previews && await store.Consented(db, route.Line, phone.Digest, SmsPurposes.Previews, ct);
-        var answers =
-            question != null
-            && phone.Commands
-            && await store.Consented(db, route.Line, phone.Digest, SmsPurposes.Commands, ct);
-        var code = answers ? await outbox.Code(db, route, ct) : null;
+        var titles = await Titles(db, route, phone, ct);
         var message = outbox.Add(
             db,
             key,
             route,
             thread,
             new(
-                $"{Prefix}{receipt:N}",
+                $"{Prefix}{letter.Receipt.Id:N}",
                 MessageEntry.Notification,
                 MessageEntry.Owner,
                 key.OpenPhone(phone.Id, phone.Number),
                 SmsPurposes.Forwarding,
                 SmsPolicy.Notifications,
                 now,
-                SmsComposer.Useful(item, now)
+                now.AddDays(1)
             ),
             WordingRules.Notification(
-                item,
-                LocalTime.Find(phone.Zone) ?? TimeZoneInfo.Utc,
-                key.OpenName(participant.Id, participant.Name),
-                question,
-                question != null,
-                preview,
-                code,
+                When(thread, phone),
+                Name(key, participant),
+                letter.Payload.Text,
+                confirmed,
+                titles,
+                await Commands(db, route, phone, ct),
                 !await store.Introduced(db, route.Line, phone.Digest, ct)
-            ),
-            code == null ? null : (code, CodeEntry.Answer)
+            )
         );
-        message.IncludeTitle = preview;
+        message.IncludeTitle = titles;
     }
 
     // The words of the notice that was ordered with this key, for a phone that shows or does something else now.
@@ -85,10 +86,10 @@ internal sealed class SmsNotices(SmsStore store, SmsPolicy policy, SmsOutbox out
         SmsDbContext db,
         UserKey key,
         string order,
-        SmsItem item,
-        TimeZoneInfo zone,
+        ConversationEntry thread,
+        PhoneEntry phone,
         bool preview,
-        string? code,
+        bool answers,
         bool introduce,
         CancellationToken ct
     )
@@ -98,16 +99,92 @@ internal sealed class SmsNotices(SmsStore store, SmsPolicy policy, SmsOutbox out
         var participant = await db
             .Participants.AsNoTracking()
             .SingleAsync(row => row.Id == answer.ParticipantId, ct);
-        var asked = answer.Kind == MessageEntry.Ask;
         return WordingRules.Notification(
-            item,
-            zone,
-            key.OpenName(participant.Id, participant.Name),
-            asked ? ReplyRules.Read(key.OpenBody(answer.Id, answer.Body))?.Text : null,
-            asked,
+            When(thread, phone),
+            Name(key, participant),
+            key.OpenBody(answer.Id, answer.Body),
+            answer.Kind == MessageEntry.Confirm,
             preview,
-            code,
+            answers,
             introduce
         );
     }
+
+    // Whether a reply of the owner does something now.
+    public async Task<bool> Commands(
+        SmsDbContext db,
+        SmsStore.Route route,
+        PhoneEntry phone,
+        CancellationToken ct
+    ) => phone.Commands && await store.Consented(db, route.Line, phone.Digest, SmsPurposes.Commands, ct);
+
+    // Whether titles, names and the words of other people may be on the owner's phone.
+    public async Task<bool> Titles(
+        SmsDbContext db,
+        SmsStore.Route route,
+        PhoneEntry phone,
+        CancellationToken ct
+    ) => phone.Previews && await store.Consented(db, route.Line, phone.Digest, SmsPurposes.Previews, ct);
+
+    // Answers a text of the owner, at once and also at night, because they are writing now. They agreed to that with the
+    // replies that do something, and nothing answers while an installation has not turned such replies on. Words gets
+    // whether the phone still has to learn how to stop, and whether titles and names may be in it.
+    public async Task Answer(
+        SmsDbContext db,
+        SmsReceipts.Letter letter,
+        SmsStore.Route? route,
+        PhoneEntry phone,
+        ConversationEntry? thread,
+        Func<bool, bool, string> words,
+        CancellationToken ct
+    )
+    {
+        var now = clock.GetUtcNow();
+        if (
+            route == null
+            || !(policy.ActionsOn || policy.RepliesOn)
+            || !await Commands(db, route, phone, ct)
+            || !await ledger.Take(
+                "answer",
+                SmsDigests.Subject(digest, phone.Digest),
+                SmsLedger.Day,
+                AnswersPerDay,
+                now,
+                ct
+            )
+        )
+        {
+            return;
+        }
+        var titles = await Titles(db, route, phone, ct);
+        var message = outbox.Add(
+            db,
+            letter.Key,
+            route,
+            thread,
+            new(
+                $"answer:{letter.Receipt.Id:N}",
+                MessageEntry.Result,
+                MessageEntry.Owner,
+                letter.Key.OpenPhone(phone.Id, phone.Number),
+                SmsPolicy.Control,
+                SmsPolicy.Control,
+                now,
+                now.AddHours(1)
+            ),
+            words(!await store.Introduced(db, route.Line, phone.Digest, ct), titles)
+        );
+        message.IncludeTitle = titles;
+    }
+
+    public static string When(ConversationEntry thread, PhoneEntry phone) =>
+        WordingRules.When(
+            thread.StartUtc,
+            thread.ItemDate,
+            LocalTime.Find(phone.Zone) ?? TimeZoneInfo.Utc,
+            WordingRules.English
+        );
+
+    public static string Name(UserKey key, ParticipantEntry row) =>
+        WordingRules.Person(key.OpenName(row.Id, row.Name), key.OpenNumber(row.Id, row.Number));
 }

@@ -23,6 +23,9 @@ public sealed class PhoneEntry
     public bool Commands { get; set; }
     public bool Forwarding { get; set; }
     public bool Previews { get; set; }
+
+    // OpenAI reads the replies to this number that hold a person's own words. It is no consent to a message.
+    public bool Reading { get; set; }
     public DateTimeOffset? PausedUtc { get; set; }
     public DateTimeOffset VerifiedUtc { get; init; }
     public DateTimeOffset? RevokedUtc { get; set; }

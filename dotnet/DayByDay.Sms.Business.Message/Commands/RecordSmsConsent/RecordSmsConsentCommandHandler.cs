@@ -95,7 +95,13 @@ internal sealed class RecordSmsConsentCommandHandler(
         await db.SaveChangesAsync(ct);
         if (!request.Granted)
         {
-            await routes.End(db, new(Recipient: participant.Digest), SmsStates.Suppressed, "no_consent", ct);
+            await routes.Cancel(
+                db,
+                new(Recipient: participant.Digest),
+                SmsStates.Suppressed,
+                "no_consent",
+                ct
+            );
         }
         await transaction.CommitAsync(ct);
         await history.Record(

@@ -112,9 +112,10 @@ SELECT bool_and(
   AND has_column_privilege('sms.phones', 'number', 'UPDATE')
   AND NOT has_column_privilege('sms.phones', 'digest', 'UPDATE')
   AND NOT has_column_privilege('sms.phones', 'user_id', 'UPDATE')
-  AND has_column_privilege('sms.codes', 'used_utc', 'UPDATE')
-  AND NOT has_column_privilege('sms.codes', 'sender', 'UPDATE')
-  AND NOT has_column_privilege('sms.codes', 'expires_utc', 'UPDATE')
+  AND has_column_privilege('sms.phones', 'reading', 'UPDATE')
+  AND has_column_privilege('sms.messages', 'body', 'UPDATE')
+  AND NOT has_column_privilege('sms.messages', 'direction', 'UPDATE')
+  AND NOT has_column_privilege('sms.messages', 'conversation_id', 'UPDATE')
   AND has_column_privilege('sms.consents', 'evidence', 'UPDATE')
   AND NOT has_column_privilege('sms.consents', 'granted', 'UPDATE')
   AND has_column_privilege('sms.dispatches', 'state', 'UPDATE')
@@ -140,7 +141,7 @@ FROM (VALUES
     ('planning.ef_migrations', false), ('planning.migrations', false),
     ('security.ef_migrations', false), ('security.migrations', false),
     ('sms.phones', true), ('sms.verifications', true), ('sms.participants', true), ('sms.consents', true),
-    ('sms.conversations', true), ('sms.messages', true), ('sms.codes', true), ('sms.reminders', true),
+    ('sms.conversations', true), ('sms.messages', true), ('sms.reminders', true),
     ('sms.dispatches', true), ('sms.attempts', true), ('sms.transitions', true), ('sms.receipts', true),
     ('sms.assignments', true), ('sms.counters', true),
     ('sms.lines', false), ('sms.suppressions', false), ('sms.contacts', false), ('sms.usage', false),

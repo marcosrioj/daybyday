@@ -5,7 +5,7 @@ using MediatR;
 
 namespace DayByDay.Assistant.Business.OpenAi.Commands.CreateOpenAiResponse;
 
-// Send one request with the host's key and model.
+// Send one request with the host's key and the model of its use.
 internal sealed class CreateOpenAiResponseCommandHandler(OpenAiOptions options, OpenAiResponses responses)
     : IRequestHandler<CreateOpenAiResponseCommand, string>
 {
@@ -13,14 +13,15 @@ internal sealed class CreateOpenAiResponseCommandHandler(OpenAiOptions options, 
 
     public async Task<string> Handle(CreateOpenAiResponseCommand command, CancellationToken ct)
     {
-        if (options.Problem is { } problem)
+        var use = command.Prompt.Use;
+        if (options.ProblemFor(use) is { } problem)
         {
             throw new ApiErrorException(problem);
         }
         return await responses.Create(
             options.Key!,
-            options.Model!,
-            options.Effort,
+            options.ModelFor(use)!,
+            options.EffortFor(use),
             command.Prompt,
             Deadline,
             ct

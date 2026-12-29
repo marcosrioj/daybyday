@@ -4,7 +4,7 @@ using DayByDay.Sms.Business.Message.Items;
 namespace DayByDay.Sms.Business.Message.Recording;
 
 // Puts what happened by text message in the activity of the user, linked to the task or event it was about. The log keeps
-// who, what and the outcome. It never holds a text, a code or more than the last digits of a phone.
+// who, what and the outcome. It never holds a text or more than the last digits of a phone.
 internal sealed class SmsHistory(IChangeLog log)
 {
     // The channel of work that a text message or the worker does for the user.

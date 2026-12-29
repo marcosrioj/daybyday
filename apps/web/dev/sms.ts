@@ -19,7 +19,6 @@ type Conversation = Omit<SmsThreadSummary, "lastText" | "lastState" | "participa
 type Draft = { text: string; includeTitle: boolean };
 
 export const simulatedCode = "246810";
-const placeholder = "A0A0A0";
 const owner = "+1 ••• ••• 0142";
 
 // The rules that a page depends on, in memory. No message leaves the demo, as in the simulation of the server.
@@ -45,11 +44,13 @@ export function demoSms(
     quietTo: "08:00",
     leadMinutes: 60,
     dayTime: "09:00",
-    senderName: "Studio Four",
+    senderName: "Dana Rivers",
     reminders: true,
     commands: true,
     forwarding: true,
     previews: false,
+    reading: true,
+    responsibleSinceUtc: null,
     paused: false,
     suppressed: false,
     version: 1,
@@ -62,7 +63,7 @@ export function demoSms(
       granted,
       method,
       evidence,
-      noticeVersion: "2026-12-28",
+      noticeVersion: "2026-12-29",
       obtainedUtc,
       recordedUtc: obtainedUtc,
     }) satisfies Schema["SmsConsentDto"];
@@ -72,14 +73,25 @@ export function demoSms(
     [sam, [consent(true, "form", "Workshop form, folder 12", at(-10, "18:00"))]],
     [lee, [] as Schema["SmsConsentDto"][]],
   ]);
+  const nothing = {
+    consented: false,
+    responsible: false,
+    declined: false,
+    suppressed: false,
+    consent: null,
+    version: 1,
+  };
   let participants: SmsParticipant[] = [
     { id: sam, name: "Sam Guest", maskedNumber: "+1 ••• ••• 0120", language: "en" },
     { id: lee, name: "Lee Sample", maskedNumber: "+1 ••• ••• 0121", language: "fr" },
-  ].map((row) => ({ ...row, consented: false, suppressed: false, consent: null, version: 1 }));
+  ].map((row) => ({ ...row, ...nothing }));
   const refresh = () => {
     participants = participants.map((row) => {
       const latest = consents.get(row.id)?.[0] ?? null;
-      return { ...row, consent: latest, consented: !row.suppressed && !!latest?.granted };
+      const consented = !row.suppressed && !!latest?.granted;
+      const declined = !consented && (row.suppressed || (!!latest && latest.method !== "web"));
+      const responsible = !consented && !declined && !!phone?.responsibleSinceUtc;
+      return { ...row, consent: latest, consented, declined, responsible };
     });
   };
   refresh();
@@ -126,17 +138,15 @@ export function demoSms(
         message({
           threadId: first,
           kind: "invitation",
-          segments: 2,
-          estimateMicros: 34_000,
-          text: "Studio Four via DayByDay: your appointment: Mon, 1:00 pm (Vancouver). Reply CONFIRM Q7M4D6, or ASK Q7M4D6 and your question. Reply STOP to opt out, HELP for help.",
+          text: "Dana Rivers: your appointment: Mon, 1:00 pm (Vancouver). Reply CONFIRM, or write your question. Reply STOP to opt out.",
           createdUtc: at(0, "16:00"),
         }),
         message({
           threadId: first,
           direction: "in",
-          kind: "ask",
+          kind: "answer",
           state: "received",
-          text: "ASK Q7M4D6 Could we do 3 pm?",
+          text: "Could we do 3 pm?",
           createdUtc: at(0, "16:19"),
         }),
         message({
@@ -145,7 +155,7 @@ export function demoSms(
           kind: "notification",
           state: "sent",
           deliveredUtc: null,
-          text: "DayByDay: a participant asked about Mon, 1:00 pm. Text back REPLY R8K5M2 and your answer, or open DayByDay.",
+          text: "DayByDay: a participant wrote about Mon, 1:00 pm. Reply with your answer, or open DayByDay.",
           createdUtc: at(0, "16:20"),
         }),
       ],
@@ -168,7 +178,7 @@ export function demoSms(
           threadId: second,
           leg: "owner",
           kind: "reminder",
-          text: "DayByDay reminder: a task for today. Text back DONE T6Q4W8, or SNOOZE T6Q4W8 30.",
+          text: "DayByDay reminder: a task for today. Reply DONE, or SNOOZE 30.",
           createdUtc: at(0, "15:00"),
         }),
       ],
@@ -179,7 +189,7 @@ export function demoSms(
       direction: "in",
       kind: "unmatched",
       state: "received",
-      reason: "no_code",
+      reason: "closed",
       participant: "Sam Guest",
       needsReview: true,
       text: "Is there parking nearby?",
@@ -191,7 +201,10 @@ export function demoSms(
   let mode = on ? "simulation" : "disabled";
   let stopped = false;
 
-  const name = (id?: string | null) => participants.find((row) => row.id === id)?.name ?? null;
+  const name = (id?: string | null) => {
+    const person = participants.find((row) => row.id === id);
+    return person ? person.name || person.maskedNumber : null;
+  };
   const summary = ({ messages, ...row }: Conversation): SmsThreadSummary => {
     const last = messages.findLast(({ leg }) => leg === "participant") ?? messages.at(-1);
     return {
@@ -212,6 +225,17 @@ export function demoSms(
   };
   const thread = (id?: string | null) => conversations.find((row) => row.id === id);
 
+  // How many messages went to a person since they last wrote.
+  function unanswered({ id }: SmsParticipant) {
+    const all = conversations
+      .filter((row) => row.participantId === id)
+      .flatMap((row) => row.messages)
+      .concat(reviews.filter((item) => item.participant === name(id)))
+      .filter((item) => item.leg === "participant" && item.state !== "draft")
+      .sort((a, b) => a.createdUtc.localeCompare(b.createdUtc));
+    return all.length - 1 - all.findLastIndex((item) => item.direction === "in");
+  }
+
   // The last two digits stand for the approval of this text, which another text does not have.
   function preview(
     text: string,
@@ -231,21 +255,59 @@ export function demoSms(
       approval: String(text.length).padStart(32, "0"),
       problem:
         problem ??
-        (person?.suppressed ? "opted_out" : person && !person.consented ? "no_consent" : null),
+        (!person || person.consented
+          ? null
+          : person.suppressed
+            ? "opted_out"
+            : person.declined
+              ? "declined"
+              : !person.responsible
+                ? "no_consent"
+                : unanswered(person) >= 2
+                  ? "unanswered"
+                  : null),
     };
   }
   function letter(row: Conversation, { text, includeTitle }: Draft) {
     const person = participants.find(({ id }) => id === row.participantId);
-    const sent = row.messages.some((item) => item.leg === "participant" && item.state !== "draft");
-    const words = text && ` ${text}${/[.!?]$/.test(text) ? "" : "."}`;
+    const wentTo = ({ messages }: Conversation) =>
+      messages.some(
+        (item) => item.leg === "participant" && item.direction === "out" && item.state !== "draft",
+      );
+    const sent = wentTo(row);
+    // Only the first message to a phone says how to stop.
+    const stop = conversations.some(
+      (known) => known.participantId === row.participantId && wentTo(known),
+    )
+      ? ""
+      : " Reply STOP to opt out.";
+    const words = text && ` ${text}${!stop || /[.!?:]$/.test(text) ? "" : "."}`;
     const title = includeTitle ? ` "${row.title}"` : "";
+    const sender = phone?.senderName ?? "";
+    const problem = !sender.trim().includes(" ")
+      ? "no_sender"
+      : row.state === "closed"
+        ? "closed"
+        : null;
+    // The words of the user stand alone until the person agreed to messages about appointments.
+    if (person && !person.consented) {
+      const about = !sent && title ? ` about${title}` : "";
+      const shown = preview(
+        `${sender}${about}:${words}${stop}`,
+        person,
+        person.maskedNumber,
+        problem,
+      );
+      return { ...shown, problem: shown.problem ?? (text ? null : "no_text") };
+    }
+    const note = text && ` ${text}${/[.!?:]$/.test(text) ? "" : "."}`;
     return preview(
       sent
-        ? `${phone?.senderName}:${words} Reply CONFIRM ${placeholder}, or ASK ${placeholder} and your question.`
-        : `${phone?.senderName} via DayByDay: your appointment${title}.${words} Reply CONFIRM ${placeholder}, or ASK ${placeholder} and your question. Reply STOP to opt out, HELP for help.`,
+        ? `${sender}:${words}${stop}`
+        : `${sender}: your appointment${title}.${note} Reply CONFIRM, or write your question.${stop}`,
       person,
       person?.maskedNumber ?? "",
-      row.state === "closed" ? "closed" : null,
+      problem,
     );
   }
   function send(row: Conversation, text: string): Schema["SmsSendResultDto"] {
@@ -253,7 +315,7 @@ export function demoSms(
     const sent = message({
       threadId: row.id,
       state: "pending",
-      text: shown.text.replaceAll(placeholder, "K3T9X5"),
+      text: shown.text,
       segments: shown.segments,
       estimateMicros: shown.estimateMicros,
       createdUtc: now(),
@@ -277,8 +339,14 @@ export function demoSms(
     mode: "disabled",
     stopped: false,
     problem: "disabled",
-    noticeVersion: "2026-12-28",
-    features: { reminders: false, actions: false, participants: false, replies: false },
+    noticeVersion: "2026-12-29",
+    features: {
+      reminders: false,
+      actions: false,
+      participants: false,
+      replies: false,
+      responsibility: false,
+    },
     serviceNumber: null,
     phone: null,
     earlierPhone: null,
@@ -296,8 +364,14 @@ export function demoSms(
     mode,
     stopped,
     problem: stopped ? "stopped" : null,
-    noticeVersion: "2026-12-28",
-    features: { reminders: true, actions: true, participants: true, replies: true },
+    noticeVersion: "2026-12-29",
+    features: {
+      reminders: true,
+      actions: true,
+      participants: true,
+      replies: true,
+      responsibility: true,
+    },
     serviceNumber: { number: "+16045550100", label: "Studio number", suspended: false },
     phone,
     earlierPhone: null,
@@ -477,6 +551,8 @@ export function demoSms(
       commands: false,
       forwarding: false,
       previews: false,
+      reading: false,
+      responsibleSinceUtc: phone?.responsibleSinceUtc ?? null,
       paused: false,
       suppressed: false,
       version: Number(phone?.version ?? 0) + 1,
@@ -485,29 +561,30 @@ export function demoSms(
     return Response.json(true);
   }
 
-  async function people(request: Request, [id, consented]: string[]) {
+  async function people(request: Request, [id, part]: string[]) {
     const { method } = request;
     if (!id) {
       const draft: Schema["SmsParticipantRequestDto"] = await request.json();
       const digits = draft.number.replace(/\D/g, "").slice(-10);
       if (!/^\d{3}55501\d\d$/.test(digits)) return refuse("sms_number_invalid", 422);
+      const maskedNumber = "+1 ••• ••• " + digits.slice(-4);
+      if (maskedNumber === phone?.maskedNumber) return refuse("sms_own_number");
+      // The same number is the same person.
+      const known = participants.find((row) => row.maskedNumber === maskedNumber);
+      if (known) {
+        known.name ||= draft.name ?? "";
+        return Response.json(known.id, { status: 201 });
+      }
       const added = crypto.randomUUID();
-      participants.push({
-        id: added,
-        name: draft.name,
-        maskedNumber: "+1 ••• ••• " + digits.slice(-4),
-        language: draft.language,
-        consented: false,
-        suppressed: false,
-        consent: null,
-        version: 1,
-      });
+      const { language } = draft;
+      participants.push({ id: added, name: draft.name ?? "", maskedNumber, language, ...nothing });
       consents.set(added, []);
+      refresh();
       return Response.json(added, { status: 201 });
     }
     const person = participants.find((row) => row.id === id);
     if (!person) return refuse("sms_participant_missing", 404);
-    if (consented) {
+    if (part) {
       const history = consents.get(id)!;
       if (method === "GET") return Response.json(history);
       const draft: Schema["SmsConsentRequestDto"] = await request.json();
@@ -525,7 +602,7 @@ export function demoSms(
     const draft: Schema["SmsParticipantUpdateRequestDto"] = await request.json();
     if (draft.version !== person.version) return refuse("revision_conflict");
     Object.assign(person, {
-      name: draft.name,
+      name: draft.name ?? "",
       language: draft.language,
       version: Number(person.version) + 1,
     });
@@ -638,7 +715,7 @@ export function demoSms(
           ? "own_conversation"
           : row.state === "closed"
             ? "closed"
-            : letter(row, { text: "", includeTitle: false }).problem,
+            : letter(row, { text: "Hello", includeTitle: false }).problem,
       expiresUtc: at(5, "16:00"),
     } satisfies Schema["SmsThreadDto"]);
   }
@@ -727,8 +804,10 @@ export function demoSms(
     const { text, participantId }: Schema["SmsSimulationRequestDto"] = await request.json();
     const person = participants.find((row) => row.id === participantId);
     if (/^\s*(stop|arret)\s*$/i.test(text)) {
-      if (person) person.suppressed = true;
-      else if (phone)
+      if (person) {
+        person.suppressed = true;
+        consents.get(person.id)!.unshift(consent(false, "reply", "", now()));
+      } else if (phone)
         phone = {
           ...phone,
           suppressed: true,
@@ -739,30 +818,54 @@ export function demoSms(
       refresh();
       return Response.json(true);
     }
-    const row = conversations.find(
-      (known) => known.participantId === (participantId ?? null) && known.state === "open",
-    );
-    const known = row?.messages.some(({ text: sent }) =>
-      sent.match(/\b[A-Z]\d[A-Z]\d[A-Z]\d\b/g)?.some((code) => text.toUpperCase().includes(code)),
-    );
+    const open = conversations
+      .filter((row) => row.state === "open")
+      .sort((a, b) => b.updatedUtc.localeCompare(a.updatedUtc));
+    const word = text.match(/^\s*(done|snooze|confirm)\b/i)?.[1].toLowerCase();
+    const questions = open.filter((row) => row.participantId && row.needsReview);
+    // The person answers the last conversation with them. The user answers a reminder with one of the words, and with
+    // anything else the only person who waits.
+    const row = person
+      ? open.find((known) => known.participantId === person.id)
+      : word === "done" || word === "snooze"
+        ? open.find((known) => known.kind === "personal")
+        : questions.length === 1
+          ? questions[0]
+          : undefined;
     const arrived = message({
-      threadId: known ? row!.id : null,
+      threadId: row?.id ?? null,
       direction: "in",
       leg: person ? "participant" : "owner",
-      participant: person?.name ?? null,
-      kind: known ? "ask" : "unmatched",
+      participant: name(person?.id),
+      kind: !row
+        ? "unmatched"
+        : person
+          ? word === "confirm"
+            ? "confirm"
+            : "answer"
+          : row.kind === "personal"
+            ? word!
+            : "reply",
       state: "received",
-      reason: known ? null : "no_code",
-      needsReview: !known,
+      reason: row ? null : person ? "closed" : "unclear",
+      agent: row && !word && phone?.reading ? "OpenAI" : null,
+      needsReview: !row,
       text,
       createdUtc: now(),
     });
-    if (known && row) {
+    if (!row) reviews.unshift(arrived);
+    else {
       row.messages.push(arrived);
       row.updatedUtc = arrived.createdUtc;
-      if (/^\s*confirm/i.test(text)) row.confirmedUtc = arrived.createdUtc;
-      if (person) row.unread = Number(row.unread) + 1;
-    } else reviews.unshift(arrived);
+      if (person) {
+        row.unread = Number(row.unread) + 1;
+        if (word === "confirm") row.confirmedUtc = arrived.createdUtc;
+        else row.needsReview = true;
+      } else if (row.kind === "guest") {
+        send(row, text);
+        row.needsReview = false;
+      }
+    }
     run();
     return Response.json(true);
   }
@@ -831,7 +934,14 @@ export function demoSms(
       case "settings": {
         const draft: Schema["SmsSettingsRequestDto"] = await request.json();
         if (!phone || draft.version !== phone.version) return refuse("revision_conflict");
-        phone = { ...phone, ...draft, version: Number(phone.version) + 1 };
+        const { responsibility, ...choices } = draft;
+        phone = {
+          ...phone,
+          ...choices,
+          responsibleSinceUtc: responsibility ? (phone.responsibleSinceUtc ?? now()) : null,
+          version: Number(phone.version) + 1,
+        };
+        refresh();
         return Response.json(true);
       }
       case "items":
@@ -843,9 +953,7 @@ export function demoSms(
           row
             ? letter(row, { text: draft.text ?? "", includeTitle: false })
             : preview(
-                draft.includeTitle
-                  ? `DayByDay reminder: Dentist - Tue, 10:00 am. Text back SNOOZE ${placeholder} 30.`
-                  : `DayByDay reminder: an event on Tue, 10:00 am. Text back SNOOZE ${placeholder} 30.`,
+                `DayByDay reminder: ${draft.includeTitle ? "Dentist -" : "an event on"} Tue, 10:00 am. Reply SNOOZE 30.`,
                 undefined,
                 phone?.maskedNumber ?? "",
               ),

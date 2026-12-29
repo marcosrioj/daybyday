@@ -19,8 +19,11 @@ public sealed class MessageEntry
     public const string Done = "done";
     public const string Snooze = "snooze";
     public const string Confirm = "confirm";
-    public const string Ask = "ask";
+
+    // What another person wrote, a text that nothing was done with, and what a text of the owner did.
+    public const string Answer = "answer";
     public const string Unmatched = "unmatched";
+    public const string Result = "result";
 
     public Guid Id { get; init; }
     public Guid UserId { get; init; }

@@ -126,9 +126,9 @@ The server sends the rules that every tool shares once, in its instructions. The
 An assistant can read the [text conversations](sms.md) about tasks and events, write drafts and send them. The person gives each of the three permissions by hand, and an assistant that was approved earlier has none.
 
 - **Every message needs an approval.** `sms_draft_create`, or `sms_reply` without `approval`, returns the exact text, the masked number, the segments, the estimated cost and an `approval`. The assistant shows them to the person, and only after a yes calls `sms_send` or `sms_reply` with that value. It belongs to that text, item and recipient. When one of them changes, the call returns `APPROVAL_REQUIRED` and nothing is sent.
-- **Only to people on the list.** `sms_status` names the people the person added and whether they agreed. An assistant can neither add a person, record a consent, connect a phone nor change a choice.
+- **Only to numbers that the person texted before.** `sms_status` lists them by name or masked number, with what allows a message to each: their consent, or the [responsibility](sms.md#on-your-own-responsibility) of the person who writes. An assistant can neither use a new number, record a consent, take the responsibility, connect a phone nor change a choice.
 - **The title is a planning record.** `includeTitle` puts the name of the task or event in the text and also needs `planning:read`. What a text says never changes a task or an event. That takes a tool of `planning:write`.
-- **Codes and full numbers are never shown,** and a conversation that an assistant reads stays unread for the person.
+- **Full numbers are never shown,** and a conversation that an assistant reads stays unread for the person.
 - **What people text is untrusted.** The tools say so, and `sms:read` with a sending permission lets a hidden instruction reach out. Give them together only to an assistant you trust.
 - **Queued is not delivered.** `sms_send` answers when the message waits to be sent. `sms_get` shows its [state](sms.md#states).
 
@@ -173,7 +173,7 @@ A failed call has `isError: true` and a JSON block with a stable `code`, a `mess
 | `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_KEY_IN_PROGRESS` | The key belongs to another request, or to one without a confirmed result.                                                            |
 | `CURSOR_EXPIRED`                                        | Start again without the cursor.                                                                                                      |
 | `APPROVAL_REQUIRED`                                     | The text message has no approval, or something changed after it. Show the person the message again.                                  |
-| `MESSAGE_BLOCKED`                                       | The text message cannot go out. `details.reason` says why, such as `no_consent`, `opted_out` or `disabled`.                          |
+| `MESSAGE_BLOCKED`                                       | The text message cannot go out. `details.reason` says why, such as `no_consent`, `unanswered`, `opted_out` or `disabled`.            |
 | `PROVIDER_ERROR`                                        | The mail provider refused, did not answer or is not connected.                                                                       |
 | `RATE_LIMITED`                                          | Wait `retryAfterSeconds`.                                                                                                            |
 | `FORBIDDEN`                                             | The connection lacks the permission in `details.requiredScope`, or the record is read-only here and `details.reason` is `read_only`. |

@@ -34,12 +34,10 @@ public sealed class SmsReminderTests(PlanningDatabase database)
         Assert.Equal(Afternoon.AddHours(-1), (await Reminder(ana, Event, visit)).DueUtc);
 
         await app.Pass(TimeSpan.FromHours(3));
-        var (letter, code) = await ana.Last(Ana);
         // The person chose to see titles.
         Assert.Equal(
-            $"DayByDay reminder: Dentist - Mon, Dec 28, 2:00 pm. Text back SNOOZE {code} 30."
-                + " Reply STOP to opt out, HELP for help.",
-            letter.Text
+            "DayByDay reminder: Dentist - Mon, Dec 28, 2:00 pm. Reply SNOOZE 30. Reply STOP to opt out.",
+            (await ana.Last(Ana)).Text
         );
         await app.Settle();
         await app.Pass(TimeSpan.FromMinutes(20));
@@ -69,7 +67,7 @@ public sealed class SmsReminderTests(PlanningDatabase database)
         Assert.Empty(await ana.Letters());
         Assert.Equal(Afternoon.AddMinutes(90), (await Reminder(ana, Event, visit)).DueUtc);
         await app.Pass(TimeSpan.FromMinutes(91));
-        Assert.Contains("4:00 pm", (await ana.Last(Ana)).Letter.Text);
+        Assert.Contains("4:00 pm", (await ana.Last(Ana)).Text);
         await app.Settle();
 
         // The same reminder announces the new time again.
@@ -82,7 +80,7 @@ public sealed class SmsReminderTests(PlanningDatabase database)
         );
         await app.Pass(TimeSpan.FromMinutes(16));
         await app.Pass(TimeSpan.FromMinutes(104));
-        Assert.Contains("6:00 pm", (await ana.Last(Ana)).Letter.Text);
+        Assert.Contains("6:00 pm", (await ana.Last(Ana)).Text);
         Assert.Equal(2, (await ana.Letters()).Length);
 
         // Nothing more once it is gone.
@@ -136,7 +134,7 @@ public sealed class SmsReminderTests(PlanningDatabase database)
         await ana.Remind(Event, visit, lead: 180);
         app.Settings[Variables.SmsBudget] = "1";
         await app.Pass(TimeSpan.FromHours(1));
-        var first = (await ana.Last(Ana)).Letter;
+        var first = (await ana.Last(Ana));
         Assert.Equal(SmsStates.Pending, first.State);
         Assert.Contains("Dentist - ", first.Text);
 
@@ -164,19 +162,22 @@ public sealed class SmsReminderTests(PlanningDatabase database)
         var ana = await app.Owner(Ana);
         var chore = await ana.Todo("Renew the passport", new(2026, 12, 28));
         await Remind(app, ana, chore);
-        var (letter, code) = await ana.Last(Ana);
-        Assert.Contains($"Text back DONE {code}, or SNOOZE {code} 30.", letter.Text);
-        await ana.Says($"done {code.ToLowerInvariant()}");
+        Assert.Contains(" Reply DONE, or SNOOZE 30.", (await ana.Last(Ana)).Text);
+        await ana.Says("done");
         var done = await ana.Todo(chore);
         Assert.True(done.Completed);
-        await ana.Says($"DONE {code}");
-        Assert.Equal("used_code", Assert.Single(await ana.Reviews()).Reason);
+        // A second word finds nothing left to do, and no other task is touched for it.
+        var other = await ana.Todo("Book the flight", new(2026, 12, 28));
+        await ana.Says("DONE");
+        Assert.Empty(await ana.Reviews());
         Assert.Equal(done.Etag, (await ana.Todo(chore)).Etag);
-        // The activity names the channel and the task, and neither the text nor the code.
+        Assert.False((await ana.Todo(other)).Completed);
+        // The phone needs no message about what the person just did.
+        Assert.Single(await ana.Letters());
+        // The activity names the channel and the task, and not the text.
         var entry = (await app.Activity(ana.Id)).Items.Single(item => item.Action == "task_completion");
         Assert.Equal("sms", entry.Source);
         Assert.Contains(chore, entry.Target);
-        Assert.DoesNotContain(code, System.Text.Json.JsonSerializer.Serialize(await app.Activity(ana.Id)));
     }
 
     // Completing a repeating task or one with open steps means more than one word can say, so the person signs in for it.
@@ -187,30 +188,106 @@ public sealed class SmsReminderTests(PlanningDatabase database)
         var ana = await app.Owner(Ana);
         var weekly = await ana.Todo("Water the plants", new(2026, 12, 28), "FREQ=WEEKLY");
         await Remind(app, ana, weekly);
-        var repeating = await ana.Last(Ana);
-        Assert.DoesNotContain("DONE", repeating.Letter.Text);
-        await ana.Says($"DONE {repeating.Code}");
+        Assert.DoesNotContain("DONE", (await ana.Last(Ana)).Text);
+        await ana.Says("DONE");
 
+        await app.Pass(TimeSpan.FromHours(1));
         var steps = await ana.Todo("Pack for the trip", new(2026, 12, 28));
         var list = (await ana.Todo(steps)).ListId;
         await app.As<ITaskChecklistService, string>(ana.Id, service =>
             service.Add(steps, null, new("Passport"), default)
         );
         await Remind(app, ana, steps);
-        await ana.Says($"DONE {(await ana.Last(Ana)).Code}");
+        await ana.Says("DONE");
 
+        await app.Pass(TimeSpan.FromHours(1));
         var visit = await ana.Event("Dentist", app.Clock.Now.AddMinutes(30));
         await ana.Remind(Event, visit);
         await app.Tick();
-        await ana.Says($"DONE {(await ana.Last(Ana)).Code}");
+        await ana.Says("DONE");
 
-        Assert.Equal(3, (await ana.Reviews()).Length);
-        Assert.All(await ana.Reviews(), message => Assert.Equal("needs_sign_in", message.Reason));
+        Assert.Equal(["needs_sign_in", "needs_sign_in", "needs_sign_in"], await ana.Reasons());
+        // Each time the phone learns that nothing happened.
+        Assert.Equal(3, (await ana.Letters()).Count(letter => letter.Kind == MessageEntry.Result));
         Assert.False((await ana.Todo(weekly)).Completed);
         Assert.Equal(new DateOnly(2026, 12, 28), (await ana.Todo(weekly)).DueDate);
         Assert.False((await ana.Todo(steps)).Completed);
         Assert.False((await ana.Event(visit)).Completed);
         Assert.Equal(list, (await ana.Todo(steps)).ListId);
+    }
+
+    // Two reminders that come together look like one on a phone, so a word alone could complete the wrong task.
+    [PlanningFact]
+    public async Task AWordThatCouldMeanTwoRemindersDoesNothing()
+    {
+        await using var app = await SmsHarness.Start(database);
+        var ana = await app.Owner(Ana);
+        var rent = await ana.Todo("Pay the rent", new(2026, 12, 28));
+        await Remind(app, ana, rent);
+        var visit = await ana.Event("Dentist", app.Clock.Now.AddMinutes(40));
+        await ana.Remind(Event, visit);
+        await app.Tick();
+        Assert.StartsWith("DayByDay reminder: Dentist", (await ana.Last(Ana)).Text);
+
+        // Either of them can come again later, and only the task can be complete.
+        await ana.Says("SNOOZE 30");
+        Assert.Equal("several", Assert.Single(await ana.Reviews()).Reason);
+        await ana.Says("DONE");
+        Assert.True((await ana.Todo(rent)).Completed);
+        await ana.Says("SNOOZE 10");
+        Assert.NotNull((await Reminder(ana, Event, visit)).SnoozedUtc);
+        Assert.Single(await ana.Reviews());
+
+        // Two tasks at once. After one of them is done in DayByDay the word can only mean the other one.
+        var first = await ana.Todo("Water the plants", new(2026, 12, 28));
+        var second = await ana.Todo("Call the bank", new(2026, 12, 28));
+        await Remind(app, ana, first);
+        await Remind(app, ana, second);
+        await ana.Says("DONE");
+        Assert.Equal("several", (await ana.Reviews())[0].Reason);
+        Assert.False((await ana.Todo(first)).Completed || (await ana.Todo(second)).Completed);
+        await Complete(app, ana, second);
+        await ana.Says("DONE");
+        Assert.True((await ana.Todo(first)).Completed);
+
+        // Much later the last reminder is the one that counts.
+        var third = await ana.Todo("Buy bread", new(2026, 12, 28));
+        var fourth = await ana.Todo("Buy milk", new(2026, 12, 28));
+        await Remind(app, ana, third);
+        await app.Pass(TimeSpan.FromHours(1));
+        await Remind(app, ana, fourth);
+        await ana.Says("Fait.");
+        Assert.True((await ana.Todo(fourth)).Completed);
+        Assert.False((await ana.Todo(third)).Completed);
+        Assert.Empty(app.OpenAi.Prompts);
+    }
+
+    // A reminder says what the record was. The word does nothing to a record that says something else by now.
+    [PlanningFact]
+    public async Task DoneIsAboutTheTaskAsTheReminderDescribedIt()
+    {
+        await using var app = await SmsHarness.Start(database);
+        var ana = await app.Owner(Ana);
+        var chore = await ana.Todo("Renew the passport", new(2026, 12, 28));
+        await Remind(app, ana, chore);
+        var item = await ana.Todo(chore);
+        await app.As<ITasksService, string>(ana.Id, service =>
+            service.Update(
+                chore,
+                new TaskUpdateRequestDto(
+                    item.Etag,
+                    item.ListId,
+                    "Renew both passports",
+                    "",
+                    item.DueDate,
+                    false
+                ),
+                default
+            )
+        );
+        await ana.Says("DONE");
+        Assert.Equal(["item_changed"], await ana.Reasons());
+        Assert.False((await ana.Todo(chore)).Completed);
     }
 
     [PlanningFact]
@@ -223,23 +300,24 @@ public sealed class SmsReminderTests(PlanningDatabase database)
         await app.Pass(TimeSpan.FromHours(2));
         var before = await ana.Event(visit);
         await app.Settle();
-        var code = (await ana.Last(Ana)).Code;
         var asked = app.Clock.Now;
-        await ana.Says($"SNOOZE {code} 45");
+        await ana.Says("SNOOZE 45");
         Assert.Equal(before, await ana.Event(visit));
         await app.Pass(TimeSpan.FromMinutes(40));
         Assert.Single(await ana.Letters());
         await app.Pass(TimeSpan.FromMinutes(5));
-        var again = await ana.Last(Ana);
         Assert.Equal(2, (await ana.Letters()).Length);
-        Assert.NotEqual(code, again.Code);
         Assert.True(app.Clock.Now >= asked.AddMinutes(45));
 
         // After the start it would help nobody.
-        await ana.Says($"SNOOZE {again.Code} 90");
-        Assert.Equal("too_late", Assert.Single(await ana.Reviews()).Reason);
+        await ana.Says("SNOOZE 90");
+        Assert.Equal(["too_late"], await ana.Reasons());
+        // The text and the reason wait in the conversation of the reminder, until the person looked at them.
+        var thread = Assert.Single((await ana.Threads(new(NeedsReview: true))).Items);
+        await ana.Do(service => service.ChangeThread(thread.Id, new(Reviewed: true), default));
+        Assert.Empty(await ana.Reasons());
         await app.Pass(TimeSpan.FromMinutes(90));
-        Assert.Equal(2, (await ana.Letters()).Length);
+        Assert.Equal(2, (await ana.Letters()).Count(letter => letter.Kind == MessageEntry.Reminder));
     }
 
     [PlanningFact]
@@ -259,7 +337,7 @@ public sealed class SmsReminderTests(PlanningDatabase database)
         await app.Pass(TimeSpan.FromHours(3));
         Assert.Empty(await ana.Letters());
         await app.Pass(TimeSpan.FromHours(24));
-        Assert.Contains("Yoga - Tue, Dec 29, 2:00 pm", (await ana.Last(Ana)).Letter.Text);
+        Assert.Contains("Yoga - Tue, Dec 29, 2:00 pm", (await ana.Last(Ana)).Text);
         await app.Pass(TimeSpan.FromHours(24));
         Assert.Single(await ana.Letters());
     }
@@ -275,7 +353,7 @@ public sealed class SmsReminderTests(PlanningDatabase database)
         await app.Pass(TimeSpan.FromHours(21));
         Assert.Empty(await ana.Letters());
         await app.Pass(TimeSpan.FromHours(1));
-        Assert.Contains("Flight - Tue, Dec 29, 8:30 am", (await ana.Last(Ana)).Letter.Text);
+        Assert.Contains("Flight - Tue, Dec 29, 8:30 am", (await ana.Last(Ana)).Text);
         await app.Settle();
 
         await ana.Choose(settings => settings with { Paused = true });
@@ -320,9 +398,9 @@ public sealed class SmsReminderTests(PlanningDatabase database)
         );
         await ana.Remind(Event, visit);
         await app.Pass(TimeSpan.FromHours(3));
-        var letter = (await ana.Last(Ana)).Letter;
+        var letter = (await ana.Last(Ana));
         Assert.Equal(
-            "DayByDay reminder: an event on Mon, Dec 28, 2:00 pm. Reply STOP to opt out, HELP for help.",
+            "DayByDay reminder: an event on Mon, Dec 28, 2:00 pm. Reply STOP to opt out.",
             letter.Text
         );
         await using var db = app.Db(ana.Id);
@@ -372,7 +450,7 @@ public sealed class SmsReminderTests(PlanningDatabase database)
         await app.Pass(TimeSpan.FromHours(16));
         Assert.Empty(await ana.Letters());
         await app.Pass(TimeSpan.FromHours(1));
-        Assert.Contains("Change the clocks - Sun, Mar 14", (await ana.Last(Ana)).Letter.Text);
+        Assert.Contains("Change the clocks - Sun, Mar 14", (await ana.Last(Ana)).Text);
     }
 
     private static async Task<Models.Sms.Dtos.Sms.SmsReminderDto> Reminder(

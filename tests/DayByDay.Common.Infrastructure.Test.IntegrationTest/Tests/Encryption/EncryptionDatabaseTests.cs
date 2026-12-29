@@ -33,7 +33,7 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
     }
 
     // Uses every way to write a question, its answer or a text that can quote them, one second apart. The word is in all of
-    // them. Answers the archive it saved.
+    // them, and it is a long one: a short word turns up in encrypted text by chance. Answers the archive it saved.
     private static async Task<Guid> Write(EncryptionHarness app, Guid user, string word)
     {
         Task<T> Then<TService, T>(Func<TService, Task<T>> act)
@@ -104,7 +104,7 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
     {
         await using var app = await EncryptionHarness.Start(database);
         var user = app.User();
-        await Write(app, user, "zebra");
+        await Write(app, user, "hippopotamus");
         // The same work of a user without a key proves that the search below finds what is there.
         await Write(app, app.User(encrypted: false), "giraffe");
 
@@ -113,8 +113,8 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
         Assert.Contains("Where does the giraffe live?", dump);
         Assert.Contains("The giraffe lives in the house.", dump);
         Assert.Contains("animals", dump);
-        Assert.DoesNotContain("zebra", dump, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("zebra", files, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hippopotamus", dump, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hippopotamus", files, StringComparison.OrdinalIgnoreCase);
         // Every text is sealed. An open question keeps an empty answer.
         var stored = await app.Stored(user);
         Assert.True(stored.Length > 20);
@@ -122,9 +122,9 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
 
         // The user and their assistants read it all.
         var reads = await app.Reads(user);
-        Assert.Contains("Where does the old zebra live?", reads);
-        Assert.Contains("The zebra moved.", reads);
-        Assert.Contains("Reads where the zebra lives.", reads);
+        Assert.Contains("Where does the old hippopotamus live?", reads);
+        Assert.Contains("The hippopotamus moved.", reads);
+        Assert.Contains("Reads where the hippopotamus lives.", reads);
     }
 
     [PlanningFact]
@@ -132,21 +132,21 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
     {
         await using var app = await EncryptionHarness.Start(database);
         var user = app.User(encrypted: false);
-        var backup = await Write(app, user, "zebra");
+        var backup = await Write(app, user, "hippopotamus");
         // The archive that they saved in an earlier version is plain in the store.
         var saved = await app.Download(user, backup);
         await app.Store.Put(BackupKeys.Folder(user, backup) + BackupFiles.DataName, saved, null, default);
         var before = await app.Reads(user);
         Assert.False((await app.Status(user)).Encrypted);
-        Assert.Contains("zebra", await app.Database.Dump());
-        Assert.Contains("zebra", await app.Files());
+        Assert.Contains("hippopotamus", await app.Database.Dump());
+        Assert.Contains("hippopotamus", await app.Files());
 
         Assert.True(await app.ChangeKey(user));
 
         var status = await app.Status(user);
         Assert.Equal(new(true, app.Clock.Now, app.Clock.Now.AddMonths(1)), status);
-        Assert.DoesNotContain("zebra", await app.Database.Dump(), StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("zebra", await app.Files(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hippopotamus", await app.Database.Dump(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hippopotamus", await app.Files(), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(before, await WithoutTheKeyChange(app, user));
         Assert.Equal(saved, await app.Download(user, backup));
 
@@ -155,13 +155,13 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
             service.Undo(null, null, default)
         );
         Assert.Equal(
-            "The zebra left on Monday.",
+            "The hippopotamus left on Monday.",
             (await app.Question(user, undone.Restored.Single())).Answer
         );
         await app.As<IBackupService, Guid>(user, service => service.Restore(backup, "RESTORE", default));
-        Assert.DoesNotContain("zebra", await app.Database.Dump(), StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("zebra", await app.Files(), StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("The zebra moved.", await app.Reads(user));
+        Assert.DoesNotContain("hippopotamus", await app.Database.Dump(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hippopotamus", await app.Files(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("The hippopotamus moved.", await app.Reads(user));
         Assert.True((await app.Status(user)).Encrypted);
     }
 
@@ -182,7 +182,7 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
     {
         await using var app = await EncryptionHarness.Start(database);
         var user = app.User();
-        await Write(app, user, "zebra");
+        await Write(app, user, "hippopotamus");
         // More rows than one part of the work.
         for (var batch = 0; batch < 3; batch++)
         {
@@ -193,7 +193,7 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
                         .. Enumerable
                             .Range(first, 100)
                             .Select(index => new QuestionBatchCreateItemDto(
-                                new($"Zebra {index:000}?", $"Stripes {index}.", [])
+                                new($"Hippopotamus {index:000}?", $"Stripes {index}.", [])
                             )),
                     ],
                     "mcp",
@@ -288,7 +288,7 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
         await using var app = await EncryptionHarness.Start(database);
         await using var broken = app.With(services => services.AddSingleton<IUserDataSealer>(last));
         var user = app.User(encrypted);
-        await Write(app, user, "zebra");
+        await Write(app, user, "hippopotamus");
         var stored = await app.Stored(user);
         var reads = await app.Reads(user);
         var status = await app.Status(user);
@@ -329,7 +329,7 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
         await using var app = await EncryptionHarness.Start(database);
         var user = app.User();
         var other = app.User();
-        await Write(app, user, "zebra");
+        await Write(app, user, "hippopotamus");
         await Write(app, other, "giraffe");
         var theirs = await app.Stored(other);
         await app.ChangeKey(user);
@@ -374,7 +374,7 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
         await using var app = await EncryptionHarness.Start(database);
         var user = app.User();
         var plain = app.User(encrypted: false);
-        await Write(app, user, "zebra");
+        await Write(app, user, "hippopotamus");
         await app.Ask(plain, "Is this plain?", "Yes.");
         var stored = await app.Stored(user);
         var another = GrantCipher.For(Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray()));
@@ -397,7 +397,7 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
         // With the right key back, everything is there.
         Assert.Equal(new(true), await app.Status(user));
         Assert.Equal(stored, await app.Stored(user));
-        Assert.Contains("The zebra moved.", await app.Reads(user));
+        Assert.Contains("The hippopotamus moved.", await app.Reads(user));
         Assert.True(await app.ChangeKey(plain));
     }
 
@@ -406,7 +406,7 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
     {
         await using var app = await EncryptionHarness.Start(database);
         var user = app.User(encrypted: false);
-        await Write(app, user, "zebra");
+        await Write(app, user, "hippopotamus");
         var changes = await Task.WhenAll(
             Enumerable
                 .Range(0, 4)
@@ -426,6 +426,6 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
         Assert.All(changes.Where(change => change != "done"), change =>
             Assert.Contains(change, new[] { "backup_busy", "key_change_too_soon" })
         );
-        Assert.Contains("The zebra moved.", await app.Reads(user));
+        Assert.Contains("The hippopotamus moved.", await app.Reads(user));
     }
 }

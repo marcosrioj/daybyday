@@ -221,7 +221,8 @@ assert request(mark_read, 200, selection, method="PUT", **local)
 assert request("mail/notifications") == []
 openai = request("openai")
 # This disposable host has no OpenAI key. The status says so and nothing else.
-assert openai == {"ready": False, "problem": "openai_key_required", "model": None, "effort": None}
+missing = {"ready": False, "problem": "openai_key_required", "model": None, "effort": None}
+assert openai == {"mail": missing, "sms": missing}
 email = {"to": ["someone@example.com"], "subject": "Sample", "body": "Synthetic message."}
 request("mail/messages", 403, email)
 request("mail/messages", 422, email, **local)

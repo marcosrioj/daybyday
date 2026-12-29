@@ -20,11 +20,12 @@ import { RouteLink } from "../../shared/ui/route-link";
 import { itemRef, recordDestination } from "../planning/record-route";
 import { SmsDelivery } from "./sms-delivery";
 import { announce, MessageField, SmsDraftReview } from "./sms-draft";
+import { SmsMissing } from "./sms-others";
 import { SmsPreviewCard } from "./sms-preview";
 import { kindText, outcomeOf, reasonText } from "./sms-text";
 import { after, threadPath, useMoney } from "./use-sms";
 
-// Which phone a message came from or went to. A question that is passed on to its owner is a message of its own.
+// Which phone a message came from or went to. The notice about what somebody wrote is a message of its own.
 function route({ direction, leg }: SmsMessage, person: string) {
   const other = leg === "participant" ? person : "your phone";
   return direction === "in"
@@ -71,6 +72,7 @@ function Message({
           </span>
         )}
         {message.source === "mcp" && <span>By {message.agent || "an assistant"}</span>}
+        {message.direction === "in" && message.agent && <span>Understood by {message.agent}</span>}
       </div>
       {(draft || outward) && (
         <div className="actions">
@@ -156,7 +158,7 @@ function ReplyForm({ thread, person }: { thread: SmsThread; person: string }) {
         >
           <MessageField
             label="Your message"
-            description="DayByDay adds your name, a new code and how to answer. A message never changes the appointment."
+            description="Your first and last name are put in front. A message never changes the appointment."
             value={text}
             change={setText}
             disabled={busy}
@@ -272,9 +274,10 @@ function Thread({ thread }: { thread: SmsThread }) {
       </section>
       {guest &&
         (problem ? (
-          <section className="panel" aria-label="Write a message">
+          <section className="panel stack" aria-label="Write a message">
             <h2>Write to {person}</h2>
             <p>{reasonText(problem)}</p>
+            <SmsMissing problem={problem} participantId={about.participantId} />
           </section>
         ) : (
           <ReplyForm thread={thread} person={person} />
@@ -284,14 +287,19 @@ function Thread({ thread }: { thread: SmsThread }) {
       )}
       {step === "draft" && chosen?.state === "draft" && (
         <Dialog title={"Draft for " + person} close={close}>
-          <SmsDraftReview key={chosen.id} id={chosen.id} done={close} />
+          <SmsDraftReview
+            key={chosen.id}
+            id={chosen.id}
+            participantId={about.participantId}
+            done={close}
+          />
         </Dialog>
       )}
       {step === "close" && about.state === "open" && (
         <Dialog title="Close conversation" close={close}>
           <p>
-            Its codes stop working and messages that wait are cancelled. You can still read it, but
-            it cannot be opened again.
+            Messages that wait are cancelled, and a later answer waits under Messages to review. You
+            can still read the conversation, but it cannot be opened again.
           </p>
           <div className="actions mt-5">
             <button data-focus onClick={close}>

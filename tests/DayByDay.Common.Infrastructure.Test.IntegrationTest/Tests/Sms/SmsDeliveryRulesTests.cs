@@ -205,13 +205,18 @@ public sealed class SmsDeliveryRulesTests
 
     // ---- consent ----
 
-    private static ConsentEntry Consent(bool granted, int obtained, int recorded) =>
+    private static ConsentEntry Consent(
+        bool granted,
+        int obtained,
+        int recorded,
+        string method = ConsentEntry.Email
+    ) =>
         new()
         {
             Recipient = "digest",
             Purpose = SmsPurposes.Appointments,
             Granted = granted,
-            Method = ConsentEntry.Email,
+            Method = method,
             Notice = SmsNotice.Version,
             ObtainedUtc = Now.AddHours(obtained),
             RecordedUtc = Now.AddHours(recorded),
@@ -227,6 +232,51 @@ public sealed class SmsDeliveryRulesTests
         // It was recorded later, but the person agreed before they opted out.
         Assert.False(ConsentRules.Covers(Consent(true, -2, 0), Now.AddHours(-1)));
         Assert.True(ConsentRules.Covers(Consent(true, 0, 0), Now.AddHours(-1)));
+    }
+
+    // The user can answer for texting a person who said nothing, and never for one whose last word was no.
+    [Fact]
+    public void ThePersonsOwnWordComesBeforeTheResponsibilityOfTheUser()
+    {
+        static Permission Decide(
+            ConsentEntry? latest,
+            ConsentEntry? said,
+            int? optOut = null,
+            bool responsible = true
+        ) => ConsentRules.Decide(latest, said, optOut is { } hours ? Now.AddHours(hours) : null, responsible);
+
+        var agreed = Consent(true, 0, 0);
+        var refused = Consent(false, 0, 0, ConsentEntry.Spoken);
+        var stopped = Consent(false, 0, 0, ConsentEntry.Reply);
+        // What the user ended on the page, which the person said nothing about.
+        var ended = Consent(false, 0, 0, ConsentEntry.Web);
+        Assert.True(ConsentRules.IsOwnWord(agreed) && ConsentRules.IsOwnWord(refused));
+        Assert.False(ConsentRules.IsOwnWord(ended));
+
+        Assert.Equal(Permission.Consent, Decide(agreed, agreed));
+        Assert.Equal(Permission.Consent, Decide(agreed, agreed, optOut: -1));
+        Assert.Equal(Permission.Responsibility, Decide(null, null));
+        Assert.Equal(Permission.Responsibility, Decide(ended, null));
+        // They agreed to messages from an earlier number, or before the user removed them.
+        Assert.Equal(Permission.Responsibility, Decide(null, agreed));
+        Assert.Equal(Permission.Responsibility, Decide(ended, agreed));
+        foreach (var no in new[] { refused, stopped })
+        {
+            Assert.Equal(Permission.Declined, Decide(no, no));
+            // Also on another number, and when the user removed the person in between.
+            Assert.Equal(Permission.Declined, Decide(null, no));
+            Assert.Equal(Permission.Declined, Decide(ended, no));
+        }
+        // An opt-out ends what came before it, also when nothing else is on record.
+        Assert.Equal(Permission.Declined, Decide(null, null, optOut: 0));
+        Assert.Equal(Permission.Declined, Decide(agreed, agreed, optOut: 1));
+
+        Assert.Equal(Permission.Missing, Decide(null, null, responsible: false));
+        Assert.Equal(Permission.Declined, Decide(null, refused, responsible: false));
+        Assert.True(
+            ConsentRules.Allows(Permission.Consent) && ConsentRules.Allows(Permission.Responsibility)
+        );
+        Assert.False(ConsentRules.Allows(Permission.Missing) || ConsentRules.Allows(Permission.Declined));
     }
 
     // ---- costs and repeats ----

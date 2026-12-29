@@ -10,7 +10,7 @@ Start with [setup](setup.md) to run DayByDay and with [AGENTS.md](../AGENTS.md) 
 | [Mail](integrations/mail.md)                       | Mail permissions, assistant mail tools and sorting                              |
 | [Text messages](integrations/sms.md)               | Reminders by SMS, answers by text, consent, states and the rules behind them    |
 | [MCP](integrations/mcp.md)                         | Connect an assistant, central memory, permissions, tools and OAuth              |
-| [OpenAI](integrations/openai.md)                   | The one Platform key that sorts email                                           |
+| [OpenAI](integrations/openai.md)                   | The one Platform key that sorts email and understands replies by text           |
 | [Privacy statement and terms](security/privacy.md) | What is kept, what leaves, how to delete it and the terms of service            |
 
 | Operate DayByDay                              | Contents                                                  |

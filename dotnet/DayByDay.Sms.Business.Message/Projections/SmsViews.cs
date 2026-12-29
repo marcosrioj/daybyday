@@ -12,11 +12,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Projections;
 
-// Opens rows with the key of their user and gives them the form that a page and an assistant see: phones masked and codes
-// hidden.
-internal sealed class SmsViews(SmsStore store, SmsPolicy policy, ICurrentUser user)
+// Opens rows with the key of their user and gives them the form that a page and an assistant see, with the phones masked.
+internal sealed class SmsViews(SmsStore store, SmsPolicy policy)
 {
-    private const string Hidden = "\u2022\u2022\u2022\u2022\u2022\u2022";
     private const int MaxLastText = 160;
 
     public async Task<SmsMessageDto[]> Messages(
@@ -26,35 +24,31 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, ICurrentUser us
         CancellationToken ct
     )
     {
-        var texts = await Show(db, [.. rows.Select(row => key.OpenBody(row.Id, row.Body))], ct);
         var names = await Names(db, key, [.. rows.Select(row => row.ParticipantId)], ct);
         return
         [
-            .. rows.Select(
-                (row, index) =>
-                    new SmsMessageDto(
-                        row.Id,
-                        row.ConversationId,
-                        row.Direction,
-                        row.Leg,
-                        Name(names, row.ParticipantId),
-                        row.Kind,
-                        texts[index],
-                        row.State,
-                        row.Reason,
-                        row.Segments,
-                        row.Currency,
-                        row.EstimateMicros,
-                        row.PriceMicros,
-                        row.Source,
-                        row.Agent,
-                        row.NeedsReview,
-                        row.Version,
-                        row.CreatedUtc,
-                        row.AcceptedUtc,
-                        row.DeliveredUtc
-                    )
-            ),
+            .. rows.Select(row => new SmsMessageDto(
+                row.Id,
+                row.ConversationId,
+                row.Direction,
+                row.Leg,
+                Name(names, row.ParticipantId),
+                row.Kind,
+                key.OpenBody(row.Id, row.Body),
+                row.State,
+                row.Reason,
+                row.Segments,
+                row.Currency,
+                row.EstimateMicros,
+                row.PriceMicros,
+                row.Source,
+                row.Agent,
+                row.NeedsReview,
+                row.Version,
+                row.CreatedUtc,
+                row.AcceptedUtc,
+                row.DeliveredUtc
+            )),
         ];
     }
 
@@ -80,9 +74,7 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, ICurrentUser us
             )
             .ToArrayAsync(ct);
         var names = await Names(db, key, [.. rows.Select(row => row.ParticipantId)], ct);
-        var texts = await Show(db, [.. last.Select(row => key.OpenBody(row.Id, row.Body))], ct);
-        var newest = last.Select((row, index) => (row, text: texts[index]))
-            .ToDictionary(pair => pair.row.ConversationId!.Value);
+        var newest = last.ToDictionary(row => row.ConversationId!.Value);
         return
         [
             .. rows.Select(row =>
@@ -101,15 +93,15 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, ICurrentUser us
                     row.ConfirmedUtc,
                     row.NeedsReview,
                     row.Unread,
-                    found ? Short(message.text) : null,
-                    found ? message.row.State : null,
+                    found ? Short(key.OpenBody(message!.Id, message.Body)) : null,
+                    found ? message!.State : null,
                     row.UpdatedUtc
                 );
             }),
         ];
     }
 
-    // The participants with what each of them agreed to for the present number.
+    // The participants with what allows a message to each of them from the present number.
     public async Task<SmsParticipantDto[]> Participants(
         SmsDbContext db,
         UserKey key,
@@ -119,28 +111,33 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, ICurrentUser us
     {
         var rows = await db.Participants.AsNoTracking().Where(row => row.RemovedUtc == null).ToArrayAsync(ct);
         var phones = rows.Select(row => row.Digest).ToArray();
+        // The latest record for the present number, and the latest word of the person for any number.
         var consents = new Dictionary<string, ConsentEntry>(StringComparer.Ordinal);
+        var words = new Dictionary<string, ConsentEntry>(StringComparer.Ordinal);
         var optOuts = new Dictionary<string, (DateTimeOffset Last, bool Active)>(StringComparer.Ordinal);
+        var responsible = false;
+        foreach (
+            var row in await db
+                .Consents.AsNoTracking()
+                .Where(row => row.Purpose == SmsPurposes.Appointments && phones.Contains(row.Recipient))
+                .OrderBy(row => row.RecordedUtc)
+                .ThenBy(row => row.Id)
+                .ToArrayAsync(ct)
+        )
+        {
+            if (row.LineId == route?.Line.Id && row.Generation == route?.Line.Generation)
+            {
+                consents[row.Recipient] = row;
+            }
+            if (ConsentRules.IsOwnWord(row))
+            {
+                words[row.Recipient] = row;
+            }
+        }
         if (route != null)
         {
             var line = route.Line;
-            foreach (
-                var row in await db
-                    .Consents.AsNoTracking()
-                    .Where(row =>
-                        row.Purpose == SmsPurposes.Appointments
-                        && row.LineId == line.Id
-                        && row.Generation == line.Generation
-                        && phones.Contains(row.Recipient)
-                    )
-                    .OrderBy(row => row.RecordedUtc)
-                    .ThenBy(row => row.Id)
-                    .ToArrayAsync(ct)
-            )
-            {
-                // The latest one stays.
-                consents[row.Recipient] = row;
-            }
+            responsible = policy.ResponsibilityOn && await store.ResponsibleSince(db, line, ct) != null;
             foreach (
                 var row in await db
                     .Suppressions.AsNoTracking()
@@ -162,19 +159,29 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, ICurrentUser us
                 {
                     var consent = consents.GetValueOrDefault(row.Digest);
                     var optedOut = optOuts.TryGetValue(row.Digest, out var optOut);
-                    var suppressed = optedOut && optOut.Active;
+                    var permission = ConsentRules.Decide(
+                        consent,
+                        words.GetValueOrDefault(row.Digest),
+                        optedOut ? optOut.Last : null,
+                        responsible
+                    );
                     return new SmsParticipantDto(
                         row.Id,
                         key.OpenName(row.Id, row.Name),
                         PhoneRules.Mask(key.OpenNumber(row.Id, row.Number)),
                         row.Language,
-                        !suppressed && ConsentRules.Covers(consent, optedOut ? optOut.Last : null),
-                        suppressed,
+                        permission == Permission.Consent,
+                        permission == Permission.Responsibility,
+                        permission == Permission.Declined,
+                        optedOut && optOut.Active,
                         consent == null ? null : Consent(key, consent),
                         row.Version
                     );
                 })
-                .OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
+                // Somebody without a name comes after the names.
+                .OrderBy(row => row.Name.Length == 0)
+                .ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(row => row.MaskedNumber, StringComparer.Ordinal)
                 .ThenBy(row => row.Id),
         ];
     }
@@ -191,7 +198,12 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, ICurrentUser us
             row.RecordedUtc
         );
 
-    public static SmsPhoneDto Phone(UserKey key, PhoneEntry row, bool suppressed) =>
+    public static SmsPhoneDto Phone(
+        UserKey key,
+        PhoneEntry row,
+        DateTimeOffset? responsibleSince,
+        bool suppressed
+    ) =>
         new(
             PhoneRules.Mask(key.OpenPhone(row.Id, row.Number)),
             row.VerifiedUtc,
@@ -205,18 +217,18 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, ICurrentUser us
             row.Commands,
             row.Forwarding,
             row.Previews,
+            row.Reading,
+            responsibleSince,
             row.PausedUtc != null,
             suppressed,
             row.Version
         );
 
-    // The texts as they are shown. The user tries every reply in simulation, where they need the codes. No assistant gets one.
-    public Task<string[]> Show(SmsDbContext db, string[] texts, CancellationToken ct) =>
-        policy.Simulated && user.Agent == null
-            ? Task.FromResult(texts)
-            : SmsCodes.Hide(store, db, texts, Hidden, ct);
+    // The name of a person, or their masked number when the user gave none.
+    public static string Label(UserKey key, ParticipantEntry row) =>
+        ParticipantRules.Label(key.OpenName(row.Id, row.Name), key.OpenNumber(row.Id, row.Number));
 
-    // A person who was removed long ago has no name any more.
+    // A person who left the list long ago has neither a name nor a number any more.
     private static Task<Dictionary<Guid, string>> Names(
         SmsDbContext db,
         UserKey key,
@@ -225,8 +237,8 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy, ICurrentUser us
     ) =>
         db
             .Participants.AsNoTracking()
-            .Where(row => people.Contains(row.Id) && row.Name != "")
-            .ToDictionaryAsync(row => row.Id, row => key.OpenName(row.Id, row.Name), ct);
+            .Where(row => people.Contains(row.Id) && row.Number != "")
+            .ToDictionaryAsync(row => row.Id, row => Label(key, row), ct);
 
     private static string? Name(Dictionary<Guid, string> names, Guid? person) =>
         person is { } id ? names.GetValueOrDefault(id) : null;

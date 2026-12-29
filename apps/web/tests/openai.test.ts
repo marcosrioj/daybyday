@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effortLabel, platformLinks } from "../src/platform/openai";
+import { effortLabel, platformLinks, smsEffortLabel } from "../src/platform/openai";
 
 describe("OpenAI settings", () => {
   it("names reasoning levels in plain language", () => {
@@ -10,6 +10,15 @@ describe("OpenAI settings", () => {
       "Extra high",
       "Maximum",
       "custom",
+    ]);
+  });
+
+  it("says that text messages follow email until they have a level of their own", () => {
+    expect(["", "default", "none", "high"].map(smsEffortLabel)).toEqual([
+      "The same as for email",
+      "Model default",
+      "None",
+      "High",
     ]);
   });
 

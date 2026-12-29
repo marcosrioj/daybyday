@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DayByDay.Sms.Business.Message.Commands.ChangeSmsThread;
 
 // Read and reviewed are marks of the owner in DayByDay. They say nothing about whether a participant read a message, which
-// nobody can know. Closing a conversation ends its codes and what waits in it, and it cannot be opened again.
+// nobody can know. Closing a conversation ends what waits in it, and it cannot be opened again.
 internal sealed class ChangeSmsThreadCommandHandler(SmsStore store, SmsRoutes routes, TimeProvider clock)
     : IRequestHandler<ChangeSmsThreadCommand, bool>
 {
@@ -39,7 +39,7 @@ internal sealed class ChangeSmsThreadCommandHandler(SmsStore store, SmsRoutes ro
         {
             thread.State = ConversationEntry.Closed;
             thread.UpdatedUtc = clock.GetUtcNow();
-            await routes.End(db, new(Conversation: thread.Id), SmsStates.Cancelled, "closed", ct);
+            await routes.Cancel(db, new(Conversation: thread.Id), SmsStates.Cancelled, "closed", ct);
         }
         thread.Version++;
         await db.SaveChangesAsync(ct);

@@ -38,7 +38,6 @@ public sealed class SmsDbContext(DbContextOptions<SmsDbContext> options)
     public DbSet<DispatchEntry> Dispatches => Set<DispatchEntry>();
     public DbSet<AttemptEntry> Attempts => Set<AttemptEntry>();
     public DbSet<TransitionEntry> Transitions => Set<TransitionEntry>();
-    public DbSet<CodeEntry> Codes => Set<CodeEntry>();
     public DbSet<ReminderEntry> Reminders => Set<ReminderEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -56,7 +55,6 @@ public sealed class SmsDbContext(DbContextOptions<SmsDbContext> options)
         modelBuilder.Entity<DispatchEntry>().HasQueryFilter(row => row.UserId == UserScope);
         modelBuilder.Entity<AttemptEntry>().HasQueryFilter(row => row.UserId == UserScope);
         modelBuilder.Entity<TransitionEntry>().HasQueryFilter(row => row.UserId == UserScope);
-        modelBuilder.Entity<CodeEntry>().HasQueryFilter(row => row.UserId == UserScope);
         modelBuilder.Entity<ReminderEntry>().HasQueryFilter(row => row.UserId == UserScope);
     }
 }

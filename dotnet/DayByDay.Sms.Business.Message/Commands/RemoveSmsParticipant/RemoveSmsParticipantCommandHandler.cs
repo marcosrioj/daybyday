@@ -9,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace DayByDay.Sms.Business.Message.Commands.RemoveSmsParticipant;
 
 // Ends every message to this person. The conversations stay readable until their time to be deleted, and so does the
-// record of consent, which proves why the earlier messages were allowed. Adding the person again needs a new consent.
+// record of consent, which proves why the earlier messages were allowed. It counts no more when the user texts the number
+// again.
 internal sealed class RemoveSmsParticipantCommandHandler(
     SmsStore store,
     SmsRoutes routes,
@@ -55,7 +56,7 @@ internal sealed class RemoveSmsParticipantCommandHandler(
             );
         }
         await db.SaveChangesAsync(ct);
-        await routes.End(db, new(Recipient: row.Digest), SmsStates.Cancelled, "participant_removed", ct);
+        await routes.Cancel(db, new(Recipient: row.Digest), SmsStates.Cancelled, "participant_removed", ct);
         await db
             .Conversations.Where(item => item.ParticipantId == row.Id && item.State == ConversationEntry.Open)
             .ExecuteUpdateAsync(

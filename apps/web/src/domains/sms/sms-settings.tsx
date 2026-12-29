@@ -23,6 +23,7 @@ const features = [
   ["actions", "Acting by reply"],
   ["participants", "Messages to other people"],
   ["replies", "Answers from your phone to other people"],
+  ["responsibility", "Texting people who did not agree"],
 ] as const;
 
 function Problem({ code }: { code: string }) {
@@ -59,8 +60,8 @@ function Readiness({ status }: { status: SmsStatus }) {
         <div>
           <h2>Text messages</h2>
           <p>
-            Get reminders on your own phone, answer them by text, and write to the people who share
-            an appointment with you. Everyone sees the service number, never your own.
+            Get reminders on your own phone, answer them by text, and write to other people about a
+            task or an event. Everyone sees the service number, never your own.
           </p>
         </div>
         <span className={badge}>{mode}</span>
@@ -130,7 +131,11 @@ export function SmsSettings() {
             <Readiness status={status} />
             {(on || status.earlierPhone) && <SmsPhonePanel status={status} />}
             {on && status.phone && (
-              <SmsChoicesForm key={status.phone.version} phone={status.phone} />
+              <SmsChoicesForm
+                key={status.phone.version}
+                phone={status.phone}
+                offered={status.features.responsibility}
+              />
             )}
             {(on || status.participants.length > 0) && <SmsPeople status={status} />}
             {on && <SmsPrivacy status={status} />}

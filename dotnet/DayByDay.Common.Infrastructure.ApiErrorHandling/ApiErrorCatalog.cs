@@ -184,7 +184,7 @@ public static class ApiErrorCatalog
             ),
             "sms_participant_missing" => new(
                 NotFound,
-                "The user has no such participant. Read their IDs with sms_status. Only the user can add one.",
+                "The user has no such participant. Read their IDs with sms_status. Only the user can text a new number, in DayByDay.",
                 api.Details
             ),
             "sms_conversation_missing" => new(NotFound, "Text conversation not found.", api.Details),
@@ -252,14 +252,21 @@ public static class ApiErrorCatalog
             "no_number" => "The user has no service number. An admin assigns one.",
             "no_phone" => "The user must connect their phone first, under Settings → Integrations.",
             "no_sender" =>
-                "The user must enter the name that participants see, under Settings → Integrations.",
+                "The user must enter their first and last name for messages to other people, under Settings → Integrations.",
             "choose_occurrence" => "The event repeats. Send the ID of one occurrence.",
             "own_conversation" =>
                 "This conversation is between the user and DayByDay and has no participant.",
             "already_sent" => "This draft was sent before. Read its state with sms_get.",
             "closed" => "The conversation is closed, or the appointment is over.",
             "opted_out" => "The person opted out. Never look for another way to reach them.",
-            "no_consent" => "The participant has no written consent on record. Only the user can add it.",
+            "declined" =>
+                "The participant wanted no more messages. Only their own new agreement in writing counts. Never look for another way to reach them.",
+            "no_consent" =>
+                "The participant has no written consent on record, and the user did not take the responsibility for texting people without it. Only the user can do either, in DayByDay.",
+            "unanswered" =>
+                "The participant never agreed to messages and has not answered the last ones. Wait for their answer.",
+            "no_text" =>
+                "The participant never agreed to messages, so the message needs words of its own. Ask the user what to write.",
             "not_enabled" => "An admin has not turned on messages of this kind.",
             "country" => "Messages to this number are not allowed.",
             "too_long" => "The message needs too many segments. Shorten it.",

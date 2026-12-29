@@ -132,9 +132,9 @@ public sealed class SmsConsentTests(PlanningDatabase database)
         var ana = await app.Owner(Ana);
         var sam = await ana.Friend("Sam Guest", Sam);
         await ana.Invite(await ana.Event("Lunch", Tomorrow), sam);
+        await app.Settle();
         app.Settings[Variables.SmsStop] = "1";
-        await ana.Says($"ASK {(await ana.Last(Sam)).Code} Which gate?", sam);
-        var code = (await ana.Last(Ana)).Code;
+        await ana.Says("Which gate?", sam);
         app.Settings[Variables.SmsStop] = "0";
 
         const string other = "+14165550119";
@@ -158,11 +158,11 @@ public sealed class SmsConsentTests(PlanningDatabase database)
             .ToArrayAsync();
         Assert.Single(chosen.Select(row => row.Recipient).Distinct());
         Assert.Equal((4, 4), (chosen.Count(row => row.Granted), chosen.Count(row => !row.Granted)));
-        // The notice that still waited for the old phone is gone, and its code works from neither phone.
+        // The notice that still waited for the old phone is gone, and the new one was told nothing that it could answer.
         Assert.Equal((SmsStates.Cancelled, "phone_changed"), State(await ana.Last(Ana)));
         await ana.Choose(settings => settings);
-        await ana.Says($"REPLY {code} Gate 4");
-        Assert.Equal("wrong_code", Assert.Single(await ana.Reviews()).Reason);
+        await ana.Says("Gate 4");
+        Assert.Equal("nothing_waits", Assert.Single(await ana.Reviews()).Reason);
         Assert.Single(await ana.Letters(), letter => letter.To == Sam);
 
         // Disconnecting first is no way around the sign-in.
@@ -176,8 +176,7 @@ public sealed class SmsConsentTests(PlanningDatabase database)
         await SmsHarness.Refused("sms_participant_exists", 409, () => ana.Ask(Sam));
     }
 
-    private static (string, string?) State((SmsHarness.Letter Letter, string Code) last) =>
-        (last.Letter.State, last.Letter.Reason);
+    private static (string, string?) State(SmsHarness.Letter letter) => (letter.State, letter.Reason);
 
     [PlanningFact]
     public async Task APhoneOfAnotherModeIsStillShownAndCanBeTakenAway()
@@ -271,7 +270,7 @@ public sealed class SmsConsentTests(PlanningDatabase database)
         );
         await app.Settle();
         Assert.Equal((SmsStates.Suppressed, "no_consent"), State(await ana.Last(Sam)));
-        Assert.Equal("no_consent", (await ana.Thread(sent.ThreadId)).Problem);
+        Assert.Equal("declined", (await ana.Thread(sent.ThreadId)).Problem);
 
         // Without the withdrawal in the queue, the last look before the send finds it.
         await ana.Agreed(sam);
@@ -300,28 +299,27 @@ public sealed class SmsConsentTests(PlanningDatabase database)
         Assert.Equal((SmsStates.Suppressed, "no_consent"), State(await ana.Last(Sam)));
     }
 
-    // Titles, names and codes are choices of their own. A text that waits was written while they were on, so it is written
-    // again and the phone never shows what the person no longer wants on it.
+    // Titles, names and replies that do something are choices of their own. A text that waits was written while they were on,
+    // so it is written again and the phone never shows what the person no longer wants on it.
     [PlanningFact]
     public async Task WhatStillWaitsForTheOwnersPhoneFollowsEveryChoice()
     {
-        const string OptOut = " Reply STOP to opt out, HELP for help.";
+        const string OptOut = " Reply STOP to opt out.";
         await using var app = await SmsHarness.Start(database);
         var ana = await app.Owner(Ana);
         var sam = await ana.Friend("Sam Guest", Sam);
         await ana.Invite(await ana.Event("Lunch", Tomorrow), sam);
         await app.Settle();
-        var invitation = (await ana.Last(Sam)).Code;
 
         // Eleven at night in Toronto, so the question waits until the quiet hours end.
         await app.Pass(TimeSpan.FromHours(13));
-        await ana.Says($"ASK {invitation} Could we do 3 pm?", sam);
+        await ana.Says("Could we do 3 pm?", sam);
         await app.Settle();
-        var (waiting, code) = await ana.Last(Ana);
-        Assert.Equal((SmsStates.Pending, "quiet_hours"), State((waiting, code)));
-        Assert.Contains("Sam Guest asked about Tue, Dec 29, 2:00 pm. \"Could we do 3 pm?\"", waiting.Text);
+        var waiting = await ana.Last(Ana);
+        Assert.Equal((SmsStates.Pending, "quiet_hours"), State(waiting));
+        Assert.Contains("Sam Guest wrote about Tue, Dec 29, 2:00 pm: \"Could we do 3 pm?\"", waiting.Text);
 
-        // Without titles and names. It is the same message with the same code, also when a worker had just taken it.
+        // Without titles and names. It is the same message, also when a worker had just taken it.
         await using var db = app.Db(ana.Id);
         await db
             .Dispatches.Where(row => row.Id == waiting.Id)
@@ -331,21 +329,21 @@ public sealed class SmsConsentTests(PlanningDatabase database)
                     .SetProperty(row => row.ClaimedUntilUtc, app.Clock.Now.AddDays(1))
             );
         await ana.Choose(settings => settings with { Previews = false });
-        var (discreet, same) = await ana.Last(Ana);
-        Assert.Equal((waiting.Id, code), (discreet.Id, same));
+        var discreet = await ana.Last(Ana);
+        Assert.Equal(waiting.Id, discreet.Id);
         Assert.Equal(
-            "DayByDay: a participant asked about Tue, Dec 29, 2:00 pm."
-                + $" Text back REPLY {code} and your answer, or open DayByDay.{OptOut}",
+            "DayByDay: a participant wrote about Tue, Dec 29, 2:00 pm."
+                + $" Reply with your answer, or open DayByDay.{OptOut}",
             discreet.Text
         );
-        // Without replies that do something. The code ended, so the text does not offer it.
+        // Without replies that do something the text does not offer one.
         await ana.Choose(settings => settings with { Previews = false, Commands = false });
         await app.Pass(TimeSpan.FromHours(9));
         await app.Settle();
-        var (letter, none) = await ana.Last(Ana);
-        Assert.Equal((waiting.Id, SmsStates.Delivered, ""), (letter.Id, letter.State, none));
+        var letter = await ana.Last(Ana);
+        Assert.Equal((waiting.Id, SmsStates.Delivered), (letter.Id, letter.State));
         Assert.Equal(
-            $"DayByDay: a participant asked about Tue, Dec 29, 2:00 pm. Open DayByDay to answer.{OptOut}",
+            $"DayByDay: a participant wrote about Tue, Dec 29, 2:00 pm. Open DayByDay to answer.{OptOut}",
             letter.Text
         );
 
@@ -354,13 +352,13 @@ public sealed class SmsConsentTests(PlanningDatabase database)
         app.Settings[Variables.SmsBudget] = "1";
         await ana.Remind(Event, await ana.Event("Dentist", app.Clock.Now.AddHours(2)), lead: 90);
         await app.Pass(TimeSpan.FromMinutes(40));
-        Assert.Contains("DayByDay reminder: Dentist - ", (await ana.Last(Ana)).Letter.Text);
+        Assert.Contains("DayByDay reminder: Dentist - ", (await ana.Last(Ana)).Text);
         await ana.Choose(settings => settings with { Previews = false });
-        var reminder = (await ana.Last(Ana)).Letter;
+        var reminder = (await ana.Last(Ana));
         Assert.StartsWith("DayByDay reminder: an event on Tue, Dec 29, ", reminder.Text);
         Assert.Equal((SmsStates.Pending, "budget"), (reminder.State, reminder.Reason));
         await ana.Choose(settings => settings);
-        Assert.Contains("DayByDay reminder: Dentist - ", (await ana.Last(Ana)).Letter.Text);
+        Assert.Contains("DayByDay reminder: Dentist - ", (await ana.Last(Ana)).Text);
         app.Clock.Advance(TimeSpan.FromSeconds(1));
         var latest = await db
             .Consents.Where(row => row.Purpose == SmsPurposes.Previews)
@@ -400,7 +398,6 @@ public sealed class SmsConsentTests(PlanningDatabase database)
         var his = await ben.Friend("Samuel", Sam);
         await ana.Invite(await ana.Event("Lunch", Tomorrow), hers);
         await app.Settle();
-        var first = await ana.Last(Sam);
         var waiting = await ben.Invite(await ben.Event("Training", Tomorrow), his);
 
         await ana.Says("Stop.", hers);
@@ -413,15 +410,16 @@ public sealed class SmsConsentTests(PlanningDatabase database)
         // The provider confirms STOP itself, so DayByDay does not write a second time.
         Assert.Single(await ana.Letters());
         Assert.Equal("opt_out", Assert.Single(await ana.Reviews()).Reason);
-        // The code of the earlier message ended too.
-        await ana.Says($"CONFIRM {first.Code}", hers);
-        Assert.Equal("wrong_code", (await ana.Reviews())[0].Reason);
+        // They can still write, and nothing is sent back.
+        await ana.Says("Sorry, wrong button", hers);
+        Assert.Equal("Sorry, wrong button", Assert.Single((await ana.Threads()).Items).LastText);
+        Assert.Single(await ana.Letters(), letter => letter.To == Sam);
 
         // Nobody can agree for them, not even with an older email.
         await SmsHarness.Refused("sms_opted_out", 409, () => ana.Agreed(hers));
         await ana.Says("START", hers);
         await app.Settle();
-        Assert.Single(await ana.Letters());
+        Assert.Single(await ana.Letters(), letter => letter.To == Sam);
         Assert.Equal((SmsStates.Suppressed, "opted_out"), State(await ben.Last(Sam)));
         Assert.False(Assert.Single((await ana.Status()).Participants).Consented);
         await SmsHarness.Refused("invalid_sms", 422, () => ana.Agreed(hers, at: SmsHarness.Morning));
@@ -430,7 +428,7 @@ public sealed class SmsConsentTests(PlanningDatabase database)
         Assert.False(Assert.Single((await ben.Status()).Participants).Consented);
         await ana.Invite(await ana.Event("Another lunch", Tomorrow.AddDays(1)), hers);
         await app.Settle();
-        Assert.Equal(SmsStates.Delivered, (await ana.Last(Sam)).Letter.State);
+        Assert.Equal(SmsStates.Delivered, (await ana.Last(Sam)).State);
     }
 
     [PlanningFact]
@@ -441,13 +439,12 @@ public sealed class SmsConsentTests(PlanningDatabase database)
         var luc = await ana.Friend("Luc", Sam, "fr");
         await ana.Invite(await ana.Event("Lunch", Tomorrow), luc);
         await app.Settle();
-        var code = (await ana.Last(Sam)).Code;
-        Assert.Contains("CONFIRMER", (await ana.Last(Sam)).Letter.Text);
-        // A question can hold a clear withdrawal. It is not forwarded as a question.
-        await ana.Says($"QUESTION {code} Arr\u00eatez de m\u2019\u00e9crire svp", luc);
+        Assert.Contains("CONFIRMER", (await ana.Last(Sam)).Text);
+        // An answer can hold a clear withdrawal. It is not forwarded as an answer.
+        await ana.Says("Arr\u00eatez de m\u2019\u00e9crire svp", luc);
         await app.Settle();
-        var goodbye = (await ana.Last(Sam)).Letter;
-        Assert.Equal("DayByDay: vous ne recevrez plus de messages. C'est confirm\u00e9.", goodbye.Text);
+        var goodbye = (await ana.Last(Sam));
+        Assert.Equal("Ana Sample: Vous ne recevrez plus de messages. C'est confirm\u00e9.", goodbye.Text);
         Assert.Equal((MessageEntry.OptOut, SmsStates.Delivered), (goodbye.Kind, goodbye.State));
         await ana.Says("ARR\u00caT", luc);
         await app.Settle();
@@ -460,10 +457,32 @@ public sealed class SmsConsentTests(PlanningDatabase database)
         var mia = await ana.Friend("Mia", "+15145550121");
         await ana.Invite(await ana.Event("Walk", Tomorrow), mia);
         await app.Settle();
-        await ana.Says($"ASK {(await ana.Last("+15145550121")).Code} Can I call you at night?", mia);
-        await ana.Says($"REPLY {(await ana.Last(Ana)).Code} Please do not text me at night");
-        Assert.Contains("do not text me at night", (await ana.Last("+15145550121")).Letter.Text);
+        await ana.Says("Can I call you at night?", mia);
+        await ana.Says("Please do not text me at night");
+        Assert.Contains("do not text me at night", (await ana.Last("+15145550121")).Text);
         Assert.False((await ana.Status()).Phone!.Suppressed);
+        // While nobody waits for an answer they can only mean DayByDay.
+        await ana.Says("Please stop texting me");
+        Assert.True((await ana.Status()).Phone!.Suppressed);
+    }
+
+    // The known words are for the service number, also while a person waits for an answer.
+    [PlanningFact]
+    public async Task TheOwnersStopIsNeverPassedOn()
+    {
+        await using var app = await SmsHarness.Start(database);
+        var ana = await app.Owner(Ana);
+        await ana.Reads();
+        var sam = await ana.Friend("Sam", Sam);
+        await ana.Invite(await ana.Event("Walk", Tomorrow), sam);
+        await app.Settle();
+        await ana.Says("Shall I wait or stop?", sam);
+        await ana.Says("HELP");
+        await ana.Says("Stop");
+        Assert.True((await ana.Status()).Phone!.Suppressed);
+        Assert.Single(await ana.Letters(), letter => letter.To == Sam);
+        // OpenAI read the question of the guest and neither of the two words.
+        Assert.Contains("Shall I wait or stop?", Assert.Single(app.OpenAi.Prompts).Input);
     }
 
     [PlanningFact]
@@ -496,7 +515,7 @@ public sealed class SmsConsentTests(PlanningDatabase database)
         await app.Settle();
         var letter = Assert.Single(await ana.Letters());
         Assert.Equal(
-            "DayByDay envoie des rappels et des messages de rendez-vous pour Ana Sample. ARRET pour ne plus en recevoir.",
+            "Ce num\u00e9ro envoie des messages de Ana Sample. ARRET pour ne plus en recevoir.",
             letter.Text
         );
         Assert.Equal(SmsStates.Delivered, letter.State);

@@ -18,7 +18,7 @@ const endings: [string, string][] = [
   ["97", "No report arrives, so the message stays sent."],
 ];
 
-// Plays the other side of a conversation. Nothing leaves this installation, and what works here goes the same way as a
+// Plays the other side of a conversation. No message leaves this installation, and what works here goes the same way as a
 // real message.
 export function SmsSimulation({ status }: { status: SmsStatus }) {
   const { api, write, busy, error } = useWrite();
@@ -56,14 +56,14 @@ export function SmsSimulation({ status }: { status: SmsStatus }) {
               <option value="">Your phone ({status.phone.maskedNumber})</option>
               {status.participants.map((person) => (
                 <option key={person.id} value={person.id}>
-                  {person.name} ({person.maskedNumber})
+                  {person.name ? `${person.name} (${person.maskedNumber})` : person.maskedNumber}
                 </option>
               ))}
             </select>
           </Field>
           <Field
             label="Text message"
-            description="For example DONE or SNOOZE with the code of a reminder, CONFIRM or ASK with the code of an invitation, STOP or HELP."
+            description="For example DONE or SNOOZE 30 after a reminder, CONFIRM after an invitation, STOP, or words of your own."
           >
             <textarea
               rows={2}

@@ -1,6 +1,6 @@
 # Text messages
 
-DayByDay can remind people of a task or an event by SMS and take their answer by text. People can also invite somebody to an appointment, who confirms it or asks about it from their own phone. Everyone keeps their phone, carrier and number, and uses the messages app they have.
+DayByDay can remind people of a task or an event by SMS and take their answer by text. People can also write to somebody about a task or an event, who confirms an appointment or asks about it from their own phone. Everyone keeps their phone, carrier and number, and uses the messages app they have.
 
 Messages go out from a **service number** that the installation rents at a provider, and answers come back to it. Twilio is the only provider today. This is a pilot for Canadian mobile numbers with plain SMS, and it is **off until an admin turns it on**.
 
@@ -19,18 +19,19 @@ Every message belongs to exactly one task or event. There is no personal chat, n
 2. Enter a Canadian mobile number and agree to one message with a code. DayByDay checks the area code, because other countries share +1. The code works for 10 minutes, with 5 tries and 3 messages.
 3. Choose what you receive. The code proves that the phone is yours and agrees to nothing else, so every choice starts off:
 
-   | Choice                                       | What it allows                                                           |
-   | -------------------------------------------- | ------------------------------------------------------------------------ |
-   | Text me reminders                            | A text before each task or event where you turn on **Remind me by text** |
-   | Let me act by replying                       | `DONE`, `SNOOZE` and `REPLY` from this phone                             |
-   | Tell me when people I text confirm or ask    | A text about each answer, with a code of your own                        |
-   | Show titles, names and questions in my texts | Without it a text says only "a task" or "an event" and when              |
+   | Choice                                       | What it allows                                                                  |
+   | -------------------------------------------- | ------------------------------------------------------------------------------- |
+   | Text me reminders                            | A text before each task or event where you turn on **Remind me by text**        |
+   | Let me act by replying                       | [Answers](#answer-by-text) from this phone, to a reminder and to a person       |
+   | Tell me when people I text confirm or ask    | A text about each of their answers                                              |
+   | Show titles, names and questions in my texts | Without it a text says only "a task" or "an event" and when                     |
+   | Let OpenAI read the replies                  | [Your own words](#your-own-words-with-openai), and those of the people you text |
 
-4. Set your time zone, quiet hours, how long before a reminder comes, the time that stands for a date without one, and the name that other people see.
+4. Set your time zone, quiet hours, how long before a reminder comes, and the time that stands for a date without one. To text other people, also write your first and last name.
 
 A change counts at once. A text that still waits is cancelled, or written again without what you turned off.
 
-You can pause the texts to your phone, or disconnect it. Replacing the number needs a sign-in from the last 10 minutes and a new code. The earlier phone then stops working: its codes end, its choices are withdrawn and what waited for it is cancelled. Disconnecting also cancels what waits for the people you text.
+You can pause the texts to your phone, or disconnect it. Replacing the number needs a sign-in from the last 10 minutes and a new code. The earlier phone then stops working: its choices are withdrawn and what waited for it is cancelled. Disconnecting also cancels what waits for the people you text.
 
 ## Reminders
 
@@ -41,45 +42,93 @@ Turn on **Remind me by text** on a task or an event. For a repeating event, open
 - A reminder in your quiet hours goes out after them when it still helps, else before them, else not at all.
 - What was already over when you asked is not announced.
 
-## Words you can text back
+## Answer by text
 
-A message carries a code of its own, such as `T6Q4W8`. Capitals do not matter.
+Just reply. No message carries a code.
 
-| Text                           | From               | Effect                                                                                   |
-| ------------------------------ | ------------------ | ---------------------------------------------------------------------------------------- |
-| `DONE T6Q4W8`                  | You                | Completes a simple task: one that does not repeat, has no open step and is not read-only |
-| `SNOOZE T6Q4W8 30`             | You                | Reminds you again in 30 minutes (5 to 1,440). The deadline or the event does not move    |
-| `REPLY R8K5M2 3 pm works.`     | You                | Sends these words to the person who asked                                                |
-| `CONFIRM Q7M4D6`               | The person invited | Confirms for that person only                                                            |
-| `ASK Q7M4D6 Could we do 3 pm?` | The person invited | Passes the question to you                                                               |
-| `STOP`, `ARRET`                | Anyone             | Ends every message from the service at once                                              |
-| `START`, `COMMENCER`           | Anyone             | Lifts the opt-out. Nothing is sent before a [new agreement](#consent-and-opting-out)     |
-| `HELP`, `AIDE`                 | Anyone             | Says who writes and how to stop, at most once an hour                                    |
+| Text                  | From                | Effect                                                                                                                    |
+| --------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `DONE`                | You                 | Completes the task of the last reminder, if it is a simple one: it does not repeat, has no open step and is not read-only |
+| `SNOOZE`, `SNOOZE 45` | You                 | Repeats the last reminder in 30 minutes, or in 5 to 1,440. The deadline or the event does not move                        |
+| Other words           | You                 | Go to the person who waits for your answer                                                                                |
+| `CONFIRM`             | The person invited  | Confirms the appointment for that person only                                                                             |
+| Other words           | The person you text | Wait in the conversation, and come to your phone when you chose that                                                      |
+| `STOP`, `ARRET`       | Anyone              | Ends every message from the service at once                                                                               |
+| `START`, `COMMENCER`  | Anyone              | Lifts the opt-out. Nothing is sent before a [new agreement](#consent-and-opting-out)                                      |
+| `HELP`, `AIDE`        | Anyone              | Says who writes and how to stop, at most once an hour                                                                     |
 
-`FAIT`, `RAPPEL`, `RÉPONDRE`, `CONFIRMER` and `QUESTION` do the same in French. `YES` and `CANCEL` never confirm or cancel an appointment, and `CANCEL` is one of the words that opt out.
+`FAIT`, `RAPPEL` and `CONFIRMER` do the same in French. `CANCEL` is one of the words that opt out and cancels no appointment.
 
-- **A code works once,** for 72 hours, on the service number and the phone it was sent to, for one record and one kind of action. It ends earlier when the record, the phone or the service number changes, when the choice behind it is withdrawn, and when the conversation is closed.
-- **Without exactly one valid code nothing happens.** DayByDay never guesses from the latest conversation. When it is certain whose message it is, it waits at the top of **Messages** with the reason, for that person to read. Otherwise nobody sees it and its text is not kept.
-- **After ten wrong codes in an hour** no code of that phone works for the rest of the hour.
-- **What people write is text and nothing more.** It never changes the time of an appointment, never counts as a second command and never reaches an AI by itself. Change the appointment yourself in DayByDay.
+- **It has to be certain what you answer.** `DONE` and `SNOOZE` answer the last reminder. When others came within the hour before it, only one of them may still be open, and `DONE` looks only at simple tasks when there is one. Your other words go to a person only when nobody else waits for you and nothing came to your phone after their message. A text that starts with `SNOOZE` never goes to a person.
+- **In doubt nothing happens.** Your text waits in **Messages** with the reason, and your phone gets one line about it.
+- **You have 72 hours** to answer a message from your phone. Later you answer in DayByDay.
+- **People write as they like.** Their words go to the conversation in which you wrote to them last. `CONFIRM` counts only for the date and time that they were told last, and only when no other appointment waits for it.
+- **What people write is text and nothing more.** It never changes the time of an appointment, never acts on your records and never counts as a second command. Change the appointment yourself in DayByDay.
+
+### Your own words with OpenAI
+
+With **Let OpenAI read the replies** you can write "paid it", "again in two hours" or "tell Sam that 3 pm works", also when several people wait. The people you text can confirm in their own words, and an answer finds the right one of several conversations.
+
+- OpenAI gets the text, the time, and the reminders and conversations that it can be about: at most ten, with their titles, times, names and last four messages. DayByDay adds no phone number. A `STOP`, a file and a word of the table that is certain are never sent.
+- **OpenAI only points.** It names one entry of that list and one action, and DayByDay checks both as if you had written the word. A person gets only words that stand in your text, never words that the model wrote.
+- When it chose between several things, your phone gets one line that says which one.
+- **When it is not sure, or does not answer, nothing is done with your text.** What another person wrote still waits in the conversation. A request that failed is not made again, and OpenAI reads at most 200 texts of one person in a day.
+
+An admin sets the key, the model and the level of reasoning, as described in [OpenAI](openai.md).
 
 ## Text another person
 
-1. Add the person under **People you text** with a name, a Canadian mobile number and a language.
-2. Get their agreement **in writing** and record it: on a form, by email or by another message. An entry in an address book, or a spoken yes, is not enough. The words to agree to are below, and the page fills in your name.
-3. On the task or event choose **Text a person**, write your message and choose **Review message**. You see the exact text, the masked number, the number of segments and the estimated cost. Nothing is sent before you approve that text.
+A number is enough. You register nobody first.
+
+1. On a task or an event choose **Text a person**. Type a Canadian mobile number, or choose somebody you texted before. A name is optional, and the messages can be in French.
+2. Write your message and choose **Review message**. You see the exact text, the masked number, the number of segments and the estimated cost.
+3. What is missing is asked there: your first and last name, and what allows a message to this person. That is [your own responsibility](#on-your-own-responsibility), accepted once for everybody, or [their consent](#with-their-consent).
+4. Choose **Send now**. Nothing is sent before you approve that text.
+
+**These messages are yours. Each one starts with your first and last name, and none names DayByDay.** Only the texts to your own phone say DayByDay. When Twilio answers a `STOP` or `HELP` itself, the words are those that an admin [wrote there](../setup.md#in-the-twilio-console).
+
+**Messages** then shows the conversations by record and person, with search, unread marks, the state of each message and what to review. What the person writes also comes to your phone when you chose that, and you can answer it there. The two phones never mix: your number is not shown to the person, and theirs is not shown to you in full.
+
+One approval sends one message with exactly the approved words. If the record, the person or the text changes first, you review it again. An answer from your own phone is its own approval. Between 9 pm and 8 am in your time zone nothing goes to other people, except as an answer within an hour of their own message.
+
+A conversation ends 30 days after its appointment or its last message, whichever is later. You can close it earlier. What the person writes afterwards waits under **Messages to review**.
+
+**People you text** on the SMS page fills itself with the numbers you used, so that an answer finds its conversation and a no is respected. There you can add a name, change the number or the language, record a consent and remove somebody. A number leaves the list with its last conversation, unless that person agreed to your messages.
+
+### On your own responsibility
+
+You can text a number that you found, such as the one in a job posting, without the agreement of the person. **This goes against the rules of the provider,** which asks for consent for every number and can block the service number or the account. In live mode it is off until an admin turns on `ENV_SMS_LIVE_RESPONSIBILITY`, and you alone answer for what you send. You accept these words once:
+
+I text people on my own responsibility, also when they did not agree to it. I can say where I found each number, and nothing there refuses messages. I write only about a task or an event of mine, I advertise nothing, and I stop when they ask. I know that the provider’s rules ask for their consent and that it can block the service number or the account.
+
+DayByDay records when you accept them and when you end that on the SMS page. They hold for every number you text, and another service number asks for them again. The person reads, for example:
+
+`Dana Rivers: Is the position still open? Reply STOP to opt out.`
+
+Only the first message to a phone says how to stop. The next ones hold your name and your words.
+
+Compared with a person who agreed:
+
+- **You write the message yourself.** It speaks of no appointment.
+- **After two messages you wait for an answer.**
+- **A no is final.** After a `STOP`, or a refusal that you recorded, your responsibility does not count for that phone. Only the person's own new agreement in writing does.
+- **Their agreement is worth more.** Record it when you get it, and the next message goes out on their consent.
+
+### With their consent
+
+Get their agreement **in writing** and record it under **Consent**: on a form, by email or by another message. An entry in an address book, or a spoken yes, is not enough. The page fills in your name.
 
 The words in English:
 
-I agree that [your name] texts me about our appointments and shared tasks: invitations, reminders and answers to my questions. The texts come from a service number of DayByDay. I can end them at any time by replying STOP. Message charges may apply.
+I agree that [your name] texts me about our appointments and shared tasks: invitations, reminders and answers to my questions. The texts come from a service number. I can end them at any time by replying STOP. Message charges may apply.
 
 The words in French:
 
-J’accepte que [votre nom] m’envoie des textos au sujet de nos rendez-vous et de nos tâches communes : invitations, rappels et réponses à mes questions. Ils proviennent d’un numéro de service de DayByDay. Je peux y mettre fin en tout temps en répondant ARRET. Des frais de messagerie peuvent s’appliquer.
+J’accepte que [votre nom] m’envoie des textos au sujet de nos rendez-vous et de nos tâches communes : invitations, rappels et réponses à mes questions. Ils proviennent d’un numéro de service. Je peux y mettre fin en tout temps en répondant ARRET. Des frais de messagerie peuvent s’appliquer.
 
-**Messages** then shows the conversations by record and person, with search, unread marks, the state of each message and what to review. The person's question also comes to your phone when you chose that, as a second message with a code that only your phone can use. The two never mix: your number is not shown to the person, and theirs is not shown to you in full.
+Your first message then invites the person to the appointment, and they can confirm it:
 
-One approval sends one message with exactly the approved words. If the record, the person or the text changes first, you review it again. Between 9 pm and 8 am in your time zone nothing goes to other people, except as an answer within an hour of their own message.
+`Dana Rivers: your appointment: Tue, Jan 5, 3:00 pm (Vancouver). Bring a hat. Reply CONFIRM, or write your question. Reply STOP to opt out.`
 
 ## Consent and opting out
 
@@ -87,7 +136,7 @@ One approval sends one message with exactly the approved words. If the record, t
 - **Someone who writes first** is not a subscriber. Their question allows the answer in that exchange only.
 - **An opt-out comes before everything else.** It counts at once, also while messages are off, stopped or over budget. It covers every number of the same messaging service and cancels what waits. The person gets one confirmation, from the provider or from DayByDay and never from both. A clear request in other words, such as "please stop texting me", counts too.
 - **`START` only lifts the opt-out.** You choose again in your settings, and a person you text has to agree again in writing after their opt-out. What was cancelled is never sent later.
-- **Withdrawing is as easy as asking.** Record it when somebody tells you in person or on the phone. Removing a person from the list withdraws their consent.
+- **Withdrawing is as easy as asking.** Record it when somebody tells you in person or on the phone. Removing a person from the list ends their consent, and a `STOP` still holds.
 
 ## States
 
@@ -100,7 +149,7 @@ One approval sends one message with exactly the approved words. If the record, t
 | Delivered  | The carrier reports that it reached the phone. Nobody can know whether it was read |
 | Failed     | It did not reach the phone, with the reason                                        |
 | Expired    | It could not go out in time, so it was not sent                                    |
-| Suppressed | It was held back, because the person did not agree or opted out                    |
+| Suppressed | It was held back, because the person opted out or nothing allows it any more       |
 | Unknown    | The answer of the provider was lost. DayByDay looks it up and never sends it again |
 | Cancelled  | It was not sent, because the record, the phone or a choice changed first           |
 
@@ -110,7 +159,7 @@ A text cannot be taken back once it is sent.
 
 An admin sets the limits as [variables](../operations/admin.md#text-messages). By default 30 messages go out for one person in a day and 10 to one phone. **A day of these limits is a UTC day.** Codes have limits of their own: 5 a day for each account and for each phone, 10 an hour from one network address, and 15 tries an hour. A monthly budget stops everything but opt-outs and their confirmation.
 
-- A segment holds 160 characters, or 153 in a longer text. One character outside the GSM alphabet, such as an emoji, [lowers that](https://www.twilio.com/docs/glossary/what-sms-character-limit) to 70 and 67 for the whole text. A message has at most 6 segments, and DayByDay counts the final text with the name, the code and the words about stopping.
+- A segment holds 160 characters, or 153 in a longer text. One character outside the GSM alphabet, such as an emoji, [lowers that](https://www.twilio.com/docs/glossary/what-sms-character-limit) to 70 and 67 for the whole text. A message has at most 6 segments, and DayByDay counts the final text with the name and the words about stopping.
 - An estimate adds the provider's price and the highest carrier fee for each segment. The prices are variables and not a tariff: an admin copies them from the provider's list.
 - The provider's own price replaces its part of the estimate when it arrives in the same currency. Carrier fees, rent, verifications and registration stay estimates until an admin records the amount of the invoice. **Admin → SMS** shows each of them apart.
 - People can pay their own carrier for each text, as for any other.
@@ -123,13 +172,13 @@ An admin sets the limits as [variables](../operations/admin.md#text-messages). B
 4. A request that the provider certainly did not take, such as an HTTP 429, is tried again up to 5 times with growing pauses. After a timeout or a crash the state is unknown, and the message is looked up at the provider.
 5. Reports can come twice, late, out of order or before the answer to the request. Each one is kept once and a state never goes back. Two different ends are looked up.
 
-Messages that arrive are saved once by their ID, before the provider gets its answer, and are read later. Every hour DayByDay compares the provider's list with its own to find any that got lost. When that has not worked for 24 hours nothing more is sent, because an opt-out could be missing.
+Messages that arrive are saved once by their ID, before the provider gets its answer. A worker reads them afterwards, one at a time for each person. Every hour DayByDay compares the provider's list with its own to find any that got lost. When that has not worked for 24 hours nothing more is sent, because an opt-out could be missing.
 
 The provider reaches two exact addresses on the [MCP hostname](../security/README.md) and nothing else: `POST /api/sms/inbound` and `POST /api/sms/status/{32 hexadecimal characters}`. Both need the provider's signature over the public address and every field.
 
 ## Simulation
 
-With `ENV_SMS_MODE` set to `simulation` everything works and nothing leaves the computer, not even a code. Phones are the fictional numbers from 555-0100 to 555-0199 in any Canadian area code, and the code is always `246810`. The SMS page lets you write as your phone or as a person you text. The last digits of a number show a problem:
+With `ENV_SMS_MODE` set to `simulation` everything works and no message leaves the computer, not even a code. Only [OpenAI](#your-own-words-with-openai) is the real one, for the people who let it read. Phones are the fictional numbers from 555-0100 to 555-0199 in any Canadian area code, and the code is always `246810`. The SMS page lets you write as your phone or as a person you text. The last digits of a number show a problem:
 
 | Number ends in | What happens                                      |
 | -------------- | ------------------------------------------------- |
@@ -146,30 +195,31 @@ Live mode refuses these numbers. Changing the mode cancels what waits, and a pho
 
 Checked on December 28, 2026. This is what the sources say and not legal advice. Whoever runs the installation decides, and has to look again before live use.
 
-| Subject         | What the source says                                                                                                                                                                                                                                                                                                                                                                                    | What DayByDay does, and what is left to you                                                                                                                                      |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kind of traffic | Twilio counts all messages through its API as [application-to-person](https://www.twilio.com/en-us/legal/messaging-policy), also when a person wrote them. Consent is needed for each sender, recipient and subject, with proof. The first message says how to stop                                                                                                                                     | Personal chat is not offered. It keeps the consents and adds the sender and `STOP`. You collect the consent and keep the originals                                               |
-| Canada          | Twilio's [Canadian guidelines](https://www.twilio.com/en-us/guidelines/ca/sms) support local numbers in both directions, warn of strict filtering by carriers, recommend short codes or verified toll-free numbers for application traffic and ask for `HELP` and `STOP` in the local language                                                                                                          | It uses one local number for each account and answers in English and French. Expect some filtering                                                                               |
-| Registration    | Twilio's [A2P 10DLC](https://www.twilio.com/docs/messaging/compliance/a2p-10dlc) registration is about messages to the United States. The Twilio pages read here name none for local numbers inside Canada, but [other](https://help.gohighlevel.com/support/solutions/articles/155000004915) [providers](https://talk-q.com/sms-messaging-regulation-in-canada) say that new Canadian numbers need one | It sends nothing from a number before an admin records its registration as approved or not required, with the proof. **Ask Twilio in writing** which one applies to your numbers |
-| Law             | Canada's [anti-spam law](https://crtc.gc.ca/eng/com500/faq500.htm) covers text messages. Sources agree on consent, on naming the sender and on a way to stop. Some messages that only confirm a transaction need no consent. The text of the law could not be read for this check                                                                                                                       | It treats every message as if it needed all three. Ask a lawyer about your use                                                                                                   |
-| Content         | Twilio [collects and checks](https://www.twilio.com/en-us/legal/service-country-specific-terms/us-cad-sms-content-monitoring-collection) the content of messages with the United States and Canada, and customers have to tell people                                                                                                                                                                   | The privacy statement and the SMS page say so. Tell the people you text                                                                                                          |
-| Numbers         | Rotating or spreading traffic over numbers to escape filters is [forbidden](https://www.twilio.com/en-us/legal/messaging-policy)                                                                                                                                                                                                                                                                        | Each message names its one number, and no other is ever tried                                                                                                                    |
+| Subject         | What the source says                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | What DayByDay does, and what is left to you                                                                                                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kind of traffic | Twilio counts all messages through its API as [application-to-person](https://www.twilio.com/en-us/legal/messaging-policy), also when a person wrote them. Consent is needed for each sender, recipient and subject, with proof. The policy names no exception for a published number. The first message says how to stop                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Personal chat is not offered. It keeps the consents and adds the sender and `STOP`. You collect the consent and keep the originals. Texting [without it](#on-your-own-responsibility) is off by default, and the risk is yours                     |
+| Canada          | Twilio's [Canadian guidelines](https://www.twilio.com/en-us/guidelines/ca/sms) support local numbers in both directions, warn of strict filtering by carriers, recommend short codes or verified toll-free numbers for application traffic and ask for `HELP` and `STOP` in the local language                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | It uses one local number for each account and answers in English and French. It answers `HELP`, and its messages name only `STOP`. Expect some filtering                                                                                           |
+| Registration    | Twilio's [A2P 10DLC](https://www.twilio.com/docs/messaging/compliance/a2p-10dlc) registration is about messages to the United States. The Twilio pages read here name none for local numbers inside Canada, and in December 2026 its support wrote that none is needed for appointment messages to people who agreed. [Other](https://help.gohighlevel.com/support/solutions/articles/155000004915) [providers](https://talk-q.com/sms-messaging-regulation-in-canada) say that new Canadian numbers need one                                                                                                                                                                                                                                                                                                      | It sends nothing from a number before an admin records its registration as approved or not required, with the proof. **Ask Twilio in writing** which one applies to your numbers                                                                   |
+| Law             | Canada's anti-spam law covers [commercial text messages](https://ised-isde.canada.ca/site/canada-anti-spam-legislation/en/node/7). It asks for consent, for the name and mailing address of the sender and for a way to stop. A number that a person published can imply consent when nothing there refuses messages and yours concerns their work. The sender has to [prove where and when they found it](https://www.bennettjones.com/Blogs-Section/CRTC-Assesses-Conspicuous-Publication-Basis-of-Implied-Consent-in-CASL-Enforcement-Decision), and a [directory of somebody else](https://www.torys.com/en/our-latest-thinking/publications/2020/06/fca-confirms-casl-is-constitutional-but-limits-business-communications-exemption) may not be enough. The text of the law could not be read for this check | It names the sender and says how to stop in the first message, and keeps the consents. It does not ask where you found a number, so note that in the task. It adds no address, so write yours in a commercial message. Ask a lawyer about your use |
+| Content         | Twilio [collects and checks](https://www.twilio.com/en-us/legal/service-country-specific-terms/us-cad-sms-content-monitoring-collection) the content of messages with the United States and Canada, and customers have to tell people                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The privacy statement and the SMS page say so. Tell the people you text                                                                                                                                                                            |
+| Numbers         | Rotating or spreading traffic over numbers to escape filters is [forbidden](https://www.twilio.com/en-us/legal/messaging-policy)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Each message names its one number, and no other is ever tried                                                                                                                                                                                      |
 
 ## Errors
 
-| Code                                            | What to do                                                                            |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `sms_disabled`, `sms_stopped`, `sms_not_ready`  | Text messages are off, stopped or not set up. An admin sees why under **Admin → SMS** |
-| `sms_number_required`                           | An admin has to assign a service number to this person                                |
-| `sms_key_required`                              | [Create the encryption key](../security/encryption.md) first                          |
-| `sms_phone_required`, `sms_participant_missing` | Connect a phone, or choose a person from the list                                     |
-| `sms_number_invalid`                            | Use a Canadian mobile number with its area code. In simulation use a fictional one    |
-| `sms_limit`, `sms_budget`                       | Wait `details.retryAfterSeconds`, or for the next month or a higher budget            |
-| `sms_sign_in_again`                             | Sign in again, then replace the phone within 10 minutes                               |
-| `sms_blocked`, with `details.reason`            | No consent, an opt-out, a closed conversation or an occurrence to choose              |
-| `sms_approval_required`, `sms_approval_changed` | Review the message as it is now and approve that text                                 |
-| `sms_draft_sent`, `revision_conflict`           | It was sent or changed meanwhile. Read it again                                       |
-| `sms_provider_unavailable`                      | The provider did not answer. Try again later                                          |
+| Code                                            | What to do                                                                                                                                                                      |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sms_disabled`, `sms_stopped`, `sms_not_ready`  | Text messages are off, stopped or not set up. An admin sees why under **Admin → SMS**                                                                                           |
+| `sms_number_required`                           | An admin has to assign a service number to this person                                                                                                                          |
+| `sms_key_required`                              | [Create the encryption key](../security/encryption.md) first                                                                                                                    |
+| `sms_phone_required`, `sms_participant_missing` | Connect a phone, or choose a person from the list                                                                                                                               |
+| `sms_number_invalid`                            | Use a Canadian mobile number with its area code. In simulation use a fictional one                                                                                              |
+| `sms_limit`, `sms_budget`                       | Wait `details.retryAfterSeconds`, or for the next month or a higher budget                                                                                                      |
+| `sms_sign_in_again`                             | Sign in again, then replace the phone within 10 minutes                                                                                                                         |
+| `sms_blocked`, with `details.reason`            | Your full name, a consent or your responsibility is missing, the person said no or has not answered two messages, the conversation is closed, or an occurrence has to be chosen |
+| `sms_responsibility_off`                        | An admin has not turned on texting people who did not agree                                                                                                                     |
+| `sms_approval_required`, `sms_approval_changed` | Review the message as it is now and approve that text                                                                                                                           |
+| `sms_draft_sent`, `revision_conflict`           | It was sent or changed meanwhile. Read it again                                                                                                                                 |
+| `sms_provider_unavailable`                      | The provider did not answer. Try again later                                                                                                                                    |
 
 ## Add another provider
 

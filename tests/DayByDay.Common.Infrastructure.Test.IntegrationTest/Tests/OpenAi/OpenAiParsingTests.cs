@@ -10,6 +10,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.OpenAi;
 public sealed class OpenAiParsingTests
 {
     private static readonly OpenAiPrompt Prompt = new(
+        OpenAiUse.Mail,
         "Sort the sample.",
         "Synthetic text.",
         "sample",

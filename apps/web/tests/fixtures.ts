@@ -2,7 +2,12 @@ import { demoQuestions } from "../dev/questions";
 import { demoActivity } from "../dev/activity";
 import { demoSearch } from "../dev/search";
 import { expect, type BrowserContext } from "@playwright/test";
-import type { Encryption, Integration, TaskRecord } from "../src/shared/types/contracts";
+import type {
+  Encryption,
+  Integration,
+  OpenAiStatus,
+  TaskRecord,
+} from "../src/shared/types/contracts";
 
 export const lists = [
   { id: "demo", title: "Workshop" },
@@ -35,6 +40,13 @@ export const integration = (
   })),
   ...changes,
 });
+// Whether email and text messages can use OpenAI, as GET /api/openai tells it.
+export function openAiStatus(ready = false): OpenAiStatus {
+  const use = ready
+    ? { ready: true, problem: null, model: "gpt-sample", effort: "low" }
+    : { ready: false, problem: "openai_key_required", model: null, effort: null };
+  return { mail: use, sms: use };
+}
 // The key of the user as GET /api/encryption tells it. A new account has one from the start.
 export const encryption = (changes: Partial<Encryption> = {}): Encryption => ({
   encrypted: true,
@@ -94,6 +106,7 @@ export async function fixtures(
       });
     }
     if (path === "/api/encryption") return ok(encryption());
+    if (path === "/api/openai") return ok(openAiStatus(true));
     if (path === "/api/oauth/connections") return ok({ items: [] });
     if (path === "/api/oauth/audit") return ok({ items: [] });
     if (path === "/api/mcp-access/settings" && req.method() === "GET")

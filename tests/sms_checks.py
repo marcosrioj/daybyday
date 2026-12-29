@@ -1,7 +1,6 @@
 """Exercise simulated text messages with the real worker and the restricted database role. Nothing leaves the host."""
 
 import json
-import re
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -11,8 +10,8 @@ from backup_checks import sql
 # Fictional numbers. Simulation accepts no others.
 OWNER = "+14165550142"
 GUEST = "+16135550120"
+STRANGER = "+16045550133"
 PASSCODE = "246810"
-CODE = r"[A-Z][0-9][A-Z][0-9][A-Z][0-9]"
 
 
 def daytime_zone():
@@ -67,20 +66,26 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     phone = request("sms")["phone"]
     assert phone["maskedNumber"] == "+1 ••• ••• 0142"
     assert not any(phone[name] for name in ("reminders", "commands", "forwarding", "previews"))
-    names = ("version", "zone", "leadMinutes", "dayTime", "senderName", "paused")
+    names = ("version", "zone", "leadMinutes", "dayTime", "senderName", "reading", "paused")
+    assert phone["reading"] is False
     settings = {
         **{name: phone[name] for name in names},
         "quietFrom": "00:00",
         "quietTo": "00:00",
         "senderName": "Pat Sample",
         "noticeVersion": status["noticeVersion"],
+        "responsibility": False,
         **dict.fromkeys(("reminders", "commands", "forwarding", "previews"), True),
     }
+    # Other people read the first and last name of the person, so one word is not enough.
+    change("sms/settings", {**settings, "senderName": "Pat"}, status=422, method="PUT")
     change("sms/settings", settings, method="PUT")
     change("sms/settings", settings, status=409, method="PUT")
 
     # A reminder of a task, which the phone completes, and one of an appointment, which it snoozes.
+    # The task is due in a moment, but not before the reminder is asked for: what is already over is not announced.
     now = datetime.now(timezone.utc)
+    due = (now + timedelta(seconds=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
     soon = (now + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:00Z")
     later = (now + timedelta(minutes=60)).strftime("%Y-%m-%dT%H:%M:00Z")
     (task_list,) = [
@@ -92,7 +97,7 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
         "description": "",
         "dueDate": now.strftime("%Y-%m-%d"),
         "completed": False,
-        "reminders": [{"atUtc": (now + timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")}],
+        "reminders": [{"atUtc": due}],
     }
     errand = change("planning/tasks", task)
     visit = change(
@@ -121,25 +126,30 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
         texts[kind] = letter["text"]
     # A title is in a reminder because this person chose previews.
     assert "Private errand" in texts["task"] and "Private appointment" in texts["event"]
+    assert "Reply DONE, or SNOOZE 30." in texts["task"] and "DONE" not in texts["event"]
     simulate = "sms/simulation/inbound"
-    done = re.search(f"DONE ({CODE})", texts["task"])[1]
-    snooze = re.search(f"SNOOZE ({CODE})", texts["event"])[1]
-    change(simulate, {"text": f"DONE {done}"})
+    # Two reminders arrived together. Only one of them offers DONE, and afterwards only the other one is left.
+    change(simulate, {"text": "DONE"})
     find = f"planning/tasks/find/{errand}"
     wait(lambda: request(find), lambda value: value["completed"], "DONE")
-    change(simulate, {"text": f"SNOOZE {snooze} 5"})
+    change(simulate, {"text": "Snooze 5"})
     wait(
         lambda: request(f"sms/items/event/{visit}")["reminder"],
         lambda value: value["snoozedUtc"],
         "SNOOZE",
     )
-    # A code works once. The second try changes nothing and waits for the person.
-    change(simulate, {"text": f"DONE {done}"})
-    reviews = wait(
-        lambda: request("sms/reviews")["items"], lambda value: value, "the review of a used code"
-    )
-    assert reviews[0]["reason"] == "used_code"
-    assert change(f"sms/messages/{reviews[0]['id']}/review", {})
+
+    def reason(words):
+        # Why a text of the person did nothing. The phone is told, and the text waits until the person looked at it.
+        change(simulate, {"text": words})
+        found = wait(lambda: request("sms/reviews")["items"], bool, f"the review of {words!r}")
+        assert [row["text"] for row in found] == [words]
+        assert change(f"sms/messages/{found[0]['id']}/review", {})
+        assert request("sms/reviews")["items"] == []
+        return found[0]["reason"]
+
+    # Nobody wrote to this person, and DayByDay does not guess what else the words can mean.
+    assert reason("What is next?") == "unclear"
 
     # Another person, who agreed in writing.
     guest = change(
@@ -158,24 +168,32 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     saved = change("sms/drafts", draft)
     preview, thread = saved["preview"], saved["threadId"]
     assert preview["problem"] is None and "Private appointment" not in preview["text"]
+    assert preview["text"].startswith("Pat Sample: ") and "DayByDay" not in preview["text"]
     send = f"sms/drafts/{saved['id']}/send"
     change(send, {"approval": "wrong"}, status=409)
     change(send, {"approval": preview["approval"]})
 
-    def text(leg, words):
-        # What went out to one phone of this conversation. Each message carries its own code.
+    def text(leg, words, thread=thread):
+        # What arrived at one phone of this conversation. Nobody can answer a message before that.
         def read():
-            rows = [row for row in letters(thread) if row["direction"] == "out"]
+            rows = [row for row in letters(thread) if row["state"] == "delivered"]
             return [row["text"] for row in rows if row["leg"] == leg and words in row["text"]]
 
         return wait(read, bool, f"a message to the {leg}")[-1]
 
-    code = re.search(f"ASK ({CODE})", text("participant", "See you there"))[1]
-    change(simulate, {"text": f"ASK {code} Could we do 3 pm?", "participantId": guest})
-    answer = re.search(f"REPLY ({CODE})", text("owner", "Could we do 3 pm?"))[1]
-    change(simulate, {"text": f"REPLY {answer} 3 pm works."})
-    code = re.search(f"CONFIRM ({CODE})", text("participant", "3 pm works."))[1]
-    change(simulate, {"text": f"CONFIRM {code}", "participantId": guest})
+    # Both phones just write. The first message to a phone says how to stop, and no other one does.
+    assert "Reply CONFIRM" in text("participant", "See you there") and "STOP" in preview["text"]
+    change(simulate, {"text": "Could we do 3 pm?", "participantId": guest})
+    assert "Reply with your answer" in text("owner", "Could we do 3 pm?")
+    # Someone who counts on OpenAI also writes to DayByDay itself. Without it, as on this host, no text goes to a person.
+    reading = {**settings, "reading": True, "version": request("sms")["phone"]["version"]}
+    change("sms/settings", reading, method="PUT")
+    assert reason("tell Sam 3 pm works") == "openai_key_required"
+    settings["version"] = request("sms")["phone"]["version"]
+    change("sms/settings", settings, method="PUT")
+    change(simulate, {"text": "3 pm works."})
+    assert text("participant", "3 pm works.") == "Pat Sample: 3 pm works."
+    change(simulate, {"text": "CONFIRM", "participantId": guest})
     wait(
         lambda: request(f"sms/threads/{thread}")["thread"],
         lambda value: value["confirmedUtc"],
@@ -187,10 +205,41 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     found = request("sms/threads", **{"DayByDay-Search": "3%20pm%20works"})
     assert [item["id"] for item in found["items"]] == [thread]
 
-    # An assistant reads with its own permission, never sees a code and sends nothing without another one.
+    # A number that the person typed, and nothing more. The person answers for texting it, once and for every number.
+    typed = {"number": STRANGER, "language": "en"}
+    stranger = change("sms/participants", typed, status=201)
+    assert change("sms/participants", typed, status=201) == stranger
+    draft["participantId"] = stranger
+    assert change("sms/preview", draft)["problem"] == "no_consent"
+    accepted = {**settings, "responsibility": True, "version": request("sms")["phone"]["version"]}
+    change("sms/settings", {**accepted, "noticeVersion": "2026-01-01"}, status=409, method="PUT")
+    change("sms/settings", accepted, method="PUT")
+    status = request("sms")
+    (found,) = [row for row in status["participants"] if row["id"] == stranger]
+    assert status["phone"]["responsibleSinceUtc"] and found["name"] == ""
+    assert found["responsible"] and not found["consented"]
+    assert request(f"sms/participants/{stranger}/consents") == []
+    assert int(sql("SELECT count(*) FROM sms.consents WHERE purpose = 'responsibility'")) == 1
+    assert change("sms/preview", {**draft, "text": ""})["problem"] == "no_text"
+    for words, stop in (
+        ("Is the job still open?", " Reply STOP to opt out."),
+        ("Just asking again.", ""),
+    ):
+        saved = change("sms/drafts", {**draft, "text": words})
+        asked, preview = saved["threadId"], saved["preview"]
+        assert preview["text"] == f"Pat Sample: {words}{stop}"
+        change(f"sms/drafts/{saved['id']}/send", {"approval": preview["approval"]})
+        text("participant", words, asked)
+    # Two messages without an answer are enough. The answer opens the conversation again.
+    more = {"threadId": asked, "text": "One more thing"}
+    assert change("sms/preview", more)["problem"] == "unanswered"
+    change(simulate, {"text": "It is. When can you come?", "participantId": stranger})
+    text("owner", "When can you come?", asked)
+    assert change("sms/preview", more)["problem"] is None
+
+    # An assistant reads with its own permission and sends nothing without another one.
     assistant("sms:read")
-    seen = json.dumps(invoke("sms_get", {"threadId": thread}))
-    assert "3 pm works." in seen and code not in seen and answer not in seen
+    assert "3 pm works." in json.dumps(invoke("sms_get", {"threadId": thread}))
     invoke("sms_send", status=403)
     invoke("sms_draft_create", status=403)
     invoke("tasks_list", status=403)
@@ -201,7 +250,7 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
         "SELECT string_agg(relname, ',') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
         " WHERE n.nspname = 'sms' AND relkind = 'r' AND relname NOT LIKE '%migrations'"
     ).split(",")
-    assert len(tables) == 19, tables
+    assert len(tables) == 18, tables
     for table in tables:
         rows = sql(f"SELECT coalesce(string_agg(to_jsonb(t)::text, ' '), '') FROM sms.{table} t")
         for private in (
@@ -209,23 +258,43 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
             "See you there",
             "Sam Guest",
             "Synthetic form",
+            "Pat Sample",
+            "Is the job still open",
+            "What is next",
             OWNER[2:],
             GUEST[2:],
+            STRANGER[2:],
         ):
             assert private not in rows, (table, "holds readable text")
-    activity = json.dumps(request("activity?source=sms&limit=100"))
+    activity = json.dumps(request("activity?source=sms&limit=100"), ensure_ascii=False)
     assert "sms_reply" in activity
-    for private in ("3 pm", "See you there", "Sam Guest", code, answer, "0142", "0120"):
+    for private in (
+        "3 pm",
+        "See you there",
+        "Sam Guest",
+        "Is the job still open",
+        "What is next",
+        "•••",
+        OWNER[2:],
+        GUEST[2:],
+        STRANGER[2:],
+    ):
         assert private not in activity
 
-    # STOP counts at once and for good. START brings nothing back by itself.
+    # STOP counts at once and for good. START brings nothing back by itself, and nobody answers for a person who said no.
     change(simulate, {"text": "STOP", "participantId": guest})
-    assert change("sms/preview", {"threadId": thread, "text": "Hello"})["problem"] == "opted_out"
-    (person_row,) = request("sms")["participants"]
-    assert person_row["suppressed"]
+    change(simulate, {"text": "Stop texting me", "participantId": stranger})
+    for closed in (thread, asked):
+        hello = {"threadId": closed, "text": "Hello"}
+        assert change("sms/preview", hello)["problem"] == "opted_out"
+    assert all(row["suppressed"] for row in request("sms")["participants"])
+    change(simulate, {"text": "START", "participantId": stranger})
+    assert change("sms/preview", {"threadId": asked, "text": "Hello"})["problem"] == "declined"
+    change(simulate, {"text": "STOP", "participantId": stranger})
 
     # Leave no phone, person or number behind, and stop.
     change(f"sms/participants/{guest}", method="DELETE")
+    change(f"sms/participants/{stranger}", method="DELETE")
     change("sms/phone", method="DELETE")
     status = request("sms")
     assert status["phone"] is None and not status["participants"]
@@ -233,4 +302,4 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     change(assignment, method="DELETE")
     change(mode, method="DELETE")
     assert request("sms")["mode"] == "disabled"
-    assert int(sql("SELECT count(*) FROM sms.suppressions WHERE lifted_utc IS NULL")) == 1
+    assert int(sql("SELECT count(*) FROM sms.suppressions WHERE lifted_utc IS NULL")) == 2

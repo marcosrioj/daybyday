@@ -10704,11 +10704,15 @@ export interface components {
       /** Format: date-time */
       expiresUtc: string;
     };
-    OpenAiStatusDto: {
+    OpenAiModelDto: {
       ready: boolean;
       problem: null | string;
       model: null | string;
       effort: null | string;
+    };
+    OpenAiStatusDto: {
+      mail: components["schemas"]["OpenAiModelDto"];
+      sms: components["schemas"]["OpenAiModelDto"];
     };
     QuestionBatchCreateItemDto: {
       entry: components["schemas"]["QuestionCreateRequestDto"];
@@ -10994,6 +10998,7 @@ export interface components {
       actions: boolean;
       participants: boolean;
       replies: boolean;
+      responsibility: boolean;
     };
     SmsItemDto: {
       itemKind: string;
@@ -11087,20 +11092,22 @@ export interface components {
       maskedNumber: string;
       language: string;
       consented: boolean;
+      responsible: boolean;
+      declined: boolean;
       suppressed: boolean;
       consent: null | components["schemas"]["SmsConsentDto"];
       /** Format: int32 */
       version: number | string;
     };
     SmsParticipantRequestDto: {
-      name: string;
       number: string;
       language: string;
+      name?: null | string;
     };
     SmsParticipantUpdateRequestDto: {
       /** Format: int32 */
       version: number | string;
-      name: string;
+      name: null | string;
       language: string;
       number?: null | string;
     };
@@ -11119,6 +11126,9 @@ export interface components {
       commands: boolean;
       forwarding: boolean;
       previews: boolean;
+      reading: boolean;
+      /** Format: date-time */
+      responsibleSinceUtc: null | string;
       paused: boolean;
       suppressed: boolean;
       /** Format: int32 */
@@ -11210,6 +11220,8 @@ export interface components {
       commands: boolean;
       forwarding: boolean;
       previews: boolean;
+      reading: boolean;
+      responsibility: boolean;
       paused: boolean;
       noticeVersion: string;
     };

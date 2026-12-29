@@ -21,8 +21,6 @@ export function SmsPreviewCard({ preview }: { preview: SmsPreview }) {
           {preview.characters} characters. The cost is an estimate with the highest carrier fee.
           {!plain &&
             " A letter outside the plain SMS alphabet, such as an emoji, makes each segment shorter."}
-          {preview.text.includes("A0A0A0") &&
-            " A0A0A0 stands for the code that DayByDay makes when it sends."}
         </small>
       </p>
       {preview.problem && <p role="alert">{reasonText(preview.problem)}</p>}

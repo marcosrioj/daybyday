@@ -12,9 +12,19 @@ public static class SmsPurposes
     public const string Forwarding = "forwarding";
     public const string Previews = "previews";
 
+    // The account holder answers for texting people who did not agree. It is no consent of those people.
+    public const string Responsibility = "responsibility";
+
     // A participant, about the appointments they share with the account holder.
     public const string Appointments = "appointments";
 
     public static bool IsValid(string? purpose) =>
-        purpose is Verification or Reminders or Commands or Forwarding or Previews or Appointments;
+        purpose
+            is Verification
+                or Reminders
+                or Commands
+                or Forwarding
+                or Previews
+                or Responsibility
+                or Appointments;
 }

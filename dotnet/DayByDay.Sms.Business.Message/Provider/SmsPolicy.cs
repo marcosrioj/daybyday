@@ -15,7 +15,8 @@ internal sealed class SmsPolicy(IVariables variables)
     public const string Appointments = "appointments";
     public const string Replies = "replies";
 
-    // The one answer to an opt-out or a request for help. No switch, budget or limit holds it back.
+    // The one answer to an opt-out, to a request for help or to a text of the user that did nothing. No switch, budget or
+    // limit holds it back.
     public const string Control = "control";
 
     public string Mode => variables.Get(Variables.SmsMode);
@@ -33,6 +34,9 @@ internal sealed class SmsPolicy(IVariables variables)
     public bool ActionsOn => On(Variables.SmsLiveActions);
     public bool ParticipantsOn => On(Variables.SmsLiveParticipants);
     public bool RepliesOn => On(Variables.SmsLiveReplies);
+
+    // Whether a user may text a person who did not agree. It comes on top of the switches for messages with participants.
+    public bool ResponsibilityOn => On(Variables.SmsLiveResponsibility);
 
     // A forwarded question belongs to the messages with participants.
     public bool Allows(string use) =>
@@ -70,7 +74,6 @@ internal sealed class SmsPolicy(IVariables variables)
     public int RecipientDaily => variables.Count(Variables.SmsRecipientDaily);
     public int VerifyDaily => variables.Count(Variables.SmsVerifyDaily);
     public TimeSpan Validity => TimeSpan.FromMinutes(variables.Count(Variables.SmsValidMinutes));
-    public TimeSpan CodeLife => TimeSpan.FromHours(variables.Count(Variables.SmsCodeHours));
     public TimeSpan Keep => TimeSpan.FromDays(variables.Count(Variables.SmsKeepDays));
     public TimeSpan Quarantine => TimeSpan.FromDays(variables.Count(Variables.SmsQuarantineDays));
 

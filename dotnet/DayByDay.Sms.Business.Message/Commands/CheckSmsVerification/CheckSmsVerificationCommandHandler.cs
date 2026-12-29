@@ -148,7 +148,7 @@ internal sealed class CheckSmsVerificationCommandHandler(
                 {
                     await consents.End(db, route.Line, old.Digest, ct);
                 }
-                await routes.End(db, new(Recipient: old.Digest), SmsStates.Cancelled, "phone_changed", ct);
+                await routes.Cancel(db, new(Recipient: old.Digest), SmsStates.Cancelled, "phone_changed", ct);
             }
         }
         var id = Guid.NewGuid();

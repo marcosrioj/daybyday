@@ -231,6 +231,12 @@ internal sealed class DispatchSmsCommandHandler(
                     .Conversations.AsNoTracking()
                     .SingleAsync(row => row.Id == message.ConversationId, ct);
         var item = thread == null ? null : await items.Find(thread.ItemKind, thread.ItemId, ct);
+        // The owner's own phone gets what they agreed to and nothing else.
+        var agreed = control || await store.Consented(db, line, order.Destination, order.Purpose, ct);
+        var permission =
+            agreed ? Permission.Consent
+            : owner ? Permission.Missing
+            : await store.Permission(db, line, order.Destination, ct);
         return new(
             NowUtc: now,
             ExpiresUtc: order.ExpiresUtc,
@@ -239,7 +245,8 @@ internal sealed class DispatchSmsCommandHandler(
             Stopped: policy.Stopped,
             Held: installation == null || installation.HeldUtc != null,
             CaughtUp: !policy.Live || control || installation?.InboundCheckedUtc > now - MaxGap,
-            FeatureOn: policy.Allows(order.Use),
+            FeatureOn: policy.Allows(order.Use)
+                && (policy.ResponsibilityOn || permission != Permission.Responsibility),
             UseCovered: policy.Covers(order.Use),
             CountryCovered: policy.CoversCountry(PhoneRules.Country(number, today)),
             AssignmentOpen: assignment.EndedUtc == null,
@@ -268,14 +275,22 @@ internal sealed class DispatchSmsCommandHandler(
             Paused: !control && owner && phone?.PausedUtc != null,
             // Titles and names on the owner's own phone are a choice of their own.
             Consented: control
-                || await store.Consented(db, line, order.Destination, order.Purpose, ct)
+                || ConsentRules.Allows(permission)
                     && (
                         !owner
                         || !message.IncludeTitle
                         || await store.Consented(db, line, order.Destination, SmsPurposes.Previews, ct)
                     ),
             Suppressed: !control && await store.Suppressed(db, line, order.Destination, ct),
-            SameItem: control || (item is { Completed: false } && items.Facts(item) == order.Facts),
+            // A reminder and an invitation speak of the record as it was, and nobody needs them after it is complete. An
+            // answer and a notice hold only what people wrote. They go on for as long as the conversation is open.
+            SameItem: control
+                || message.Kind switch
+                {
+                    MessageEntry.Notification => true,
+                    MessageEntry.Text => item != null && items.Facts(item) == order.Facts,
+                    _ => item is { Completed: false } && items.Facts(item) == order.Facts,
+                },
             ThreadOpen: control || (thread?.State == ConversationEntry.Open && thread.ExpiresUtc > now),
             QuietUntilUtc: control ? null : await QuietUntil(db, message, phone, owner, now, ct),
             WithinBudget: control
@@ -378,7 +393,7 @@ internal sealed class DispatchSmsCommandHandler(
         await End(db, message, verdict.State, verdict.Reason, now, ct);
     }
 
-    // The message will not go. Its code never reached anyone, and the owner sees that a participant got nothing.
+    // The message will not go, and the owner sees that a participant got nothing.
     private static async Task End(
         SmsDbContext db,
         MessageEntry message,
@@ -397,9 +412,6 @@ internal sealed class DispatchSmsCommandHandler(
                         .SetProperty(row => row.UpdatedUtc, now),
                 ct
             );
-        await db
-            .Codes.Where(row => row.MessageId == message.Id && row.UsedUtc == null && row.RevokedUtc == null)
-            .ExecuteUpdateAsync(set => set.SetProperty(row => row.RevokedUtc, now), ct);
         if (message.Leg == MessageEntry.Participant && message.ConversationId != null)
         {
             await db

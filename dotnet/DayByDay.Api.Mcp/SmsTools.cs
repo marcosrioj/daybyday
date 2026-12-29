@@ -28,7 +28,8 @@ internal sealed class SmsTools
         UseStructuredContent = true
     )]
     [Description(
-        "Say if text messages work for the user now, and list the participants with their IDs, masked numbers and consent."
+        "Say if text messages work for the user now, and list the participants with their IDs and masked numbers. "
+            + "Each one agreed (consented), is texted on the user's responsibility, or wants no messages (declined)."
     )]
     public static async Task<SmsStatusDto> Status(
         ISmsService service,

@@ -12,7 +12,8 @@ using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.OpenAi;
 
-// The host supplies one OpenAI Platform key through its environment. The model and the reasoning level are variables.
+// The host supplies one OpenAI Platform key through its environment. The model and the reasoning level are variables, once
+// for email and once for text messages.
 public sealed class OpenAiConnectionTests : IDisposable
 {
     private const string Key = "sk-proj-SYNTHETIC0000000000000000000wxyz";
@@ -27,12 +28,10 @@ public sealed class OpenAiConnectionTests : IDisposable
         }
     }
 
-    private static readonly OpenAiPrompt Prompt = new(
-        "Return JSON.",
-        "Synthetic input.",
-        "sample_schema",
-        new JsonObject { ["type"] = "object" }
-    );
+    private static readonly OpenAiPrompt Prompt = Ask(OpenAiUse.Mail);
+
+    private static OpenAiPrompt Ask(OpenAiUse use) =>
+        new(use, "Return JSON.", "Synthetic input.", "sample_schema", new JsonObject { ["type"] = "object" });
 
     private IOpenAiService Service(OpenAiOptions options)
     {
@@ -59,10 +58,10 @@ public sealed class OpenAiConnectionTests : IDisposable
             Assert.Equal(new OpenAiOptions(Key, "sample-mini", null), OpenAiOptions.From(variables));
             Assert.Equal(
                 "openai_model_required",
-                OpenAiOptions.From(new EnvironmentVariables(_ => "")).Problem
+                OpenAiOptions.From(new EnvironmentVariables(_ => "")).ProblemFor(OpenAiUse.Mail)
             );
             Environment.SetEnvironmentVariable("ENV_OPENAI_API_KEY", "   ");
-            Assert.Equal("openai_key_required", OpenAiOptions.From(variables).Problem);
+            Assert.Equal("openai_key_required", OpenAiOptions.From(variables).ProblemFor(OpenAiUse.Mail));
         }
         finally
         {
@@ -84,14 +83,73 @@ public sealed class OpenAiConnectionTests : IDisposable
         Assert.Equal(effort, OpenAiOptions.From(variables).Effort);
     }
 
+    // Text messages use what email uses, until an admin chooses something else for them. One of the levels says that the
+    // model decides, because an empty value already means the level of email.
+    [Theory]
+    [InlineData(null, null, "sample-mini", "low")]
+    [InlineData("", "", "sample-mini", "low")]
+    [InlineData("sample-nano", "", "sample-nano", "low")]
+    [InlineData("", "minimal", "sample-mini", "minimal")]
+    [InlineData(" sample-nano ", "HIGH", "sample-nano", "high")]
+    [InlineData("", "default", "sample-mini", null)]
+    [InlineData("", "none", "sample-mini", "none")]
+    [InlineData("sample nano", "ultra", "sample-mini", "low")]
+    public async Task TextMessagesUseTheModelAndLevelOfEmailUnlessTheyHaveTheirOwn(
+        string? smsModel,
+        string? smsEffort,
+        string model,
+        string? effort
+    )
+    {
+        var options = OpenAiOptions.From(
+            new EnvironmentVariables(name =>
+                name switch
+                {
+                    "ENV_OPENAI_MODEL" => "sample-mini",
+                    "ENV_OPENAI_REASONING" => "low",
+                    "ENV_OPENAI_SMS_MODEL" => smsModel,
+                    "ENV_OPENAI_SMS_REASONING" => smsEffort,
+                    _ => null,
+                }
+            )
+        ) with
+        {
+            Key = Key,
+        };
+        var service = Service(options);
+        var status = await service.Status(default);
+        Assert.Equal(new(true, null, model, effort), status.Sms);
+        Assert.Equal(new(true, null, "sample-mini", "low"), status.Mail);
+
+        await service.Respond(Ask(OpenAiUse.Sms), default);
+        Assert.Equal(model, provider.LastBody!["model"]!.GetValue<string>());
+        Assert.Equal(effort, provider.LastBody["reasoning"]?["effort"]!.GetValue<string>());
+        await service.Respond(Ask(OpenAiUse.Mail), default);
+        Assert.Equal("sample-mini", provider.LastBody!["model"]!.GetValue<string>());
+        Assert.Equal("low", provider.LastBody["reasoning"]!["effort"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task AModelForTextMessagesAloneLeavesEmailWithoutOne()
+    {
+        var service = Service(new OpenAiOptions(Key, null, null, "sample-nano"));
+        var status = await service.Status(default);
+        Assert.Equal((true, "sample-nano"), (status.Sms.Ready, status.Sms.Model));
+        Assert.Equal((false, "openai_model_required"), (status.Mail.Ready, status.Mail.Problem));
+        Assert.Equal("""{"ok":true}""", await service.Respond(Ask(OpenAiUse.Sms), default));
+        Assert.Equal(
+            "openai_model_required",
+            await Failure(() => service.Respond(Ask(OpenAiUse.Mail), default))
+        );
+        Assert.Equal(1, provider.Calls);
+    }
+
     [Fact]
     public async Task StatusNamesWhatTheHostIsMissingAndNeverCarriesTheKey()
     {
         var ready = await Service(new OpenAiOptions(Key, "sample-mini", "low")).Status(default);
-        Assert.Equal(
-            (true, (string?)null, "sample-mini", "low"),
-            (ready.Ready, ready.Problem, ready.Model, ready.Effort)
-        );
+        Assert.Equal(new(true, null, "sample-mini", "low"), ready.Mail);
+        Assert.Equal(ready.Mail, ready.Sms);
         Assert.DoesNotContain(Key, System.Text.Json.JsonSerializer.Serialize(ready));
 
         (OpenAiOptions Options, string Problem)[] cases =
@@ -103,7 +161,9 @@ public sealed class OpenAiConnectionTests : IDisposable
         foreach (var (options, problem) in cases)
         {
             var status = await Service(options).Status(default);
-            Assert.Equal((false, problem), (status.Ready, status.Problem));
+            Assert.All(new[] { status.Mail, status.Sms }, use =>
+                Assert.Equal((false, problem), (use.Ready, use.Problem))
+            );
             // A request that cannot be sent never reaches OpenAI.
             Assert.Equal(problem, await Failure(() => Service(options).Respond(Prompt, default)));
         }

@@ -136,6 +136,15 @@ public sealed class AdminTests(PlanningDatabase database)
             ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"],
             Find(page, "ENV_OPENAI_REASONING").Choices
         );
+        // Empty is the choice of email, so text messages need another word for the choice of the model.
+        Assert.Equal(
+            ("name", ""),
+            (Find(page, "ENV_OPENAI_SMS_MODEL").Kind, Find(page, "ENV_OPENAI_SMS_MODEL").Value)
+        );
+        Assert.Equal(
+            ["", "default", "none", "minimal", "low", "medium", "high", "xhigh", "max"],
+            Find(page, "ENV_OPENAI_SMS_REASONING").Choices
+        );
     }
 
     [PlanningFact]
@@ -157,13 +166,28 @@ public sealed class AdminTests(PlanningDatabase database)
         {
             await using var scope = openai.CreateAsyncScope();
             var status = await scope.ServiceProvider.GetRequiredService<IOpenAiService>().Status(default);
-            return (status.Model, status.Effort);
+            return (status.Mail.Model, status.Mail.Effort);
+        }
+        async Task<(string?, string?)> UsedForTexts()
+        {
+            await using var scope = openai.CreateAsyncScope();
+            var status = await scope.ServiceProvider.GetRequiredService<IOpenAiService>().Status(default);
+            return (status.Sms.Model, status.Sms.Effort);
         }
         Assert.Equal(("sample-mini", "low"), await Used());
         await server.Admin.SetVariable("ENV_OPENAI_REASONING", "high", default);
         Assert.Equal(("sample-mini", "high"), await Used());
         await server.Admin.SetVariable("ENV_OPENAI_MODEL", "sample-large", default);
         Assert.Equal(("sample-large", "high"), await Used());
+        // Text messages follow email until they have a choice of their own, and go back to it afterwards.
+        Assert.Equal(("sample-large", "high"), await UsedForTexts());
+        await server.Admin.SetVariable("ENV_OPENAI_SMS_MODEL", "sample-nano", default);
+        await server.Admin.SetVariable("ENV_OPENAI_SMS_REASONING", "default", default);
+        Assert.Equal(("sample-nano", null), await UsedForTexts());
+        Assert.Equal(("sample-large", "high"), await Used());
+        await server.Admin.ResetVariable("ENV_OPENAI_SMS_MODEL", default);
+        await server.Admin.SetVariable("ENV_OPENAI_SMS_REASONING", "", default);
+        Assert.Equal(("sample-large", "high"), await UsedForTexts());
         // An admin can also leave the choice to the model, whatever the environment says.
         await server.Admin.SetVariable("ENV_OPENAI_REASONING", "", default);
         Assert.Equal(("sample-large", null), await Used());
@@ -262,6 +286,8 @@ public sealed class AdminTests(PlanningDatabase database)
                 ("ENV_OPENAI_REASONING", "ultra"),
                 ("ENV_OPENAI_MODEL", ""),
                 ("ENV_OPENAI_MODEL", "sample mini"),
+                ("ENV_OPENAI_SMS_REASONING", "ultra"),
+                ("ENV_OPENAI_SMS_MODEL", "sample mini"),
             }
         )
         {

@@ -4,7 +4,6 @@ using DayByDay.Models.Sms.Constants;
 using DayByDay.Models.Sms.Dtos.Sms;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Sms.Business.Message.Abstractions;
-using DayByDay.Sms.Business.Message.BusinessRules;
 using DayByDay.Sms.Business.Message.Simulation;
 using DayByDay.Sms.Common.Persistence.Entities;
 using Xunit;
@@ -35,7 +34,7 @@ internal sealed class SmsOwner(SmsHarness app, Guid id)
         await Choose(settings => settings);
     }
 
-    // Every choice is on unless the test changes it.
+    // Every choice is on unless the test changes it. The responsibility and OpenAI stay as they are.
     public async Task Choose(Func<SmsSettingsRequestDto, SmsSettingsRequestDto> change)
     {
         var phone = (await Status()).Phone!;
@@ -54,6 +53,8 @@ internal sealed class SmsOwner(SmsHarness app, Guid id)
                         true,
                         true,
                         true,
+                        phone.Reading,
+                        phone.ResponsibleSinceUtc != null,
                         false,
                         SmsNotice.Version
                     )
@@ -128,10 +129,23 @@ internal sealed class SmsOwner(SmsHarness app, Guid id)
     public Task Remind(string kind, string itemId, int? lead = null, bool on = true) =>
         Do(service => service.SetReminder(kind, itemId, new(on, lead), default));
 
-    // ---- the people they invite ----
+    // Lets OpenAI read replies in a person's own words.
+    public Task Reads(bool on = true) => Choose(settings => settings with { Reading = on });
+
+    // Takes the responsibility for texting people who agreed to nothing.
+    public Task Answers() => Choose(settings => settings with { Responsibility = true });
+
+    // ---- the people they text ----
 
     public Task<Guid> Guest(string name, string number, string language = "en") =>
-        Do(service => service.CreateParticipant(new(name, number, language), default));
+        Do(service => service.CreateParticipant(new(number, language, name), default));
+
+    // Somebody whose number the user found, such as in a job posting. A name is not needed.
+    public Task<Guid> Stranger(string number, string language = "en") =>
+        Do(service => service.CreateParticipant(new(number, language), default));
+
+    public async Task<SmsParticipantDto> Person(Guid guest) =>
+        (await Status()).Participants.Single(item => item.Id == guest);
 
     public Task<Guid> Agreed(Guid guest, bool granted = true, DateTimeOffset? at = null) =>
         Do(service =>
@@ -189,14 +203,25 @@ internal sealed class SmsOwner(SmsHarness app, Guid id)
     public async Task<SmsMessageDto[]> Reviews() =>
         (await Do(service => service.Reviews(0, 50, default))).Items;
 
+    // Why their texts did nothing, newest first, whether the text waits in a conversation or by itself.
+    public async Task<string[]> Reasons()
+    {
+        var messages = (await Reviews()).ToList();
+        foreach (var thread in (await Threads(new(NeedsReview: true))).Items)
+        {
+            messages.AddRange((await Thread(thread.Id)).Messages.Where(message => message.NeedsReview));
+        }
+        return
+        [
+            .. messages.OrderByDescending(message => message.CreatedUtc).Select(message => message.Reason!),
+        ];
+    }
+
     public Task<SmsHarness.Letter[]> Letters() => app.Letters(id);
 
-    // The last message to this phone and the code that it carries.
-    public async Task<(SmsHarness.Letter Letter, string Code)> Last(string number)
-    {
-        var letter = (await Letters()).Last(item => item.To == number);
-        return (letter, CodeRules.Find(letter.Text).LastOrDefault() ?? "");
-    }
+    // The last message to this phone.
+    public async Task<SmsHarness.Letter> Last(string number) =>
+        (await Letters()).Last(item => item.To == number);
 
     // Who did what, newest first, as "action outcome".
     public async Task<string[]> Actions() => [.. (await app.Activity(id)).Items.Select(item => item.Action)];

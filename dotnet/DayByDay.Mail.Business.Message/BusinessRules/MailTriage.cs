@@ -149,7 +149,7 @@ internal static partial class MailTriage
         For "ignore", use empty title and notes and null preparation, date, times and location.
         """;
 
-    internal static readonly string Instructions = Flow(Rules);
+    internal static readonly string Instructions = OpenAiPrompt.Flow(Rules);
 
     internal static JsonObject Schema() =>
         new()
@@ -186,15 +186,6 @@ internal static partial class MailTriage
         };
 
     private static JsonObject Nullable() => new() { ["type"] = new JsonArray("string", "null") };
-
-    // Join the wrapped source lines of a prompt. A blank line starts a new line of the prompt.
-    private static string Flow(string text) =>
-        string.Join(
-            '\n',
-            text.ReplaceLineEndings("\n")
-                .Split("\n\n")
-                .Select(line => string.Join(' ', line.Split('\n').Select(part => part.Trim())))
-        );
 
     // Tracking and sign-in links can run to hundreds of characters of random text. The model needs the host to
     // judge a sender, and the instructions already forbid copying a link.
@@ -293,7 +284,7 @@ internal static partial class MailTriage
             )
             .Append("\n\"\"\"\n")
             .ToString();
-        return new OpenAiPrompt(Instructions, input, Version, Schema());
+        return new OpenAiPrompt(OpenAiUse.Mail, Instructions, input, Version, Schema());
     }
 
     public static DateOnly Today(DateTimeOffset now, TimeZoneInfo zone) =>

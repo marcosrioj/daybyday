@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Commands.UpdateSmsParticipant;
 
-// Another number is another phone: what waits for the earlier one is cancelled, its codes end and a new consent is needed.
+// Another number is another phone: what waits for the earlier one is cancelled and no consent counts for it.
 internal sealed class UpdateSmsParticipantCommandHandler(
     SmsStore store,
     SmsNumbers numbers,
@@ -63,7 +63,7 @@ internal sealed class UpdateSmsParticipantCommandHandler(
         await db.SaveChangesAsync(ct);
         if (recipient != earlier)
         {
-            await routes.End(db, new(Recipient: earlier), SmsStates.Cancelled, "phone_changed", ct);
+            await routes.Cancel(db, new(Recipient: earlier), SmsStates.Cancelled, "phone_changed", ct);
         }
         await transaction.CommitAsync(ct);
         await history.Record(

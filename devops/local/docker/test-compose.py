@@ -893,9 +893,10 @@ networks:
         client.wait()
         client.sign_in()
         openai = client.browser("/api/openai")
+        # Nothing was set for text messages, so they follow the settings for email.
+        usual = {"ready": True, "problem": None, "model": "sample-model", "effort": "low"}
         cli.check(
-            openai == {"ready": True, "problem": None, "model": "sample-model", "effort": "low"}
-            and "sk-synthetic" not in json.dumps(openai),
+            openai == {"mail": usual, "sms": usual} and "sk-synthetic" not in json.dumps(openai),
             "The OpenAI settings from the environment were not reported.",
         )
         check_access(client)

@@ -294,6 +294,30 @@ public sealed partial class McpTransportTests
                     "MESSAGE_BLOCKED",
                     "no written consent"
                 ),
+                (
+                    new ApiErrorException("sms_blocked", 409)
+                    {
+                        Details = new Dictionary<string, object?> { ["reason"] = "declined" },
+                    },
+                    "MESSAGE_BLOCKED",
+                    "wanted no more messages"
+                ),
+                (
+                    new ApiErrorException("sms_blocked", 409)
+                    {
+                        Details = new Dictionary<string, object?> { ["reason"] = "unanswered" },
+                    },
+                    "MESSAGE_BLOCKED",
+                    "Wait for their answer"
+                ),
+                (
+                    new ApiErrorException("sms_blocked", 409)
+                    {
+                        Details = new Dictionary<string, object?> { ["reason"] = "no_text" },
+                    },
+                    "MESSAGE_BLOCKED",
+                    "Ask the user what to write"
+                ),
                 (new ApiErrorException("sms_conversation_missing", 404), "NOT_FOUND", "not found"),
                 (new ApiErrorException("sms_draft_sent", 409), "MESSAGE_BLOCKED", "sent before"),
             }
@@ -363,13 +387,13 @@ public sealed partial class McpTransportTests
                     "simulation",
                     false,
                     null,
-                    "2026-12-28",
-                    new(true, true, true, true),
+                    "2026-12-29",
+                    new(true, true, true, true, true),
                     null,
                     null,
                     null,
                     null,
-                    [new(Guest, "Sam Guest", "+1 *** *** 0120", "en", true, false, null, 1)],
+                    [new(Guest, "Sam Guest", "+1 *** *** 0120", "en", true, false, false, false, null, 1)],
                     "USD",
                     0,
                     30,

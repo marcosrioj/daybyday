@@ -456,8 +456,8 @@ export function SmsLines({ admin }: { admin: SmsAdmin }) {
           <div className="stack">
             <p>
               {line.assignment.email || "This person"} can no longer send from this number. Their
-              open conversations close, their codes stop working and waiting messages are cancelled.
-              The number then rests before you can assign it again.
+              open conversations close and waiting messages are cancelled. The number then rests
+              before you can assign it again.
             </p>
             <div className="actions">
               <button data-focus onClick={close}>

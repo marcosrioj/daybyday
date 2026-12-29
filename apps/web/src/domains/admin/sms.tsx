@@ -32,8 +32,9 @@ function Installation({ admin }: { admin: SmsAdmin }) {
         <div>
           <h2>Text messages</h2>
           <p>
-            Reminders on people’s own phones, and messages about a shared appointment. This page
-            shows counts and settings. It never shows a text, a person who is texted or a password.
+            Reminders on people’s own phones, and messages to others about a task or an event. This
+            page shows counts and settings. It never shows a text, a person who is texted or a
+            password.
           </p>
         </div>
         <span className={badge}>{mode}</span>

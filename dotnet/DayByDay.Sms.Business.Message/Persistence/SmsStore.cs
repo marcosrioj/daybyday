@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Sms.Constants;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Sms.Business.Message.BusinessRules;
 using DayByDay.Sms.Business.Message.Provider;
@@ -41,8 +42,6 @@ internal sealed class SmsStore(
 
     public string Digest(string number) => SmsDigests.Phone(digest, number);
 
-    public string Code(string code) => SmsDigests.Code(digest, code);
-
     // Who a limit of this user counts.
     public string Subject => SmsDigests.Subject(digest, user.UserId.ToString("N"));
 
@@ -64,7 +63,7 @@ internal sealed class SmsStore(
         return row == null ? null : new(row.row, row.line);
     }
 
-    // Whether this phone agreed to this purpose from this number, and did not opt out afterwards.
+    // Whether the person of this phone agreed to this purpose from this number, and did not opt out afterwards.
     public async Task<bool> Consented(
         SmsDbContext db,
         LineEntry line,
@@ -76,6 +75,46 @@ internal sealed class SmsStore(
             await Latest(db, line, recipient, purpose, ct),
             await LastOptOut(db, line, recipient, ct)
         );
+
+    // What allows a message to another person from this number.
+    public async Task<Permission> Permission(
+        SmsDbContext db,
+        LineEntry line,
+        string recipient,
+        CancellationToken ct
+    ) =>
+        ConsentRules.Decide(
+            await Latest(db, line, recipient, SmsPurposes.Appointments, ct),
+            await db
+                .Consents.AsNoTracking()
+                .Where(row =>
+                    row.Recipient == recipient
+                    && row.Purpose == SmsPurposes.Appointments
+                    && row.Method != ConsentEntry.Web
+                )
+                .OrderByDescending(row => row.RecordedUtc)
+                .ThenByDescending(row => row.Id)
+                .FirstOrDefaultAsync(ct),
+            await LastOptOut(db, line, recipient, ct),
+            await ResponsibleSince(db, line, ct) != null
+        );
+
+    // When the user took the responsibility for texting people who did not agree, or null. It is taken once for a service
+    // number, because that number and its account are at risk, and holds whichever phone the user has.
+    public async Task<DateTimeOffset?> ResponsibleSince(SmsDbContext db, LineEntry line, CancellationToken ct)
+    {
+        var latest = await db
+            .Consents.AsNoTracking()
+            .Where(row =>
+                row.Purpose == SmsPurposes.Responsibility
+                && row.LineId == line.Id
+                && row.Generation == line.Generation
+            )
+            .OrderByDescending(row => row.RecordedUtc)
+            .ThenByDescending(row => row.Id)
+            .FirstOrDefaultAsync(ct);
+        return latest is { Granted: true } ? latest.RecordedUtc : null;
+    }
 
     public Task<ConsentEntry?> Latest(
         SmsDbContext db,
@@ -122,6 +161,37 @@ internal sealed class SmsStore(
             .OrderByDescending(row => row.CreatedUtc)
             .Select(row => (DateTimeOffset?)row.CreatedUtc)
             .FirstOrDefaultAsync(ct);
+
+    // How many messages went to this phone, or wait to go, since the person last wrote. A request for help is no answer.
+    public async Task<int> Unanswered(SmsDbContext db, string recipient, CancellationToken ct)
+    {
+        var answered = await db
+            .Messages.Where(row =>
+                row.Direction == MessageEntry.In
+                && row.Kind != MessageEntry.Help
+                && db.Participants.Any(person => person.Id == row.ParticipantId && person.Digest == recipient)
+            )
+            .MaxAsync(row => (DateTimeOffset?)row.CreatedUtc, ct);
+        return await db
+            .Dispatches.Where(row =>
+                row.Destination == recipient
+                && row.Use != SmsPolicy.Control
+                && (answered == null || row.CreatedUtc > answered)
+            )
+            .Join(
+                db.Messages.Where(row =>
+                    row.State == SmsStates.Pending
+                    || row.State == SmsStates.Accepted
+                    || row.State == SmsStates.Sent
+                    || row.State == SmsStates.Delivered
+                    || row.State == SmsStates.Unknown
+                ),
+                row => row.Id,
+                message => message.Id,
+                (row, message) => row.Id
+            )
+            .CountAsync(ct);
+    }
 
     // Whether this generation of the number already wrote to the phone. The first message says how to opt out.
     public Task<bool> Introduced(SmsDbContext db, LineEntry line, string recipient, CancellationToken ct) =>

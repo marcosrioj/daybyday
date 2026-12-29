@@ -1,3 +1,4 @@
+using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Sms.Business.Message.BusinessRules;
 using DayByDay.Sms.Business.Message.Compose;
 using DayByDay.Sms.Business.Message.Persistence;
@@ -15,6 +16,7 @@ namespace DayByDay.Sms.Business.Message.Commands.SnoozeBySms;
 internal sealed class SnoozeBySmsCommandHandler(
     SmsStore store,
     SmsReceipts receipts,
+    SmsNotices notices,
     SmsPolicy policy,
     SmsHistory history,
     TimeProvider clock
@@ -30,58 +32,86 @@ internal sealed class SnoozeBySmsCommandHandler(
             return false;
         }
         var now = clock.GetUtcNow();
-        var minutes = letter.Command!.Minutes;
         // The minutes count from when the person wrote, also when the message waited here.
-        var later = letter.Receipt.CreatedUtc.AddMinutes(minutes);
-        ReminderEntry? reminder = null;
-        ReminderRules.Plan? plan = null;
-        var (match, problem) = await receipts.Find(db, letter, MessageEntry.Owner, CodeEntry.Item, ct);
-        if (match != null)
-        {
-            problem = await receipts.OwnerProblem(db, letter, match, ct)
-                ?? (policy.ActionsOn ? null : "not_enabled");
-            reminder = await db.Reminders.SingleOrDefaultAsync(
-                row =>
-                    row.ItemKind == match.Item.Kind
-                    && row.ItemId == match.Item.Id
-                    && row.State == ReminderEntry.Active,
-                ct
-            );
-            if (problem == null && reminder == null)
-            {
-                problem = "reminder_off";
-            }
-            else if (problem == null)
-            {
-                var phone = (await store.Phone(db, ct))!;
-                plan = ReminderRules.Next(
-                    match.Item,
-                    SmsReminders.Settings(phone, reminder!),
-                    reminder!.CreatedUtc,
-                    reminder.AnnouncedUtc,
-                    later < now ? now : later,
-                    now
+        var later = letter.Receipt.CreatedUtc.AddMinutes(command.Minutes);
+        later = later < now ? now : later;
+        var (match, problem) = await receipts.Find(db, letter, command.Target, ct);
+        problem ??=
+            !policy.ActionsOn ? "not_enabled"
+            : !match!.Same ? "item_changed"
+            : null;
+        var reminder =
+            problem != null
+                ? null
+                : await db.Reminders.SingleOrDefaultAsync(
+                    row =>
+                        row.ItemKind == match!.Item.Kind
+                        && row.ItemId == match.Item.Id
+                        && row.State == ReminderEntry.Active,
+                    ct
                 );
-                problem = plan.DueUtc == null ? "too_late" : null;
-            }
-        }
-        if (problem != null || !await receipts.Use(db, letter, match!, ct))
+        DateTimeOffset? due = null;
+        if (reminder != null)
         {
-            await receipts.Review(db, letter, problem ?? "used_code", ct);
+            due = ReminderRules
+                .Next(
+                    match!.Item,
+                    SmsReminders.Settings(match.Phone, reminder),
+                    reminder.CreatedUtc,
+                    reminder.AnnouncedUtc,
+                    later,
+                    now
+                )
+                .DueUtc;
+        }
+        problem ??=
+            reminder == null ? "reminder_off"
+            : due == null ? "too_late"
+            : null;
+        if (problem != null)
+        {
+            await receipts.Review(db, letter, problem, match?.Thread, ct);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return true;
         }
-        reminder!.SnoozedUtc = later < now ? now : later;
-        reminder.DueUtc = plan!.DueUtc;
+        reminder!.SnoozedUtc = later;
+        reminder.DueUtc = due;
         reminder.Reason = null;
         reminder.CheckUtc = now;
         reminder.Version++;
         reminder.UpdatedUtc = now;
-        receipts.Keep(db, letter, MessageEntry.Snooze, MessageEntry.Owner, match!.Thread, null);
+        receipts.Keep(
+            db,
+            letter,
+            MessageEntry.Snooze,
+            MessageEntry.Owner,
+            match!.Thread,
+            null,
+            read: command.Target.Read
+        );
+        if (command.Target.Chosen)
+        {
+            var zone = LocalTime.Find(match.Phone.Zone) ?? TimeZoneInfo.Utc;
+            await notices.Answer(
+                db,
+                letter,
+                match.Route,
+                match.Phone,
+                match.Thread,
+                (_, titles) => WordingRules.Snoozed(match.Item, zone, titles, due!.Value),
+                ct
+            );
+        }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        await history.Record("sms_snooze", match.Item, "Text reminder", null, $"Again in {minutes} minutes");
+        await history.Record(
+            "sms_snooze",
+            match.Item,
+            "Text reminder",
+            null,
+            $"Again in {command.Minutes} minutes"
+        );
         return true;
     }
 }

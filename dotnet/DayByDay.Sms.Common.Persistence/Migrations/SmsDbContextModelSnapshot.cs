@@ -16,7 +16,7 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229003001_Initial";
+    public override string LastMigrationId => "20261229135427_OwnWords";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -225,102 +225,6 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("attempts", "sms");
             });
 
-        modelBuilder.Entity("DayByDay.Sms.Common.Persistence.Entities.CodeEntry", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid")
-                    .HasColumnName("id");
-
-                b.Property<string>("Action")
-                    .IsRequired()
-                    .HasMaxLength(16)
-                    .HasColumnType("character varying(16)")
-                    .HasColumnName("action");
-
-                b.Property<Guid>("AssignmentId")
-                    .HasColumnType("uuid")
-                    .HasColumnName("assignment_id");
-
-                b.Property<Guid>("ConversationId")
-                    .HasColumnType("uuid")
-                    .HasColumnName("conversation_id");
-
-                b.Property<DateTimeOffset>("CreatedUtc")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("created_utc");
-
-                b.Property<string>("Digest")
-                    .IsRequired()
-                    .HasMaxLength(64)
-                    .HasColumnType("character varying(64)")
-                    .HasColumnName("digest");
-
-                b.Property<DateTimeOffset>("ExpiresUtc")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("expires_utc");
-
-                b.Property<string>("Facts")
-                    .IsRequired()
-                    .HasMaxLength(64)
-                    .HasColumnType("character varying(64)")
-                    .HasColumnName("facts");
-
-                b.Property<string>("ItemVersion")
-                    .IsRequired()
-                    .HasMaxLength(32)
-                    .HasColumnType("character varying(32)")
-                    .HasColumnName("item_version");
-
-                b.Property<Guid>("MessageId")
-                    .HasColumnType("uuid")
-                    .HasColumnName("message_id");
-
-                b.Property<DateTimeOffset?>("RevokedUtc")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("revoked_utc");
-
-                b.Property<string>("Role")
-                    .IsRequired()
-                    .HasMaxLength(16)
-                    .HasColumnType("character varying(16)")
-                    .HasColumnName("role");
-
-                b.Property<string>("Sender")
-                    .IsRequired()
-                    .HasMaxLength(64)
-                    .HasColumnType("character varying(64)")
-                    .HasColumnName("sender");
-
-                b.Property<Guid?>("UsedBy")
-                    .HasColumnType("uuid")
-                    .HasColumnName("used_by");
-
-                b.Property<DateTimeOffset?>("UsedUtc")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("used_utc");
-
-                b.Property<Guid>("UserId")
-                    .HasColumnType("uuid")
-                    .HasColumnName("user_id");
-
-                b.HasKey("Id")
-                    .HasName("codes_pkey");
-
-                b.HasIndex("ConversationId")
-                    .HasDatabaseName("codes_conversation");
-
-                b.HasIndex("AssignmentId", "Digest")
-                    .IsUnique()
-                    .HasDatabaseName("codes_digest");
-
-                b.ToTable("codes", "sms", t =>
-                    {
-                        t.HasCheckConstraint("codes_action", "action IN ('item', 'invite', 'answer')");
-
-                        t.HasCheckConstraint("codes_role", "role IN ('owner', 'participant')");
-                    });
-            });
-
         modelBuilder.Entity("DayByDay.Sms.Common.Persistence.Entities.ConsentEntry", b =>
             {
                 b.Property<Guid>("Id")
@@ -395,7 +299,7 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("consents_method", "method IN ('web', 'form', 'email', 'message', 'reply', 'spoken')");
 
-                        t.HasCheckConstraint("consents_purpose", "purpose IN ('verification', 'reminders', 'commands', 'forwarding', 'previews', 'appointments')");
+                        t.HasCheckConstraint("consents_purpose", "purpose IN ('verification', 'reminders', 'commands', 'forwarding', 'previews', 'responsibility', 'appointments')");
 
                         t.HasCheckConstraint("consents_written", "NOT granted OR method <> 'spoken'");
                     });
@@ -419,10 +323,6 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("CreatedUtc")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_utc");
-
-                b.Property<DateTimeOffset>("LastUtc")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("last_utc");
 
                 b.HasKey("LineId", "Generation", "Recipient")
                     .HasName("contacts_pkey");
@@ -480,12 +380,6 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(8)
                     .HasColumnType("character varying(8)")
                     .HasColumnName("item_kind");
-
-                b.Property<string>("ItemVersion")
-                    .IsRequired()
-                    .HasMaxLength(32)
-                    .HasColumnType("character varying(32)")
-                    .HasColumnName("item_version");
 
                 b.Property<string>("Kind")
                     .IsRequired()
@@ -740,12 +634,6 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid")
                     .HasColumnName("id");
-
-                b.Property<string>("Country")
-                    .IsRequired()
-                    .HasMaxLength(2)
-                    .HasColumnType("character varying(2)")
-                    .HasColumnName("country");
 
                 b.Property<DateTimeOffset>("CreatedUtc")
                     .HasColumnType("timestamp with time zone")
@@ -1121,6 +1009,10 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("QuietTo")
                     .HasColumnType("integer")
                     .HasColumnName("quiet_to");
+
+                b.Property<bool>("Reading")
+                    .HasColumnType("boolean")
+                    .HasColumnName("reading");
 
                 b.Property<bool>("Reminders")
                     .HasColumnType("boolean")
@@ -1603,7 +1495,7 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("verifications", "sms", t =>
                     {
-                        t.HasCheckConstraint("verifications_state", "state IN ('pending', 'approved', 'failed', 'expired', 'replaced')");
+                        t.HasCheckConstraint("verifications_state", "state IN ('pending', 'approved', 'failed', 'replaced')");
                     });
             });
 
@@ -1625,16 +1517,6 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("attempts_dispatch_fkey");
-            });
-
-        modelBuilder.Entity("DayByDay.Sms.Common.Persistence.Entities.CodeEntry", b =>
-            {
-                b.HasOne("DayByDay.Sms.Common.Persistence.Entities.ConversationEntry", null)
-                    .WithMany()
-                    .HasForeignKey("ConversationId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired()
-                    .HasConstraintName("codes_conversation_fkey");
             });
 
         modelBuilder.Entity("DayByDay.Sms.Common.Persistence.Entities.ConsentEntry", b =>

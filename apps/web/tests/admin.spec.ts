@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fixtures } from "./fixtures";
+import { fixtures, openAiStatus } from "./fixtures";
 
 type Row = {
   name: string;
@@ -71,6 +71,21 @@ async function admin(page: Page) {
       default: "",
       source: "environment",
       choices: ["", "none", "low", "xhigh"],
+    }),
+    row({
+      name: "ENV_OPENAI_SMS_MODEL",
+      kind: "name",
+      group: "OpenAI",
+      value: "",
+      default: "",
+    }),
+    row({
+      name: "ENV_OPENAI_SMS_REASONING",
+      kind: "choice",
+      group: "OpenAI",
+      value: "",
+      default: "",
+      choices: ["", "default", "none", "low", "xhigh"],
     }),
   ];
   let strays = 2;
@@ -226,9 +241,7 @@ test("the model and reasoning level of the host are changed in the OpenAI tab an
 }, info) => {
   await fixtures(context, { role: "admin" });
   const calls = await admin(page);
-  await page.route("**/api/openai", (route) =>
-    route.fulfill({ json: { ready: true, problem: null, model: "gpt-sample", effort: "low" } }),
-  );
+  await page.route("**/api/openai", (route) => route.fulfill({ json: openAiStatus(true) }));
   await page.goto("/#/admin/openai");
   const panel = page.getByRole("region", { name: "OpenAI connection" });
   const level = panel.getByRole("combobox", { name: "openai reasoning" });
@@ -256,6 +269,38 @@ test("the model and reasoning level of the host are changed in the OpenAI tab an
     .poll(() => calls.at(-1))
     .toBe('PUT /api/admin/variables/ENV_OPENAI_MODEL {"value":"gpt-other"}');
   await expect(models.getByText("Saved here")).toBeVisible();
+
+  // Text messages follow email until they get a model and a level of their own.
+  const own = panel.getByRole("textbox", { name: "openai sms model" });
+  await expect(own).toHaveValue("");
+  await expect(own).toHaveAttribute("placeholder", "The same as for email");
+  await own.fill("gpt-small");
+  await panel
+    .getByRole("listitem")
+    .filter({ hasText: "ENV_OPENAI_SMS_MODEL" })
+    .getByRole("button", { name: "Save" })
+    .click();
+  await expect
+    .poll(() => calls.at(-1))
+    .toBe('PUT /api/admin/variables/ENV_OPENAI_SMS_MODEL {"value":"gpt-small"}');
+  const texts = panel.getByRole("combobox", { name: "openai sms reasoning" });
+  await expect(texts.getByRole("option")).toHaveText([
+    "The same as for email",
+    "Model default",
+    "None",
+    "Low",
+    "Extra high",
+  ]);
+  await texts.selectOption("Model default");
+  await panel
+    .getByRole("listitem")
+    .filter({ hasText: "ENV_OPENAI_SMS_REASONING" })
+    .getByRole("button", { name: "Save" })
+    .click();
+  await expect
+    .poll(() => calls.at(-1))
+    .toBe('PUT /api/admin/variables/ENV_OPENAI_SMS_REASONING {"value":"default"}');
+  await expect(level).toHaveValue("xhigh");
   await page.screenshot({ path: info.outputPath("openai.png"), fullPage: true });
 
   await page.goto("/#/admin/variables");

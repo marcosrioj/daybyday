@@ -2,9 +2,6 @@
 .list-results {
   padding: clamp(12px, 2vw, 20px);
 }
-.list-results > .sr-only + .list-toolbar {
-  margin-top: 0;
-}
 .list-refine {
   display: flex;
   gap: var(--section-gap);
@@ -15,10 +12,7 @@
   font-size: 1.1rem;
 }
 .list-field > span,
-.list-filter-fields .form-field label,
-.result-summary dt,
-.list-head,
-.cell-label {
+.list-filter-fields .form-field label {
   font: 720 0.82rem/1.45 var(--body);
   color: var(--muted);
 }
@@ -61,10 +55,7 @@
 }
 .list-search,
 .list-filter-actions,
-.list-filter-fields:not([hidden]),
-.list-toolbar,
-.list-identity,
-.list-preview {
+.list-filter-fields:not([hidden]) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -111,55 +102,6 @@
   margin: 0;
   width: 100%;
 }
-.list-toolbar {
-  border: 1px solid var(--line);
-  background: var(--soft);
-  padding: 12px;
-  border-radius: 8px;
-}
-.list-toolbar {
-  justify-content: space-between;
-}
-.list-toolbar > .actions {
-  margin-inline-start: auto;
-  justify-content: flex-end;
-}
-.list-toolbar > *,
-.list-table * {
-  min-width: 0;
-  max-width: 100%;
-}
-.result-summary,
-.result-summary > div {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.result-summary {
-  flex: 1 1 10rem;
-}
-.result-summary > div {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  padding: 4px 10px;
-  min-height: 32px;
-  max-width: 100%;
-}
-.result-summary > div:first-child {
-  border-color: color-mix(in oklab, var(--brand) 24%, var(--line));
-  background: color-mix(in oklab, var(--brand) 5%, var(--surface));
-  color: var(--selected-ink);
-}
-.result-summary > div:first-child dt {
-  color: inherit;
-}
-.result-summary dd {
-  font-size: 0.9rem;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
 .list-results > * + * {
   margin-top: 12px;
 }
@@ -173,157 +115,6 @@
 }
 .list-results .selection-bar {
   padding-block: 0;
-}
-.list-table > ul {
-  list-style: none;
-  padding: 0;
-}
-.list-table > ul > li {
-  display: block;
-  margin: 0;
-  border: none;
-  padding: 0;
-}
-.list-table li[data-selected],
-.list-table li:has(.row-check input:checked) {
-  background: var(--selected);
-}
-.list-table {
-  font-size: 0.9rem;
-}
-.list-head {
-  display: none;
-}
-.list-row,
-button.list-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  width: 100%;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  text-align: left;
-  justify-items: stretch;
-  align-items: stretch;
-  padding: 10px;
-  font-weight: 500;
-  line-height: 1.5;
-}
-.list-row .list-identity,
-.list-preview {
-  display: flex;
-  flex-wrap: nowrap;
-  text-align: left;
-  align-items: flex-start;
-}
-.list-identity .row-check {
-  margin: -10px -8px -10px -12px;
-}
-.list-identity .title {
-  background: transparent;
-  padding: 0;
-  text-align: left;
-  justify-content: flex-start;
-  min-height: 24px;
-  flex-wrap: wrap;
-  border-color: transparent;
-}
-.list-identity small,
-.list-cell > div > small {
-  display: block;
-  margin-top: 3px;
-}
-.list-preview span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  flex: 1;
-}
-.list-preview svg {
-  flex: none;
-  color: var(--muted);
-}
-.list-actions .actions {
-  gap: 6px;
-}
-.list-actions button {
-  font-size: 0.8125rem;
-  padding-inline: 10px;
-  min-height: 34px;
-}
-@media (max-width: 1279px) {
-  .list-table > ul > li {
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--surface);
-  }
-  .list-table > ul > li + li {
-    margin-top: 12px;
-  }
-  .list-table {
-    container: list-cards / inline-size;
-  }
-  .cell-label {
-    display: block;
-    margin-bottom: 3px;
-  }
-  .list-cell:first-child,
-  .list-actions {
-    grid-column: 1/-1;
-    margin: -10px -10px 2px;
-    padding: 10px;
-    border-radius: 8px 8px 0 0;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-    background: color-mix(in oklab, var(--soft) 35%, transparent);
-  }
-  .list-cell.list-actions {
-    margin: 2px -10px -10px;
-    border-radius: 0 0 8px 8px;
-    border-bottom: 0;
-    border-top: 1px solid var(--line);
-  }
-  .list-table .list-cell {
-    max-width: none;
-  }
-  .list-row .actions button {
-    min-height: 40px;
-  }
-  .list-table > ul > li[data-selected] {
-    background: var(--selected);
-  }
-}
-/* Use available card width, including when the tag directory is beside the list. */
-@container list-cards (min-width: 16rem) {
-  .task-table .list-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
-  }
-  .activity-table .list-row {
-    grid-template-columns: 3.25rem minmax(0, 1fr) 6rem;
-  }
-  .activity-table .list-cell:last-child {
-    grid-column: 1/-1;
-  }
-}
-@container list-cards (min-width: 39rem) {
-  .task-table .list-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 17.5rem);
-  }
-  .task-table .list-actions {
-    grid-column: auto;
-    margin: 0;
-    padding: 0;
-    background: transparent;
-    border: none;
-  }
-  .activity-table .list-row {
-    grid-template-columns: 4rem 10rem 6rem minmax(0, 1fr);
-  }
-  .activity-table .list-cell:last-child {
-    grid-column: auto;
-  }
 }
 @media (max-width: 639px) {
   .list-refine > h2 {
@@ -340,56 +131,8 @@ button.list-row {
   .list-filter-actions:has(> :nth-child(2)) {
     width: 100%;
   }
-  .list-toolbar {
-    padding: 8px;
-  }
-  .list-toolbar > .actions {
-    gap: 6px;
-  }
-  .list-toolbar .actions button:not(.icon) {
-    padding-inline: 8px;
-  }
   .list-filter-actions button {
     flex: 1 1 auto;
     padding-inline: 8px;
-  }
-}
-@media (min-width: 1280px) {
-  .task-table {
-    --columns: minmax(0, 2fr) minmax(0, 1fr) repeat(2, minmax(0, 1fr)) 17.5rem;
-  }
-  .activity-table {
-    --columns: minmax(0, 1.3fr) 5rem minmax(0, 1fr) 8rem minmax(0, 1.8fr);
-  }
-  .list-table {
-    border-radius: 8px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-  }
-  .list-head,
-  .list-row,
-  button.list-row {
-    display: grid;
-    grid-template-columns: var(--columns);
-    align-items: start;
-    gap: 16px;
-    padding: 12px 16px;
-  }
-  .list-head {
-    background: var(--soft);
-    border-radius: 8px 8px 0 0;
-  }
-  .list-table > ul > li {
-    border-top: 1px solid var(--line);
-  }
-  .list-table > ul > li:hover {
-    background: color-mix(in oklab, var(--brand) 4%, transparent);
-  }
-  .list-cell .cell-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 }

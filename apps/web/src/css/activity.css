@@ -33,17 +33,6 @@
   color: var(--ink);
   font-weight: 700;
 }
-.activity-action,
-.activity-changes-filter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.activity-changes-filter {
-  min-height: var(--shell-control-height);
-  cursor: pointer;
-}
 .activity-diff {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

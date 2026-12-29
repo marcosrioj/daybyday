@@ -14,6 +14,7 @@ const defaults = {
   backups: 10,
   messages: 25,
   reviews: 5,
+  people: 10,
 };
 export type ListName = keyof typeof defaults;
 

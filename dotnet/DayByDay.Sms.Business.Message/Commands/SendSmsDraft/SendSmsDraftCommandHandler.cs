@@ -45,7 +45,7 @@ internal sealed class SendSmsDraftCommandHandler(
         }
         draft.NeedsReview = false;
         draft.Version++;
-        var message = await outbox.Send(db, key, letter.Route!, thread, letter, once, draft, ct);
+        var message = outbox.Send(db, key, letter.Route!, thread, letter, once, draft);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await history.Record("sms_send", letter.Item, "Text message", null, "Queued for a participant");

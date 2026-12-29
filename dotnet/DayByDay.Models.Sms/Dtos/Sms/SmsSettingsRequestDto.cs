@@ -1,6 +1,8 @@
 namespace DayByDay.Models.Sms.Dtos.Sms;
 
-// The settings of the user's phone. Each of the four choices is a consent of its own.
+// The settings of the user's phone. Reminders, Commands, Forwarding and Previews are each a consent of its own. With
+// Reading, OpenAI reads replies in a person's own words. SenderName is the first and last name of the user, which starts
+// every message to another person. With Responsibility the user answers for texting people who did not agree.
 public sealed record SmsSettingsRequestDto(
     int Version,
     string Zone,
@@ -13,6 +15,8 @@ public sealed record SmsSettingsRequestDto(
     bool Commands,
     bool Forwarding,
     bool Previews,
+    bool Reading,
+    bool Responsibility,
     bool Paused,
     string NoticeVersion
 );

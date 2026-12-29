@@ -230,7 +230,8 @@ internal sealed class OpenAiFake : IOpenAiService
     public Queue<string> Outputs { get; } = new();
     public List<OpenAiPrompt> Prompts { get; } = [];
     public Exception? Failure { get; set; }
-    public OpenAiStatusDto Current { get; set; } = new(true, null, "sample-model", "low");
+    public OpenAiStatusDto Current { get; set; } =
+        new(new(true, null, "sample-model", "low"), new(true, null, "sample-model", "low"));
 
     public Task<OpenAiStatusDto> Status(CancellationToken ct) => Task.FromResult(Current);
 

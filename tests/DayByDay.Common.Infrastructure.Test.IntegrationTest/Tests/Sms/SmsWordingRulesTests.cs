@@ -1,3 +1,5 @@
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Sms.Constants;
 using DayByDay.Planning.Business.TaskItem.BusinessRules;
 using DayByDay.Sms.Business.Message.BusinessRules;
 using DayByDay.Sms.Business.Message.Items;
@@ -9,7 +11,6 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Sms;
 // The exact words that reach a phone.
 public sealed class SmsWordingRulesTests
 {
-    private const string Code = "T6Q4W8";
     private static readonly TimeZoneInfo Toronto = LocalTime.Find("America/Toronto")!;
 
     private static readonly SmsItem Visit = new(
@@ -43,18 +44,17 @@ public sealed class SmsWordingRulesTests
         bool done = false,
         bool commands = true,
         bool introduce = false
-    ) => WordingRules.Reminder(item, Toronto, Code, title, done, commands, introduce);
+    ) => WordingRules.Reminder(item, Toronto, title, done, commands, introduce);
 
     [Fact]
     public void AReminderIsDiscreetUnlessThePersonChoseTitles()
     {
         Assert.Equal(
-            "DayByDay reminder: an event on Tue, Dec 29, 3:30 pm. Text back SNOOZE T6Q4W8 30."
-                + " Reply STOP to opt out, HELP for help.",
+            "DayByDay reminder: an event on Tue, Dec 29, 3:30 pm. Reply SNOOZE 30. Reply STOP to opt out.",
             Reminder(Visit, introduce: true)
         );
         Assert.Equal(
-            "DayByDay reminder: a task for Wed, Dec 30. Text back DONE T6Q4W8, or SNOOZE T6Q4W8 30.",
+            "DayByDay reminder: a task for Wed, Dec 30. Reply DONE, or SNOOZE 30.",
             Reminder(Chore, done: true)
         );
         Assert.Equal(
@@ -68,22 +68,32 @@ public sealed class SmsWordingRulesTests
         );
     }
 
-    private static string Invitation(SmsItem item, string text, bool title, string language) =>
-        WordingRules.Invitation(item, Toronto, "Ana Sample", text, Code, title, language);
+    private static string Invitation(
+        SmsItem item,
+        string text,
+        bool title,
+        string language,
+        bool introduce = false
+    ) => WordingRules.Invitation(item, Toronto, "Ana Sample", text, title, introduce, language);
 
     [Fact]
-    public void AnInvitationSaysWhoWritesAboutWhatHowToAnswerAndHowToStop()
+    public void AnInvitationSaysWhoWritesAboutWhatHowToAnswerAndTheFirstOneHowToStop()
     {
         Assert.Equal(
-            "Ana Sample via DayByDay: your appointment: Tue, Dec 29, 3:30 pm (Toronto). Please bring the form."
-                + " Reply CONFIRM T6Q4W8, or ASK T6Q4W8 and your question. Reply STOP to opt out, HELP for help.",
-            Invitation(Visit, "Please bring the form", false, WordingRules.English)
+            "Ana Sample: your appointment: Tue, Dec 29, 3:30 pm (Toronto). Please bring the form."
+                + " Reply CONFIRM, or write your question. Reply STOP to opt out.",
+            Invitation(Visit, "Please bring the form", false, WordingRules.English, introduce: true)
         );
         Assert.Equal(
-            "Ana Sample via DayByDay: votre rendez-vous \"Dentist, Dr. Sample\": mar. 29 d\u00e9c., 15 h 30 (Toronto)."
-                + " Merci! R\u00e9pondez CONFIRMER T6Q4W8, ou QUESTION T6Q4W8 et votre question."
-                + " ARRET pour ne plus recevoir de messages, AIDE pour de l'aide.",
-            Invitation(Visit, "Merci!", true, WordingRules.French)
+            "Ana Sample: your appointment: Tue, Dec 29, 3:30 pm (Toronto)."
+                + " Reply CONFIRM, or write your question.",
+            Invitation(Visit, "", false, WordingRules.English)
+        );
+        Assert.Equal(
+            "Ana Sample: votre rendez-vous \"Dentist, Dr. Sample\": mar. 29 d\u00e9c., 15 h 30 (Toronto)."
+                + " Merci! R\u00e9pondez CONFIRMER, ou \u00e9crivez votre question."
+                + " ARRET pour ne plus recevoir de messages.",
+            Invitation(Visit, "Merci!", true, WordingRules.French, introduce: true)
         );
     }
 
@@ -92,64 +102,200 @@ public sealed class SmsWordingRulesTests
     {
         var item = Chore with { Date = null };
         Assert.StartsWith(
-            "Ana Sample via DayByDay: your appointment. Reply CONFIRM",
+            "Ana Sample: your appointment. Reply CONFIRM",
             Invitation(item, "", false, WordingRules.English)
         );
         Assert.StartsWith(
-            "Ana Sample via DayByDay: votre rendez-vous \"Renew the passport\". R\u00e9pondez CONFIRMER",
+            "Ana Sample: votre rendez-vous \"Renew the passport\". R\u00e9pondez CONFIRMER",
             Invitation(item, "", true, WordingRules.French)
         );
         // A date without a time names no clock.
         Assert.StartsWith(
-            "Ana Sample via DayByDay: your appointment: Wed, Dec 30. Reply",
+            "Ana Sample: your appointment: Wed, Dec 30. Reply",
             Invitation(Chore, "", false, WordingRules.English)
         );
     }
 
+    // Any other message is what the user wrote after their name. Only the first one to a phone says how to stop.
+    [Theory]
+    [InlineData("3 pm works", null, false, "en", "Ana Sample: 3 pm works")]
+    [InlineData("See you then!", null, true, "en", "Ana Sample: See you then! Reply STOP to opt out.")]
+    [InlineData(
+        "I applied",
+        "Job",
+        true,
+        "en",
+        "Ana Sample about \"Job\": I applied. Reply STOP to opt out."
+    )]
+    [InlineData("I applied", "Job", false, "en", "Ana Sample about \"Job\": I applied")]
+    [InlineData("Oui", null, false, "fr", "Ana Sample: Oui")]
+    [InlineData("Merci", null, true, "fr", "Ana Sample: Merci. ARRET pour ne plus recevoir de messages.")]
+    [InlineData("Bonjour!", "Poste", false, "fr", "Ana Sample au sujet de \"Poste\": Bonjour!")]
+    public void AMessageHoldsTheWordsOfTheUserAndLittleElse(
+        string text,
+        string? title,
+        bool introduce,
+        string language,
+        string message
+    ) => Assert.Equal(message, WordingRules.Message("Ana Sample", text, title, introduce, language));
+
+    // Nobody needs a second word to learn when only one of them matters.
     [Fact]
-    public void ALaterMessageIsShorterAndOffersOnlyWhatIsLeft()
+    public void NoMessageAsksForHelpOrACode()
     {
+        foreach (var language in new[] { WordingRules.English, WordingRules.French })
+        {
+            string[] messages =
+            [
+                Reminder(Visit, title: true, done: true, introduce: true),
+                Invitation(Visit, "Hello", true, language, introduce: true),
+                WordingRules.Message("Ana Sample", "Hello", "Visit", true, language),
+                Notification("Could we do 4 pm?", false, true, introduce: true),
+                WordingRules.Nothing(introduce: true),
+            ];
+            Assert.All(messages, text => Assert.DoesNotMatch(@"HELP|AIDE|\b[A-Z][0-9][A-Z][0-9]", text));
+            Assert.All(messages, text => Assert.Matches(@"STOP|ARRET", text));
+        }
+    }
+
+    // A person who gets a message of a user reads the name of that user, and never the product they do not know.
+    [Fact]
+    public void AMessageOfTheUserNeverNamesTheProduct()
+    {
+        const string Sender = "Ana Sample";
+        foreach (var language in new[] { WordingRules.English, WordingRules.French })
+        {
+            string[] messages =
+            [
+                WordingRules.Invitation(Visit, Toronto, Sender, "Hello", true, true, language),
+                WordingRules.Message(Sender, "Hello", null, true, language),
+                WordingRules.Message(Sender, "Hello", "Visit", false, language),
+                WordingRules.Goodbye(Sender, language),
+                WordingRules.Help(Sender, language),
+            ];
+            Assert.All(messages, text => Assert.Contains(Sender, text));
+            // The user can take their name away again, and an opt-out is still answered.
+            string[] answers = [WordingRules.Goodbye("", language), WordingRules.Help("", language)];
+            Assert.All([.. messages, .. answers], text =>
+            {
+                Assert.DoesNotContain("DayByDay", text, StringComparison.OrdinalIgnoreCase);
+                Assert.Equal(SegmentRules.Gsm, SegmentRules.Measure(text).Encoding);
+            });
+        }
         Assert.Equal(
-            "Ana Sample: 3 pm works. Reply CONFIRM T6Q4W8, or ASK T6Q4W8 and your question.",
-            WordingRules.Message("Ana Sample", "3 pm works", Code, false, false, WordingRules.English)
+            "Ana Sample: You are opted out and will receive no more messages.",
+            WordingRules.Goodbye(Sender, WordingRules.English)
         );
         Assert.Equal(
-            "Ana Sample: See you then! Reply ASK T6Q4W8 and your question. Reply STOP to opt out, HELP for help.",
-            WordingRules.Message("Ana Sample", "See you then!", Code, true, true, WordingRules.English)
+            "This number sends messages from Ana Sample. Reply STOP to receive no more.",
+            WordingRules.Help(Sender, WordingRules.English)
         );
         Assert.Equal(
-            "Ana Sample: Oui. R\u00e9pondez QUESTION T6Q4W8 et votre question.",
-            WordingRules.Message("Ana Sample", "Oui", Code, true, false, WordingRules.French)
+            "This number sends personal messages. Reply STOP to receive no more.",
+            WordingRules.Help("", WordingRules.English)
         );
     }
 
-    private static string Notification(string? question, bool preview, string? code) =>
+    [Theory]
+    [InlineData("  Ana   Sample ", "Ana Sample")]
+    [InlineData("Ana Maria de Souza", "Ana Maria de Souza")]
+    [InlineData("J. O\u2019Neil", "J. O'Neil")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void ASenderIsAFirstAndALastName(string? name, string read) =>
+        Assert.Equal(read, SenderRules.Read(name));
+
+    [Theory]
+    [InlineData("Ana")]
+    [InlineData("DayByDay")]
+    [InlineData("Ana 2")]
+    [InlineData("Ana -")]
+    [InlineData("Ana\nSample")]
+    [InlineData("Ana Sample with a very long name that no phone could show in one single line of text")]
+    public void ANameThatDoesNotSayWhoWritesIsRefused(string name)
+    {
+        var error = Assert.Throws<ApiErrorException>(() => SenderRules.Read(name));
+        Assert.Equal(("invalid_sms", 422), (error.Message, error.Status));
+    }
+
+    [Fact]
+    public void SomebodyWithoutANameIsTheirLastDigits()
+    {
+        Assert.Equal("Sam Guest", WordingRules.Person("Sam Guest", "+15145550120"));
+        Assert.Equal("the number ending in 0120", WordingRules.Person("", "+15145550120"));
+        Assert.Equal("Sam Guest", ParticipantRules.Label("Sam Guest", "+15145550120"));
+        Assert.EndsWith("0120", ParticipantRules.Label("", "+15145550120"));
+        Assert.DoesNotContain("514", ParticipantRules.Label("", "+15145550120"));
+    }
+
+    private static string Notification(
+        string text,
+        bool confirmed,
+        bool preview,
+        bool answers = true,
+        bool introduce = false
+    ) =>
         WordingRules.Notification(
-            Visit,
-            Toronto,
+            WordingRules.When(Visit, Toronto, WordingRules.English),
             "Sam Guest",
-            question,
-            question != null,
+            text,
+            confirmed,
             preview,
-            code,
-            introduce: false
+            answers,
+            introduce
         );
 
     [Fact]
-    public void TheOwnerLearnsThatSomeoneAnsweredAndReadsTheWordsOnlyWhenTheyChoseThat()
+    public void TheOwnerLearnsThatSomeoneWroteAndReadsTheWordsOnlyWhenTheyChoseThat()
     {
         Assert.Equal(
-            "DayByDay: a participant asked about Tue, Dec 29, 3:30 pm. Text back REPLY T6Q4W8 and your answer, or open DayByDay.",
-            Notification("Could we do 4 pm?", false, Code)
+            "DayByDay: a participant wrote about Tue, Dec 29, 3:30 pm. Reply with your answer, or open DayByDay.",
+            Notification("Could we do 4 pm?", false, preview: false)
         );
         Assert.Equal(
-            "DayByDay: Sam Guest asked about Tue, Dec 29, 3:30 pm. \"Could we do 4 pm?\" Open DayByDay to answer.",
-            Notification("Could we do 4 pm?", true, null)
+            "DayByDay: Sam Guest wrote about Tue, Dec 29, 3:30 pm: \"Could we do 4 pm?\" Open DayByDay to answer.",
+            Notification("Could we do 4 pm?", false, preview: true, answers: false)
         );
         Assert.Equal(
-            "DayByDay: a participant confirmed Tue, Dec 29, 3:30 pm.",
-            Notification(null, false, null)
+            "DayByDay: a participant confirmed Tue, Dec 29, 3:30 pm. Reply STOP to opt out.",
+            Notification("CONFIRM", true, preview: false, introduce: true)
         );
+        // A picture has no words, and an item can be without a date.
+        Assert.Equal(
+            "DayByDay: Sam Guest wrote. Open DayByDay to answer.",
+            WordingRules.Notification("", "Sam Guest", "", false, true, false, false)
+        );
+    }
+
+    // What the user's own phone reads after a text of theirs.
+    [Fact]
+    public void TheOwnerLearnsWhichOneTheirTextWasAboutOrThatItDidNothing()
+    {
+        Assert.Equal(
+            "DayByDay: complete: Renew the passport - Wed, Dec 30.",
+            WordingRules.Completed(Chore, Toronto, true)
+        );
+        Assert.Equal(
+            "DayByDay: complete: a task for Wed, Dec 30.",
+            WordingRules.Completed(Chore, Toronto, false)
+        );
+        Assert.Equal(
+            "DayByDay: you get this reminder again Tue, Dec 29, 2:15 pm: an event on Tue, Dec 29, 3:30 pm.",
+            WordingRules.Snoozed(Visit, Toronto, false, new(2026, 12, 29, 19, 15, 0, TimeSpan.Zero))
+        );
+        Assert.Equal(
+            "DayByDay: your answer goes to Sam Guest about Tue, Dec 29, 3:30 pm.",
+            WordingRules.Passed("Tue, Dec 29, 3:30 pm", "Sam Guest", true)
+        );
+        Assert.Equal(
+            "DayByDay: your answer goes to a participant.",
+            WordingRules.Passed("", "Sam Guest", false)
+        );
+        Assert.Equal(
+            "DayByDay: your text changed nothing and went to nobody. Open DayByDay to see why.",
+            WordingRules.Nothing(introduce: false)
+        );
+        Assert.EndsWith(" Reply STOP to opt out.", WordingRules.Nothing(introduce: true));
     }
 
     [Fact]
@@ -185,14 +331,21 @@ public sealed class SmsWordingRulesTests
         string[] texts =
         [
             Reminder(Visit, done: true, introduce: true),
-            Invitation(Visit, "", false, WordingRules.English),
-            Invitation(Visit, "", false, WordingRules.French),
-            WordingRules.Message("Ana", "Ok", Code, false, true, WordingRules.French),
-            WordingRules.Goodbye(WordingRules.English),
-            WordingRules.Goodbye(WordingRules.French),
+            Invitation(Visit, "", false, WordingRules.English, introduce: true),
+            Invitation(Visit, "", false, WordingRules.French, introduce: true),
+            WordingRules.Message("Ana", "Ok", "Ok", true, WordingRules.English),
+            WordingRules.Message("Ana", "Ok", "Ok", true, WordingRules.French),
+            WordingRules.Goodbye("Ana", WordingRules.English),
+            WordingRules.Goodbye("Ana", WordingRules.French),
             WordingRules.Help("Ana", WordingRules.English),
             WordingRules.Help("Ana", WordingRules.French),
-            Notification("Ok?", true, Code),
+            WordingRules.OwnerGoodbye,
+            WordingRules.OwnerHelp,
+            Notification("Ok?", false, preview: true),
+            WordingRules.Nothing(introduce: true),
+            WordingRules.Completed(Visit, Toronto, true),
+            WordingRules.Snoozed(Visit, Toronto, true, Visit.StartUtc!.Value),
+            WordingRules.Passed("Tue, Dec 29, 3:30 pm", "Ana", true),
             .. Enumerable
                 .Range(1, 12)
                 .Select(month =>
@@ -202,8 +355,11 @@ public sealed class SmsWordingRulesTests
         Assert.All(texts, text => Assert.Equal(SegmentRules.Gsm, SegmentRules.Measure(text).Encoding));
         Assert.All(texts, text => Assert.DoesNotContain("http", text));
         // An answer to an opt-out asks for nothing and fits in one segment.
-        Assert.Equal(1, SegmentRules.Measure(WordingRules.Goodbye(WordingRules.English)).Segments);
-        Assert.Equal(1, SegmentRules.Measure(WordingRules.Goodbye(WordingRules.French)).Segments);
+        var longest = new string('n', SmsLimits.MaxSender);
+        Assert.Equal(1, SegmentRules.Measure(WordingRules.Goodbye(longest, WordingRules.English)).Segments);
+        Assert.Equal(1, SegmentRules.Measure(WordingRules.Goodbye(longest, WordingRules.French)).Segments);
+        Assert.Equal(1, SegmentRules.Measure(WordingRules.OwnerGoodbye).Segments);
+        Assert.Equal(1, SegmentRules.Measure(WordingRules.Nothing(introduce: true)).Segments);
     }
 
     [Theory]

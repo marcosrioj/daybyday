@@ -7,8 +7,20 @@ import { activityRecord, itemRef, targetOf } from "../src/domains/planning/recor
 import { listed, manual, permissions } from "../src/domains/settings/permissions";
 import { leadChoices, leadText } from "../src/domains/sms/lead";
 import { byItem } from "../src/domains/sms/messages";
-import { noticeVersion, participantNotice, personalNotice } from "../src/domains/sms/sms-notice";
-import { outcomeOf, reasonText, reminderReason } from "../src/domains/sms/sms-text";
+import {
+  noticeVersion,
+  participantNotice,
+  personalNotice,
+  responsibilityNotice,
+} from "../src/domains/sms/sms-notice";
+import { isFullName } from "../src/domains/sms/sms-others";
+import {
+  kindText,
+  outcomeOf,
+  personName,
+  reasonText,
+  reminderReason,
+} from "../src/domains/sms/sms-text";
 import { ApiFailure, client, message } from "../src/platform/api";
 import type { SmsThreadSummary } from "../src/shared/types/contracts";
 
@@ -16,24 +28,48 @@ const root = new URL("../../../", import.meta.url);
 const source = (path: string) => readFile(new URL(path, root), "utf8");
 
 describe("the words about text messages", () => {
-  it("asks for consent with the version that the server expects", async () => {
+  it("asks with the version that the server expects", async () => {
     const constants = await source("dotnet/DayByDay.Models.Sms/Constants/SmsNotice.cs");
     expect(constants).toContain(`Version = "${noticeVersion}"`);
   });
 
-  it("keeps the words that a person agrees to in the guide", async () => {
+  it("keeps the words that a person and a user accept in the guide", async () => {
     const guide = await source("docs/integrations/sms.md");
     for (const language of ["en", "fr"]) expect(guide).toContain(participantNotice("", language));
+    expect(guide).toContain(responsibilityNotice);
   });
 
-  it("names the sender, the purpose and how to stop in the language of the person", () => {
-    const english = participantNotice(" Studio Four ", "en");
-    expect(english).toMatch(/^I agree that Studio Four texts me about our appointments/);
+  it("never calls the responsibility of the user a consent of the person", () => {
+    expect(responsibilityNotice).toMatch(/^I text people on my own responsibility/);
+    expect(responsibilityNotice).toContain("did not agree to it");
+    expect(responsibilityNotice).toContain("can block the service number or the account");
+    expect(reasonText("no_consent")).toContain("did not agree");
+    expect(reasonText("declined")).toContain("Only their own new agreement in writing");
+    expect(message(new ApiFailure(409, "sms_responsibility_off"))).toContain("An admin");
+  });
+
+  it("names the user in what another person reads, and never DayByDay", () => {
+    const english = participantNotice(" Dana Rivers ", "en");
+    expect(english).toMatch(/^I agree that Dana Rivers texts me about our appointments/);
     expect(english).toContain("STOP");
-    const french = participantNotice("Studio Four", "fr");
-    expect(french).toMatch(/^J’accepte que Studio Four m’envoie des textos/);
+    const french = participantNotice("Dana Rivers", "fr");
+    expect(french).toMatch(/^J’accepte que Dana Rivers m’envoie des textos/);
     expect(french).toContain("ARRET");
-    // Each choice is a consent of its own.
+    for (const words of [english, french]) expect(words).not.toContain("DayByDay");
+    // The server refuses the same names.
+    for (const name of ["Dana Rivers", " Dana  M. Rivers ", "Zoé Côté"])
+      expect(isFullName(name)).toBe(true);
+    for (const name of ["", "Dana", " Dana ", "Dana 2", "Dana -"])
+      expect(isFullName(name)).toBe(false);
+  });
+
+  it("shows the end of the number for a person without a name", () => {
+    const maskedNumber = "+1 ••• ••• 0188";
+    expect(personName({ name: "", maskedNumber })).toBe(maskedNumber);
+    expect(personName({ name: "Sam Guest", maskedNumber })).toBe("Sam Guest");
+  });
+
+  it("asks an account holder for each choice about their own phone on its own", () => {
     expect(personalNotice.map(({ id }) => id)).toEqual([
       "reminders",
       "commands",
@@ -60,6 +96,20 @@ describe("the words about text messages", () => {
     expect(reminderReason("quiet_hours")).not.toBe(reasonText("quiet_hours"));
     expect(message(new ApiFailure(409, "sms_approval_changed"))).toContain("Nothing was sent");
     expect(message(new ApiFailure(422, "sms_number_invalid"))).toContain("Canadian mobile number");
+  });
+
+  it("says why a text did nothing, also when OpenAI could not read it", async () => {
+    const general = reasonText("not a reason");
+    for (const code of ["unclear", "several", "nothing_waits", "closed", "reading_limit", "file"])
+      expect(reasonText(code)).not.toBe(general);
+    expect(reasonText("openai_quota")).toMatch(/^It was not understood\. The OpenAI account/);
+    expect(reasonText("openai_new_problem")).toMatch(/^It was not understood\. /);
+    // Every kind of message that the server keeps has a name of its own.
+    const entity = await source("dotnet/DayByDay.Sms.Common.Persistence/Entities/MessageEntry.cs");
+    const block = entity.slice(entity.indexOf("string Reminder"), entity.indexOf("Guid Id"));
+    const kinds = [...block.matchAll(/string \w+ = "(\w+)"/g)].map(([, kind]) => kind);
+    expect(kinds).toHaveLength(14);
+    expect(new Set(kinds.map(kindText)).size).toBe(kinds.length);
   });
 
   it("writes how long before a reminder comes and keeps an unusual choice", () => {
@@ -185,5 +235,19 @@ describe("the demo of text messages", () => {
       demo(request(`/threads/${thread.id}/reply`, "POST", { text, approval: shown.approval }));
     expect((await reply("Yes, and bring the money")).status).toBe(409);
     expect((await reply("Yes")).ok).toBe(true);
+  });
+
+  it("knows a number that was typed before and keeps the name that it has", async () => {
+    const demo = createDemo("2026-12-17", { messages: true });
+    const add = async (number: string, name: string | null) =>
+      (
+        await demo(request("/participants", "POST", { number, name, language: "en" }))
+      ).json() as Promise<string>;
+    const id = await add("604 555 0188", null);
+    expect(await add("+16045550188", "Kim Example")).toBe(id);
+    expect(await add("(604) 555-0188", "Somebody")).toBe(id);
+    const { participants } = await (await demo(request(""))).json();
+    expect(participants).toHaveLength(3);
+    expect(participants[2]).toMatchObject({ id, name: "Kim Example", responsible: false });
   });
 });

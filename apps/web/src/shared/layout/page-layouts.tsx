@@ -44,15 +44,6 @@ export function ListLayout({ filters, children }: PropsWithChildren<{ filters?: 
   );
 }
 
-export function DetailLayout({ sidebar, children }: PropsWithChildren<{ sidebar: ReactNode }>) {
-  return (
-    <div className="detail">
-      <div className="stack">{children}</div>
-      <aside className="stack">{sidebar}</aside>
-    </div>
-  );
-}
-
 // Below the wide layout the sections form a strip that scrolls sideways. Keep the open section
 // in view and fade the edge that hides more sections.
 export function SettingsLayout({

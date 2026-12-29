@@ -1,3 +1,4 @@
+using DayByDay.Sms.Business.Message.Persistence;
 using DayByDay.Sms.Business.Message.Provider;
 using DayByDay.Sms.Common.Persistence.DbContext;
 using DayByDay.Sms.Common.Persistence.Entities;
@@ -78,5 +79,8 @@ internal sealed class ListSmsUsersQueryHandler(
                 db.Participants.IgnoreQueryFilters()
                     .Where(row => row.RemovedUtc < before && row.Number != "")
                     .Select(row => row.UserId)
+            )
+            .Union(
+                SmsPeople.Idle(db, db.Participants.IgnoreQueryFilters(), before).Select(row => row.UserId)
             );
 }

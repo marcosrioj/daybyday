@@ -95,14 +95,13 @@ public sealed class SmsNumberTests(PlanningDatabase database)
         var sam = await ana.Friend("Sam", Sam);
         var sent = await ana.Invite(await ana.Event("Lunch", SmsHarness.Morning.AddDays(1)), sam);
         await app.Tick();
-        var old = (await ana.Last(Sam)).Code;
 
         await using var db = app.Db();
         var line = await db.Lines.Select(row => row.Id).SingleAsync();
         await app.Admin(service => service.EndAssignment(line, default));
         Assert.Equal("closed", (await ana.Thread(sent.ThreadId)).Problem);
         Assert.Equal("no_number", (await ana.Status()).Problem);
-        await app.Receive(Sam, $"CONFIRM {old}");
+        await app.Receive(Sam, "CONFIRM");
         Assert.Equal(["unassigned"], await Outcomes());
 
         var ben = app.User();
@@ -113,11 +112,11 @@ public sealed class SmsNumberTests(PlanningDatabase database)
         await app.Assign(line, ben);
         app.Caller.SignedInUtc = app.Clock.Now;
         await ben.Connect(Ben, FakeTwilio.PasscodeOfTheProvider);
-        await app.Receive(Sam, $"ASK {old} Private words for Ana");
-        // The same person becomes a participant of the new user.
+        await app.Receive(Sam, "Private words for Ana");
+        // The same person becomes a participant of the new user, who wrote nothing to them yet.
         var his = await ben.Friend("Samuel", Sam);
-        await app.Receive(Sam, $"ASK {old} Private words for Ana");
-        await app.Receive(Sam, "Private words without a code");
+        await app.Receive(Sam, "Private words for Ana");
+        await app.Receive(Sam, "More private words");
         await app.Tick();
         Assert.Empty(await ben.Reviews());
         Assert.Empty(await ana.Reviews());
@@ -126,13 +125,14 @@ public sealed class SmsNumberTests(PlanningDatabase database)
         Assert.Equal(["unknown_sender", "earlier_user", "earlier_user"], await Outcomes());
         Assert.Equal(0, await db.Receipts.IgnoreQueryFilters().CountAsync(row => row.Payload != null));
 
-        // With a code of the present user it is certain who is meant.
+        // Three months later the present user writes to them, and an answer is for that message.
         await ben.Invite(await ben.Event("Training", app.Clock.Now.AddDays(1)), his);
         await app.Tick();
-        await app.Receive(Sam, $"ASK {(await ben.Last(Sam)).Code} Which gate?");
+        await app.Receive(Sam, "Which gate?");
         await app.Tick();
-        Assert.Contains("Which gate?", (await ben.Last(Ben)).Letter.Text);
-        // An opt-out never needs one.
+        Assert.Contains("Which gate?", (await ben.Last(Ben)).Text);
+        Assert.DoesNotContain(await ben.Letters(), letter => letter.Text.Contains("rivate words"));
+        // An opt-out never waits for any of this.
         await app.Receive(Sam, "STOP");
         Assert.True(Assert.Single((await ben.Status()).Participants).Suppressed);
         Assert.Equal(2, (await app.Admin(service => service.Overview(default))).Lines[0].Generation);
@@ -146,7 +146,7 @@ public sealed class SmsNumberTests(PlanningDatabase database)
     }
 
     [PlanningFact]
-    public async Task ACodeWorksOnlyOnTheNumberThatSentIt()
+    public async Task AnAnswerCountsOnlyOnTheNumberThatAsked()
     {
         await using var app = await SmsHarness.StartLive(database);
         var ana = await app.LiveOwner(Ana, First);
@@ -156,14 +156,13 @@ public sealed class SmsNumberTests(PlanningDatabase database)
         var visit = await ana.Event("Lunch", SmsHarness.Morning.AddDays(1));
         var sent = await ana.Invite(visit, hers);
         await app.Tick();
-        var code = (await ana.Last(Sam)).Code;
-        await app.Receive(Sam, $"CONFIRM {code}", to: Second);
+        await app.Receive(Sam, "CONFIRM", to: Second);
         await app.Tick();
         Assert.Null((await ana.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
-        Assert.Equal("wrong_code", Assert.Single(await ben.Reviews()).Reason);
+        Assert.Equal("closed", Assert.Single(await ben.Reviews()).Reason);
         Assert.Empty(await ana.Reviews());
-        // It still works where it belongs.
-        await app.Receive(Sam, $"CONFIRM {code}", to: First);
+        // It counts where it belongs.
+        await app.Receive(Sam, "CONFIRM", to: First);
         await app.Tick();
         Assert.NotNull((await ana.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
     }
@@ -180,12 +179,12 @@ public sealed class SmsNumberTests(PlanningDatabase database)
         Assert.True((await ana.Status()).ServiceNumber!.Suspended);
         await ana.Invite(await ana.Event("Lunch", SmsHarness.Morning.AddDays(1)), sam);
         await app.Tick();
-        Assert.Equal("number_not_ready", (await ana.Last(Sam)).Letter.Reason);
+        Assert.Equal("number_not_ready", (await ana.Last(Sam)).Reason);
         Assert.Empty(app.Twilio.Outbound);
         await app.Receive(Sam, "STOP");
         await app.Assign(line, ana);
         await app.Pass(TimeSpan.FromMinutes(5));
-        Assert.Equal("opted_out", (await ana.Last(Sam)).Letter.Reason);
+        Assert.Equal("opted_out", (await ana.Last(Sam)).Reason);
         Assert.Empty(app.Twilio.Outbound);
     }
 
@@ -224,8 +223,7 @@ public sealed class SmsNumberTests(PlanningDatabase database)
         Assert.Empty(app.Twilio.Outbound);
         Assert.Equal((SmsStates.Cancelled, "phone_changed"), State(await ana.Last("+16045550202")));
 
-        static (string, string?) State((SmsHarness.Letter Letter, string Code) last) =>
-            (last.Letter.State, last.Letter.Reason);
+        static (string, string?) State(SmsHarness.Letter letter) => (letter.State, letter.Reason);
     }
 
     // What an admin does leaves a trace without a full number, and an admin sees counts and never a text or a person.

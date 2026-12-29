@@ -42,7 +42,7 @@ internal sealed class ReplySmsThreadCommandHandler(
         {
             throw SmsComposer.Blocked("closed");
         }
-        var message = await outbox.Send(db, key, letter.Route!, thread, letter, once, null, ct);
+        var message = outbox.Send(db, key, letter.Route!, thread, letter, once);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await history.Record(

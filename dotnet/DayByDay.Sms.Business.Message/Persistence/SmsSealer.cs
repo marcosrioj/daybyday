@@ -7,8 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Persistence;
 
-// Encrypts the phones, names, titles and texts of a user with their new key. Digests of phones and codes are made with the
-// installation key, so they stay as they are and replies still find their conversation.
+// Encrypts the phones, names, titles and texts of a user with their new key. Digests of phones are made with the installation
+// key, so they stay as they are and replies still find their conversation.
 internal sealed class SmsSealer : IUserDataSealer
 {
     public string Module => "sms";

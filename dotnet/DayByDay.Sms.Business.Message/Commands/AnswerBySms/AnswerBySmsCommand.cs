@@ -1,6 +1,8 @@
+using DayByDay.Sms.Business.Message.Receive;
 using MediatR;
 
 namespace DayByDay.Sms.Business.Message.Commands.AnswerBySms;
 
-// REPLY, a code and an answer from the owner.
-internal sealed record AnswerBySmsCommand(Guid ReceiptId) : IRequest<bool>;
+// Passes the owner's own words on to the person of one conversation. True when the message was handled, also when nothing
+// was sent.
+internal sealed record AnswerBySmsCommand(Guid ReceiptId, SmsTarget Target, string Words) : IRequest<bool>;

@@ -94,7 +94,8 @@ internal sealed class SmsLedger(IDbContextFactory<SmsDbContext> factory)
             {
                 return true;
             }
-            if (limit < 1 || await rows.AnyAsync(ct))
+            // A row that is not full was added by another request a moment ago. Then the next attempt counts on it.
+            if (limit < 1 || await rows.AnyAsync(row => row.Count >= limit, ct))
             {
                 return false;
             }

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { RotateCcw, Save } from "lucide-react";
 import { useSession, useWrite } from "../../providers/session";
-import { effortLabel } from "../../platform/openai";
+import { effortLabel, smsEffortLabel } from "../../platform/openai";
 import type { Schema } from "../../shared/types/contracts";
 import { ContextHint, State } from "../../shared/ui/controls";
 
@@ -15,7 +15,13 @@ const sources = new Map([
 ]);
 
 // How a choice reads on the page. A value without a label is shown as it is.
-const choiceLabels = new Map([["ENV_OPENAI_REASONING", effortLabel]]);
+const choiceLabels = new Map([
+  ["ENV_OPENAI_REASONING", effortLabel],
+  ["ENV_OPENAI_SMS_REASONING", smsEffortLabel],
+]);
+
+// What an empty value means, where that is not simply nothing.
+const placeholders = new Map([["ENV_OPENAI_SMS_MODEL", smsEffortLabel("")]]);
 
 export function VariableRow({ item }: { item: Variable }) {
   const { api } = useSession();
@@ -83,7 +89,7 @@ export function VariableRow({ item }: { item: Variable }) {
             type={item.kind === "address" ? "url" : "text"}
             spellCheck={false}
             maxLength={300}
-            placeholder="None"
+            placeholder={placeholders.get(item.name) ?? "None"}
             value={value}
             disabled={busy}
             onChange={(event) => setDraft(event.target.value)}

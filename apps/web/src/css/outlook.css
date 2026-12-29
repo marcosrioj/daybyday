@@ -83,13 +83,6 @@ button.readout {
 .readout[data-tone="amber"] strong {
   color: var(--unanswered-ink);
 }
-.metric-label .metric-link {
-  margin-left: auto;
-  color: var(--muted);
-}
-.readout:hover .metric-link {
-  color: var(--hover);
-}
 .overview .focus-summary,
 .day-completion {
   display: flex;
@@ -217,11 +210,6 @@ button.readout {
   }
   .readout-group[data-kind="question"] {
     grid-column: 1 / -1;
-  }
-}
-@media (max-width: 920px) {
-  .metric-label .metric-link {
-    display: none;
   }
 }
 @media (max-width: 760px) {

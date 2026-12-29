@@ -7,8 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Commands.DisconnectSmsPhone;
 
-// Ends everything that the phone allowed: its consents, its codes and what waits to be sent, also to participants, because
-// nobody would hear their answers. Conversations stay readable. False when no phone was connected.
+// Ends everything that the phone allowed: its consents and what waits to be sent, also to participants, because nobody
+// would hear their answers. Conversations stay readable. False when no phone was connected.
 internal sealed class DisconnectSmsPhoneCommandHandler(
     SmsStore store,
     SmsRoutes routes,
@@ -46,7 +46,7 @@ internal sealed class DisconnectSmsPhoneCommandHandler(
             await consents.End(db, route.Line, phone.Digest, ct);
         }
         await db.SaveChangesAsync(ct);
-        await routes.End(db, new(), SmsStates.Cancelled, "disconnected", ct);
+        await routes.Cancel(db, new(), SmsStates.Cancelled, "disconnected", ct);
         await transaction.CommitAsync(ct);
         await history.Record("sms_phone_disconnect", "Phone for text messages", "Connected", "Disconnected");
         return true;

@@ -250,6 +250,7 @@
       "daybyday.sms.business.message": {
         "type": "Project",
         "dependencies": {
+          "DayByDay.Assistant.Business.OpenAi": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
           "DayByDay.Models.Sms": "[1.0.0, )",

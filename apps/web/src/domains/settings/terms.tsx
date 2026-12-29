@@ -5,7 +5,7 @@ export function TermsOfService() {
       <div>
         <h2 id="terms-title">Terms of service</h2>
         <p>
-          Last updated December 28, 2026. These terms apply to this DayByDay installation. By
+          Last updated December 29, 2026. These terms apply to this DayByDay installation. By
           signing in, you accept them. If you do not accept them, do not use it.
         </p>
       </div>
@@ -41,8 +41,11 @@ export function TermsOfService() {
       </ul>
       <h3>Text messages</h3>
       <p>
-        Where this installation offers them, text only people who agreed to it in writing, and only
-        about an appointment or a task that you share with them. Do not use them for marketing, for
+        Where this installation offers them, text people only about a task or an event of yours. A
+        message to another person is yours: it carries your first and last name, and you alone
+        answer for it. Text people who agreed to it in writing. If the installation also lets you
+        text somebody who did not agree, that is your responsibility too: be able to say where you
+        found the number, and stop when they ask. Do not use text messages for marketing, for
         personal chat or in an emergency. A text message can arrive late or not at all, and the
         phone companies may charge you and the other person for it.
       </p>
@@ -53,8 +56,8 @@ export function TermsOfService() {
       </p>
       <h3>Automatic suggestions</h3>
       <p>
-        Email sorting and assistants use artificial intelligence and can be wrong. Check dates,
-        links and requests for payment before you act on them.
+        Email sorting, the reading of replies by text and assistants use artificial intelligence and
+        can be wrong. Check dates, links and requests for payment before you act on them.
       </p>
       <h3>Availability and responsibility</h3>
       <p>

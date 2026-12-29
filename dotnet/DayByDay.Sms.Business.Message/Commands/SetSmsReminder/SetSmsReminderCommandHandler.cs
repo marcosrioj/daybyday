@@ -135,7 +135,7 @@ internal sealed class SetSmsReminderCommandHandler(
         await db.SaveChangesAsync(ct);
         if (await SmsThreads.Find(db, item, null, ct) is { } thread)
         {
-            await routes.End(db, new(Conversation: thread.Id), SmsStates.Cancelled, "reminder_off", ct);
+            await routes.Cancel(db, new(Conversation: thread.Id), SmsStates.Cancelled, "reminder_off", ct);
         }
     }
 

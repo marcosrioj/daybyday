@@ -1,73 +1,51 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using DayByDay.Models.Sms.Constants;
 
 namespace DayByDay.Sms.Business.Message.BusinessRules;
 
-// Reads one text message as at most one command. The word comes first, the code second and nothing else is a command. What
-// follows ASK or REPLY is text for a person: it is never read again, not even when it looks like a command.
-internal static class ReplyRules
+// The few texts that mean one thing by themselves: DONE, SNOOZE 30 and CONFIRM, and in French FAIT, RAPPEL 30 and CONFIRMER.
+// Capitals, accents and punctuation make no difference. Any other text is somebody's own words.
+internal static partial class ReplyRules
 {
     public const string Done = "DONE";
     public const string Snooze = "SNOOZE";
     public const string Confirm = "CONFIRM";
-    public const string Ask = "ASK";
-    public const string Reply = "REPLY";
 
-    // The French words mean the same as the English ones.
-    private static readonly Dictionary<string, string> Words = new(StringComparer.Ordinal)
-    {
-        [Done] = Done,
-        ["FAIT"] = Done,
-        [Snooze] = Snooze,
-        ["RAPPEL"] = Snooze,
-        [Confirm] = Confirm,
-        ["CONFIRMER"] = Confirm,
-        [Ask] = Ask,
-        ["QUESTION"] = Ask,
-        [Reply] = Reply,
-        ["REPONDRE"] = Reply,
-    };
+    // Minutes is set for SNOOZE only. It is 0 when something else stands behind the word, or a number outside the limits. Such
+    // a text is still for DayByDay and for no person.
+    public sealed record Command(string Word, int Minutes = 0);
 
-    // Text is what follows the code, and Minutes is set for SNOOZE only.
-    public sealed record Command(string Word, string Code, string Text, int Minutes);
+    [GeneratedRegex(
+        @"\A(?:SNOOZE|RAPPEL)(?: ([0-9]{1,4})(?: MIN| MINUTES?)?)?\z",
+        RegexOptions.CultureInvariant
+    )]
+    private static partial Regex Later();
 
-    // Null when the message is not exactly one command.
+    // Null when the message is not exactly one of them.
     public static Command? Read(string? text)
     {
-        var rest = (text ?? "").Trim();
-        if (Next(ref rest) is not { } first || !Words.TryGetValue(ControlRules.Fold(first), out var word))
+        var words = ControlRules.Fold(text ?? "");
+        if (words is "DONE" or "FAIT")
+        {
+            return new(Done);
+        }
+        if (words is "CONFIRM" or "CONFIRMER")
+        {
+            return new(Confirm);
+        }
+        if (words.Split(' ')[0] is not ("SNOOZE" or "RAPPEL"))
         {
             return null;
         }
-        if (Next(ref rest) is not { } second || CodeRules.Read(second) is not { } code)
-        {
-            return null;
-        }
-        switch (word)
-        {
-            case Ask or Reply:
-                return rest.Length is > 0 and <= SmsLimits.MaxText ? new(word, code, rest, 0) : null;
-            case Snooze:
-                return
-                    int.TryParse(rest, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes)
-                    && minutes is >= SmsLimits.MinSnooze and <= SmsLimits.MaxSnooze
-                    ? new(word, code, "", minutes)
-                    : null;
-            default:
-                return rest.Length == 0 ? new(word, code, "", 0) : null;
-        }
+        var later = Later().Match(words);
+        var minutes =
+            !later.Success ? 0
+            : later.Groups[1] is { Success: true } number
+                ? int.Parse(number.ValueSpan, CultureInfo.InvariantCulture)
+            : SmsLimits.UsualSnooze;
+        return new(Snooze, IsSnooze(minutes) ? minutes : 0);
     }
 
-    // Takes the first word off the text.
-    private static string? Next(ref string text)
-    {
-        if (text.Length == 0)
-        {
-            return null;
-        }
-        var end = text.AsSpan().IndexOfAny(" \n\t");
-        var word = end < 0 ? text : text[..end];
-        text = end < 0 ? "" : text[end..].TrimStart();
-        return word;
-    }
+    public static bool IsSnooze(int? minutes) => minutes is >= SmsLimits.MinSnooze and <= SmsLimits.MaxSnooze;
 }

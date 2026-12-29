@@ -18,12 +18,12 @@ namespace DayByDay.Sms.Business.Message.Compose;
 // that is sent all come from here, so what a person approves is what goes out.
 internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDigest digest, TimeProvider clock)
 {
-    // Everything that one message to a participant is made of. Once names the draft or the point in the conversation that
-    // the message is for, so that one approval sends one message.
+    // Everything that one message to a participant is made of. Permission says what allows it. Own says that it holds the
+    // words of the user and speaks of no appointment, because the person did not agree to messages about one. Once names
+    // the draft or the point in the conversation that the message is for, so that one approval sends one message.
     public sealed record Letter(
         SmsItem Item,
         ParticipantEntry Participant,
-        string Name,
         string Number,
         string Text,
         bool IncludeTitle,
@@ -33,6 +33,8 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
         string Sender,
         TimeZoneInfo Zone,
         bool Introduced,
+        Permission Permission,
+        bool Own,
         string Once,
         string? Problem
     )
@@ -76,10 +78,13 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
         var number = key.OpenNumber(participant.Id, participant.Number);
         var sender = phone == null ? "" : key.OpenSender(phone.Id, phone.SenderName);
         var zone = LocalTime.Find(phone?.Zone) ?? TimeZoneInfo.Utc;
+        var permission =
+            route == null
+                ? Permission.Missing
+                : await store.Permission(db, route.Line, participant.Digest, ct);
         return new(
             item,
             participant,
-            key.OpenName(participant.Id, participant.Name),
             number,
             text,
             includeTitle,
@@ -89,34 +94,37 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
             sender,
             zone,
             route != null && await store.Introduced(db, route.Line, participant.Digest, ct),
+            permission,
+            // The user reads these words before they take the responsibility for them.
+            permission == Permission.Responsibility
+                || (permission != Permission.Consent && policy.ResponsibilityOn),
             once,
-            await Problem(db, item, participant, thread, phone, route, sender, number, ct)
+            await Problem(db, item, participant, thread, phone, route, sender, number, permission, ct)
         );
     }
 
-    public static string Render(Letter letter, string code) =>
-        letter.Invites
+    public static string Render(Letter letter) =>
+        letter.Invites && !letter.Own
             ? WordingRules.Invitation(
                 letter.Item,
                 letter.Zone,
                 letter.Sender,
                 letter.Text,
-                code,
                 letter.IncludeTitle,
+                !letter.Introduced,
                 letter.Participant.Language
             )
             : WordingRules.Message(
                 letter.Sender,
                 letter.Text,
-                code,
-                letter.Thread?.ConfirmedUtc != null,
+                letter.Invites && letter.IncludeTitle ? letter.Item.Title : null,
                 !letter.Introduced,
                 letter.Participant.Language
             );
 
     public SmsPreviewResultDto Preview(Letter letter)
     {
-        var text = Render(letter, CodeRules.Placeholder);
+        var text = Render(letter);
         var size = SegmentRules.Measure(text);
         var prices = policy.Prices;
         return new(
@@ -128,7 +136,13 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
             prices.Currency,
             CostRules.Message(size.Segments, prices),
             Approval(letter, text),
-            letter.Problem ?? (size.Segments > SmsLimits.MaxSegments ? "too_long" : null)
+            letter.Problem
+                ?? (
+                    size.Segments > SmsLimits.MaxSegments ? "too_long"
+                    // There is no appointment that the message could be about without words of the user.
+                    : letter.Own && letter.Text.Length == 0 ? "no_text"
+                    : null
+                )
         );
     }
 
@@ -160,6 +174,7 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
         SmsStore.Route? route,
         string sender,
         string number,
+        Permission permission,
         CancellationToken ct
     )
     {
@@ -176,7 +191,7 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
         {
             return "no_phone";
         }
-        if (sender.Length == 0)
+        if (!SenderRules.IsFull(sender))
         {
             return "no_sender";
         }
@@ -184,7 +199,12 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
         {
             return "choose_occurrence";
         }
-        if (thread is { State: ConversationEntry.Closed } || thread?.ExpiresUtc <= now || Over(item, now))
+        // A conversation that began goes on for as long as it is open, also after the appointment or the task.
+        if (
+            thread is { State: ConversationEntry.Closed }
+            || thread?.ExpiresUtc <= now
+            || (thread?.IntroducedUtc == null && Over(item, now))
+        )
         {
             return "closed";
         }
@@ -200,19 +220,32 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
         {
             return "opted_out";
         }
-        if (!await store.Consented(db, route.Line, participant.Digest, SmsPurposes.Appointments, ct))
+        if (!ConsentRules.Allows(permission))
         {
-            return "no_consent";
+            return permission == Permission.Declined ? "declined" : "no_consent";
         }
         var use = thread?.IntroducedUtc == null ? SmsPolicy.Appointments : SmsPolicy.Replies;
-        return policy.Allows(use) && policy.Covers(use) ? null : "not_enabled";
+        if (!policy.Allows(use) || !policy.Covers(use))
+        {
+            return "not_enabled";
+        }
+        if (permission == Permission.Consent)
+        {
+            return null;
+        }
+        return !policy.ResponsibilityOn ? "not_enabled"
+            // Someone who never agreed is not written to again and again.
+            : await store.Unanswered(db, participant.Digest, ct) >= SmsLimits.MaxUnanswered ? "unanswered"
+            : null;
     }
 
-    // How long a message about an item is worth sending: until it is over, and at most a day.
-    public static DateTimeOffset Useful(SmsItem item, DateTimeOffset now)
+    // How long a letter is worth sending: at most a day, and an invitation only until the appointment is over.
+    public static DateTimeOffset Useful(Letter letter, DateTimeOffset now)
     {
         var day = now.AddDays(1);
-        return (item.EndUtc ?? item.StartUtc) is { } end && end < day ? end : day;
+        return letter.Invites && (letter.Item.EndUtc ?? letter.Item.StartUtc) is { } end && end < day
+            ? end
+            : day;
     }
 
     // A letter goes out only as the person approved it, and only when nothing keeps it back. Without the approval, or with
@@ -247,7 +280,7 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
     public static ApiErrorException Blocked(string reason) =>
         new("sms_blocked", 409) { Details = new Dictionary<string, object?> { ["reason"] = reason } };
 
-    // An appointment in the past is not confirmed or asked about any more.
+    // Nobody is invited to an appointment in the past.
     private static bool Over(SmsItem item, DateTimeOffset now) =>
         item.Completed
         || (item.EndUtc ?? item.StartUtc) is { } end && end < now

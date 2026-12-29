@@ -25,12 +25,15 @@ public static class Variables
     public const string GmailServiceAccount = "ENV_GMAIL_SERVICE_ACCOUNT";
     public const string OpenAiModel = "ENV_OPENAI_MODEL";
     public const string OpenAiReasoning = "ENV_OPENAI_REASONING";
+    public const string OpenAiSmsModel = "ENV_OPENAI_SMS_MODEL";
+    public const string OpenAiSmsReasoning = "ENV_OPENAI_SMS_REASONING";
     public const string SmsMode = "ENV_SMS_MODE";
     public const string SmsStop = "ENV_SMS_STOP";
     public const string SmsLiveReminders = "ENV_SMS_LIVE_REMINDERS";
     public const string SmsLiveActions = "ENV_SMS_LIVE_ACTIONS";
     public const string SmsLiveParticipants = "ENV_SMS_LIVE_PARTICIPANTS";
     public const string SmsLiveReplies = "ENV_SMS_LIVE_REPLIES";
+    public const string SmsLiveResponsibility = "ENV_SMS_LIVE_RESPONSIBILITY";
     public const string SmsVerifyService = "ENV_SMS_VERIFY_SERVICE";
     public const string SmsCountries = "ENV_SMS_COUNTRIES";
     public const string SmsUseCases = "ENV_SMS_USE_CASES";
@@ -45,9 +48,11 @@ public static class Variables
     public const string SmsRecipientDaily = "ENV_SMS_RECIPIENT_DAILY";
     public const string SmsVerifyDaily = "ENV_SMS_VERIFY_DAILY";
     public const string SmsValidMinutes = "ENV_SMS_VALID_MINUTES";
-    public const string SmsCodeHours = "ENV_SMS_CODE_HOURS";
     public const string SmsKeepDays = "ENV_SMS_KEEP_DAYS";
     public const string SmsQuarantineDays = "ENV_SMS_QUARANTINE_DAYS";
+
+    // A reasoning level that leaves the choice to the model, where an empty one means something else.
+    public const string ModelDecides = "default";
 
     public const string SignupGroup = "Sign-up";
     public const string LimitsGroup = "User limits";
@@ -227,6 +232,22 @@ public static class Variables
             Choices: ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
         ),
         new(
+            OpenAiSmsModel,
+            OpenAiGroup,
+            VariableKind.Name,
+            "",
+            "The OpenAI model that reads text messages for the people who turn that on. Empty means the model that sorts email.",
+            Pattern: "[A-Za-z0-9._:-]{1,128}"
+        ),
+        new(
+            OpenAiSmsReasoning,
+            OpenAiGroup,
+            VariableKind.Choice,
+            "",
+            "How much the model reasons about each text message. Empty means the level for email, and default lets the model decide.",
+            Choices: ["", ModelDecides, "none", "minimal", "low", "medium", "high", "xhigh", "max"]
+        ),
+        new(
             SmsMode,
             SmsGroup,
             VariableKind.Choice,
@@ -260,7 +281,7 @@ public static class Variables
             SmsGroup,
             VariableKind.Flag,
             "0",
-            "In live mode, sends invitations and messages to participants who gave written consent."
+            "In live mode, sends invitations and messages to participants. Each one needs their written consent, unless the user takes the responsibility."
         ),
         new(
             SmsLiveReplies,
@@ -268,6 +289,13 @@ public static class Variables
             VariableKind.Flag,
             "0",
             "In live mode, sends a participant the answer that the owner texts back. When off, the answer waits as a draft."
+        ),
+        new(
+            SmsLiveResponsibility,
+            SmsGroup,
+            VariableKind.Flag,
+            "0",
+            "In live mode, a user may take the responsibility for texting people who did not agree. The provider asks for consent and can block the number or the account."
         ),
         new(
             SmsVerifyService,
@@ -391,15 +419,6 @@ public static class Variables
             "How long the provider may try to deliver a message, in minutes (5 to 600).",
             5,
             600
-        ),
-        new(
-            SmsCodeHours,
-            SmsGroup,
-            VariableKind.Count,
-            "72",
-            "How long a reply code works, in hours (1 to 336).",
-            1,
-            336
         ),
         new(
             SmsKeepDays,

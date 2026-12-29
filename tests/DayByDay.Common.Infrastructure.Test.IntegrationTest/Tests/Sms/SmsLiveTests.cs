@@ -3,6 +3,7 @@ using DayByDay.Models.Sms.Constants;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Sms.Business.Message;
 using DayByDay.Sms.Business.Message.Abstractions;
+using DayByDay.Sms.Business.Message.Persistence;
 using DayByDay.Sms.Common.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -21,17 +22,17 @@ public sealed class SmsLiveTests(PlanningDatabase database)
     private const string Sam = "+15145550220";
     private static readonly DateTimeOffset Tomorrow = SmsHarness.Morning.AddHours(28);
 
-    private static async Task<(SmsOwner Ana, Guid Sam, Guid Thread)> Invited(SmsHarness app)
+    private static async Task<(SmsOwner Ana, Guid Sam, Guid Thread)> Invited(SmsHarness app, string text = "")
     {
         var ana = await app.LiveOwner(Ana);
         var sam = await ana.Friend("Sam Guest", Sam);
-        var sent = await ana.Invite(await ana.Event("Private title", Tomorrow), sam);
+        var sent = await ana.Invite(await ana.Event("Private title", Tomorrow), sam, text);
         return (ana, sam, sent.ThreadId);
     }
 
     private static async Task<(string, string?)> State(SmsOwner owner, string number = Sam)
     {
-        var letter = (await owner.Last(number)).Letter;
+        var letter = (await owner.Last(number));
         return (letter.State, letter.Reason);
     }
 
@@ -59,7 +60,7 @@ public sealed class SmsLiveTests(PlanningDatabase database)
             (Service, FakeTwilio.Service, Sam),
             (request.Form["From"], request.Form["MessagingServiceSid"], request.Form["To"])
         );
-        Assert.Equal((await ana.Last(Sam)).Letter.Text, request.Form["Body"]);
+        Assert.Equal((await ana.Last(Sam)).Text, request.Form["Body"]);
         Assert.Equal("14400", request.Form["ValidityPeriod"]);
         Assert.Matches(
             $@"\Ahttps://machine\.example\.test/api/sms/status/[0-9a-f]{{32}}\z",
@@ -93,22 +94,22 @@ public sealed class SmsLiveTests(PlanningDatabase database)
         await app.Report(message, "delivered");
         Assert.Equal((SmsStates.Delivered, null), await State(ana));
 
-        await app.Receive(Sam, $"ASK {(await ana.Last(Sam)).Code} Could we do 3 pm?");
+        await app.Receive(Sam, "Could we do 3 pm?");
         await app.Tick();
         var notice = app.Twilio.Outbound.Last();
         Assert.Equal((Ana, Service), (notice.To, notice.From));
-        await app.Receive(Ana, $"REPLY {(await ana.Last(Ana)).Code} 3 pm works.");
+        await app.Receive(Ana, "3 pm works.");
         await app.Tick();
         var answer = app.Twilio.Outbound.Last();
         Assert.Equal((Sam, Service), (answer.To, answer.From));
-        Assert.StartsWith("Ana Sample: 3 pm works.", answer.Body);
+        Assert.Equal("Ana Sample: 3 pm works.", answer.Body);
         // Each leg has a delivery of its own.
         await app.Report(answer, "undelivered", 30003);
         Assert.Equal((SmsStates.Failed, "unreachable"), await State(ana));
         Assert.Equal((SmsStates.Accepted, null), await State(ana, Ana));
         Assert.True((await ana.Thread(thread)).Thread.NeedsReview);
         var delivery = await ana.Do(service =>
-            service.Delivery((ana.Last(Sam).GetAwaiter().GetResult()).Letter.Id, default)
+            service.Delivery(ana.Last(Sam).GetAwaiter().GetResult().Id, default)
         );
         var attempt = Assert.Single(delivery.Attempts);
         Assert.Equal(["accepted", "undelivered"], attempt.Transitions.Select(item => item.Status));
@@ -427,26 +428,53 @@ public sealed class SmsLiveTests(PlanningDatabase database)
         await using var app = await SmsHarness.StartLive(database);
         var (ana, _, thread) = await Invited(app);
         await app.Tick();
-        var code = (await ana.Last(Sam)).Code;
         var sid = FakeTwilio.NewSid();
         await using var second = app.Another();
         await Task.WhenAll(
-            app.Receive(Sam, $"ASK {code} Which gate?", sid: sid),
-            second.Receive(Sam, $"ASK {code} Which gate?", sid: sid),
-            app.Receive(Sam, $"ASK {code} Which gate?", sid: sid)
+            app.Receive(Sam, "Which gate?", sid: sid),
+            second.Receive(Sam, "Which gate?", sid: sid),
+            app.Receive(Sam, "Which gate?", sid: sid)
         );
-        // Another message with the same code, because the person pressed send twice.
-        await app.Receive(Sam, $"ASK {code} Which gate?");
         await Task.WhenAll(app.Tick(), second.Tick());
         await app.Tick();
-        Assert.Equal(1, (await ana.Thread(thread)).Messages.Count(item => item.Kind == MessageEntry.Ask));
-        Assert.Equal("used_code", Assert.Single(await ana.Reviews()).Reason);
+        Assert.Equal(1, (await ana.Thread(thread)).Messages.Count(item => item.Kind == MessageEntry.Answer));
         Assert.Single(app.Twilio.Outbound, message => message.To == Ana);
         await using var db = app.Db(ana.Id);
-        Assert.Equal(2, await db.Receipts.CountAsync());
+        Assert.Equal(1, await db.Receipts.CountAsync());
     }
 
     // ---- limits and costs ----
+
+    // Two requests that count at the same time can both find no row. The one that comes second is not over the limit.
+    [PlanningFact]
+    public async Task CountingAtTheSameTimeRefusesOnlyWhatIsOverTheLimit()
+    {
+        await using var app = await SmsHarness.Start(database);
+        const int Limit = 6;
+        for (var round = 0; round < 40; round++)
+        {
+            var subject = $"subject {round}";
+            var taken = await Task.WhenAll(
+                Enumerable
+                    .Range(0, Limit + 2)
+                    .Select(_ =>
+                        Task.Run(() =>
+                            app.Machine<SmsLedger, bool>(ledger =>
+                                ledger.Take(
+                                    "test",
+                                    subject,
+                                    SmsLedger.Day,
+                                    Limit,
+                                    SmsHarness.Morning,
+                                    default
+                                )
+                            )
+                        )
+                    )
+            );
+            Assert.Equal(Limit, taken.Count(allowed => allowed));
+        }
+    }
 
     [PlanningFact]
     public async Task TheBudgetHoldsMessagesAndNeverAnAnswerToAnOptOut()
@@ -479,7 +507,8 @@ public sealed class SmsLiveTests(PlanningDatabase database)
     public async Task ThePriceOfTheProviderTakesThePlaceOfTheEstimateOnce()
     {
         await using var app = await SmsHarness.StartLive(database);
-        var (ana, _, _) = await Invited(app);
+        // Long enough for two segments.
+        var (ana, _, _) = await Invited(app, "Please bring the form and be there ten minutes before");
         await app.Tick();
         var message = Assert.Single(app.Twilio.Outbound);
         await app.Report(message, "delivered");
@@ -540,7 +569,7 @@ public sealed class SmsLiveTests(PlanningDatabase database)
         await using var app = await SmsHarness.Start(database, SmsModes.Live);
         app.Settings[Variables.SmsVerifyService] = FakeTwilio.Verify;
         var ana = await app.LiveOwner(Ana);
-        Assert.Equal(new(false, false, false, false), (await ana.Status()).Features);
+        Assert.Equal(new(false, false, false, false, false), (await ana.Status()).Features);
         var sam = await ana.Friend("Sam Guest", Sam);
         var visit = await ana.Event("Lunch", Tomorrow);
         var draft = await ana.Do(service =>
@@ -553,9 +582,9 @@ public sealed class SmsLiveTests(PlanningDatabase database)
         Assert.Single(app.Twilio.Outbound);
 
         // The question reaches the owner. The answer waits as a draft, because replies are still off.
-        await app.Receive(Sam, $"ASK {(await ana.Last(Sam)).Code} Which gate?");
+        await app.Receive(Sam, "Which gate?");
         await app.Tick();
-        await app.Receive(Ana, $"REPLY {(await ana.Last(Ana)).Code} Gate 4");
+        await app.Receive(Ana, "Gate 4");
         await app.Tick();
         var thread = await ana.Thread(draft.ThreadId);
         var answer = thread.Messages.Last();
@@ -578,7 +607,7 @@ public sealed class SmsLiveTests(PlanningDatabase database)
         await ana.Remind(ConversationEntry.Event, visit);
         app.Settings[Variables.SmsLiveReminders] = "1";
         await app.Pass(TimeSpan.FromHours(27));
-        Assert.DoesNotContain("SNOOZE", (await ana.Last(Ana)).Letter.Text);
+        Assert.DoesNotContain("SNOOZE", (await ana.Last(Ana)).Text);
         Assert.StartsWith("DayByDay reminder:", app.Twilio.Outbound.Last().Body);
     }
 
@@ -751,10 +780,11 @@ public sealed class SmsLiveTests(PlanningDatabase database)
     }
 
     [PlanningFact]
-    public async Task APictureIsNotForwardedAndIsLeftForTheOwner()
+    public async Task APictureIsNeitherOpenedNorPassedOnAndTheOwnerLearnsThatItCame()
     {
         await using var app = await SmsHarness.StartLive(database);
-        var (ana, _, _) = await Invited(app);
+        var (ana, _, thread) = await Invited(app);
+        await ana.Reads();
         await app.Tick();
         await app.Receive(Sam, "", change: fields =>
         {
@@ -762,8 +792,21 @@ public sealed class SmsLiveTests(PlanningDatabase database)
             fields["MediaUrl0"] = "https://api.twilio.com/2010-04-01/Accounts/AC1/Messages/MM1/Media/ME1";
         });
         await app.Tick();
-        Assert.Equal("file", Assert.Single(await ana.Reviews()).Reason);
-        Assert.Single(app.Twilio.Outbound);
+        Assert.Equal(["file"], await ana.Reasons());
+        Assert.Equal("", (await ana.Thread(thread)).Messages.Single(item => item.Reason == "file").Text);
+        var notice = app.Twilio.Outbound.Last();
+        Assert.Equal(Ana, notice.To);
+        Assert.Equal(
+            "DayByDay: Sam Guest wrote about Tue, Dec 29, 2:00 pm. Reply with your answer, or open DayByDay."
+                + " Reply STOP to opt out.",
+            notice.Body
+        );
         Assert.DoesNotContain(app.Twilio.Requests, request => request.Path.Contains("Media"));
+        // One of the owner does nothing, also when it has words. OpenAI sees neither of them.
+        await app.Receive(Ana, "This is the gate", change: fields => fields["NumMedia"] = "1");
+        await app.Tick();
+        Assert.Equal("file", Assert.Single(await ana.Reviews()).Reason);
+        Assert.Single(app.Twilio.Outbound, message => message.To == Sam);
+        Assert.Empty(app.OpenAi.Prompts);
     }
 }

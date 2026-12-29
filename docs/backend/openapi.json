@@ -13806,7 +13806,7 @@
           }
         }
       },
-      "OpenAiStatusDto": {
+      "OpenAiModelDto": {
         "required": [
           "ready",
           "problem",
@@ -13835,6 +13835,21 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "OpenAiStatusDto": {
+        "required": [
+          "mail",
+          "sms"
+        ],
+        "type": "object",
+        "properties": {
+          "mail": {
+            "$ref": "#/components/schemas/OpenAiModelDto"
+          },
+          "sms": {
+            "$ref": "#/components/schemas/OpenAiModelDto"
           }
         }
       },
@@ -14989,7 +15004,8 @@
           "reminders",
           "actions",
           "participants",
-          "replies"
+          "replies",
+          "responsibility"
         ],
         "type": "object",
         "properties": {
@@ -15003,6 +15019,9 @@
             "type": "boolean"
           },
           "replies": {
+            "type": "boolean"
+          },
+          "responsibility": {
             "type": "boolean"
           }
         }
@@ -15383,6 +15402,8 @@
           "maskedNumber",
           "language",
           "consented",
+          "responsible",
+          "declined",
           "suppressed",
           "consent",
           "version"
@@ -15403,6 +15424,12 @@
             "type": "string"
           },
           "consented": {
+            "type": "boolean"
+          },
+          "responsible": {
+            "type": "boolean"
+          },
+          "declined": {
             "type": "boolean"
           },
           "suppressed": {
@@ -15430,20 +15457,22 @@
       },
       "SmsParticipantRequestDto": {
         "required": [
-          "name",
           "number",
           "language"
         ],
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string"
-          },
           "number": {
             "type": "string"
           },
           "language": {
             "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15464,7 +15493,10 @@
             "format": "int32"
           },
           "name": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "language": {
             "type": "string"
@@ -15491,6 +15523,8 @@
           "commands",
           "forwarding",
           "previews",
+          "reading",
+          "responsibleSinceUtc",
           "paused",
           "suppressed",
           "version"
@@ -15538,6 +15572,16 @@
           },
           "previews": {
             "type": "boolean"
+          },
+          "reading": {
+            "type": "boolean"
+          },
+          "responsibleSinceUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           },
           "paused": {
             "type": "boolean"
@@ -15856,6 +15900,8 @@
           "commands",
           "forwarding",
           "previews",
+          "reading",
+          "responsibility",
           "paused",
           "noticeVersion"
         ],
@@ -15902,6 +15948,12 @@
             "type": "boolean"
           },
           "previews": {
+            "type": "boolean"
+          },
+          "reading": {
+            "type": "boolean"
+          },
+          "responsibility": {
             "type": "boolean"
           },
           "paused": {

@@ -13,8 +13,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Compose;
 
-// Adds a message, its code and the order to send it. The caller saves all of them in one transaction, so an order never
-// exists without its message and a message is never sent without its order.
+// Adds a message and the order to send it. The caller saves both in one transaction, so an order never exists without its
+// message and a message is never sent without its order.
 internal sealed class SmsOutbox(
     SmsStore store,
     SmsPolicy policy,
@@ -38,27 +38,6 @@ internal sealed class SmsOutbox(
         DateTimeOffset ExpiresUtc
     );
 
-    // A code that this number never gave out for this user. Digests are compared, because codes are not kept.
-    public async Task<string> Code(SmsDbContext db, SmsStore.Route route, CancellationToken ct)
-    {
-        for (var attempt = 0; attempt < 20; attempt++)
-        {
-            var code = CodeRules.Create();
-            var found = store.Code(code);
-            if (
-                !await db.Codes.AnyAsync(
-                    row => row.AssignmentId == route.Assignment.Id && row.Digest == found,
-                    ct
-                )
-                && !db.Codes.Local.Any(row => row.AssignmentId == route.Assignment.Id && row.Digest == found)
-            )
-            {
-                return code;
-            }
-        }
-        throw new ApiErrorException("sms_code_unavailable", 503);
-    }
-
     // Draft is the saved draft that becomes this message, or null for a new one.
     public MessageEntry Add(
         SmsDbContext db,
@@ -67,7 +46,6 @@ internal sealed class SmsOutbox(
         ConversationEntry? thread,
         Order order,
         string text,
-        (string Code, string Action)? code,
         MessageEntry? draft = null
     )
     {
@@ -99,7 +77,6 @@ internal sealed class SmsOutbox(
         message.State = SmsStates.Pending;
         message.Reason = null;
         Write(message, key, text);
-        var recipient = store.Digest(order.Recipient);
         db.Dispatches.Add(
             new()
             {
@@ -111,7 +88,7 @@ internal sealed class SmsOutbox(
                 Provider = route.Line.Provider,
                 AssignmentId = route.Assignment.Id,
                 Recipient = key.SealRecipient(message.Id, order.Recipient),
-                Destination = recipient,
+                Destination = store.Digest(order.Recipient),
                 Facts = order.Use == SmsPolicy.Control ? "" : thread?.Facts ?? "",
                 State = DispatchEntry.Queued,
                 NotBeforeUtc = order.NotBeforeUtc,
@@ -119,28 +96,6 @@ internal sealed class SmsOutbox(
                 CreatedUtc = now,
             }
         );
-        if (code is { } reference && thread != null)
-        {
-            var until = now + policy.CodeLife;
-            db.Codes.Add(
-                new()
-                {
-                    Id = Guid.NewGuid(),
-                    UserId = db.UserScope,
-                    AssignmentId = route.Assignment.Id,
-                    Digest = store.Code(reference.Code),
-                    Sender = recipient,
-                    Role = order.Leg,
-                    Action = reference.Action,
-                    ConversationId = thread.Id,
-                    MessageId = message.Id,
-                    ItemVersion = thread.ItemVersion,
-                    Facts = thread.Facts,
-                    ExpiresUtc = until < thread.ExpiresUtc ? until : thread.ExpiresUtc,
-                    CreatedUtc = now,
-                }
-            );
-        }
         return message;
     }
 
@@ -204,19 +159,17 @@ internal sealed class SmsOutbox(
     }
 
     // Sends an approved letter to its participant. Key names it, so that one approval sends it once.
-    public async Task<MessageEntry> Send(
+    public MessageEntry Send(
         SmsDbContext db,
         UserKey key,
         SmsStore.Route route,
         ConversationEntry thread,
         SmsComposer.Letter letter,
         string orderKey,
-        MessageEntry? draft,
-        CancellationToken ct
+        MessageEntry? draft = null
     )
     {
         var now = clock.GetUtcNow();
-        var code = await Code(db, route, ct);
         var message = Add(
             db,
             key,
@@ -230,10 +183,9 @@ internal sealed class SmsOutbox(
                 SmsPurposes.Appointments,
                 letter.Use,
                 now,
-                SmsComposer.Useful(letter.Item, now)
+                SmsComposer.Useful(letter, now)
             ),
-            SmsComposer.Render(letter, code),
-            (code, CodeEntry.Invite),
+            SmsComposer.Render(letter),
             draft
         );
         // The question that waited for an answer has one now.
@@ -277,7 +229,7 @@ internal sealed class SmsOutbox(
             thread,
             found.item.State,
             new(
-                (await SmsCodes.Hide(store, db, [text], CodeRules.Placeholder, ct))[0],
+                text,
                 PhoneRules.Mask(key.OpenRecipient(found.row.Id, found.row.Recipient)),
                 size.Units,
                 found.item.Segments,

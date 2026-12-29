@@ -11,7 +11,7 @@ internal static class SmsLocks
     private const long Attempt = 7443103;
     private const long Spending = 7443104;
 
-    // The conversations, codes and messages of one user.
+    // The conversations and messages of one user.
     public static Task LockUser(this SmsDbContext db, CancellationToken ct) =>
         db.AcquireLock(User, db.UserScope, ct);
 

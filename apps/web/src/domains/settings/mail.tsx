@@ -321,7 +321,7 @@ export function MailSettings() {
                 under Variables.
               </p>
             )}
-            {openai.data?.ready === false && (
+            {openai.data?.mail.ready === false && (
               <p role="status">
                 Email sorting is not available right now, because OpenAI is not set up on this
                 installation.

@@ -36,6 +36,8 @@ internal sealed class GetSmsStatusQueryHandler(
                 : await db.Phones.AsNoTracking().SingleOrDefaultAsync(row => row.RevokedUtc == null, ct);
         var suppressed =
             phone != null && route != null && await store.Suppressed(db, route.Line, phone.Digest, ct);
+        var responsibleSince =
+            phone == null || route == null ? null : await store.ResponsibleSince(db, route.Line, ct);
         var loose = await db.Messages.CountAsync(row => row.ConversationId == null && row.NeedsReview, ct);
         return new(
             policy.Mode,
@@ -46,12 +48,13 @@ internal sealed class GetSmsStatusQueryHandler(
                 policy.RemindersOn && policy.Covers(SmsPolicy.Reminders),
                 policy.ActionsOn,
                 policy.ParticipantsOn && policy.Covers(SmsPolicy.Appointments),
-                policy.RepliesOn && policy.Covers(SmsPolicy.Replies)
+                policy.RepliesOn && policy.Covers(SmsPolicy.Replies),
+                policy.ResponsibilityOn
             ),
             route == null
                 ? null
                 : new(route.Line.Phone, route.Line.Label, route.Assignment.SuspendedUtc != null),
-            key == null || phone == null ? null : SmsViews.Phone(key, phone, suppressed),
+            key == null || phone == null ? null : SmsViews.Phone(key, phone, responsibleSince, suppressed),
             key == null || earlier == null
                 ? null
                 : PhoneRules.Mask(key.OpenPhone(earlier.Id, earlier.Number)),

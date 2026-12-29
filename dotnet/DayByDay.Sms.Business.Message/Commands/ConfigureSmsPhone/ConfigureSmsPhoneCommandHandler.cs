@@ -6,6 +6,7 @@ using DayByDay.Security.Common.Domain;
 using DayByDay.Sms.Business.Message.BusinessRules;
 using DayByDay.Sms.Business.Message.Compose;
 using DayByDay.Sms.Business.Message.Persistence;
+using DayByDay.Sms.Business.Message.Provider;
 using DayByDay.Sms.Business.Message.Recording;
 using DayByDay.Sms.Common.Persistence.DbContext;
 using DayByDay.Sms.Common.Persistence.Encryption;
@@ -16,9 +17,13 @@ using Microsoft.EntityFrameworkCore;
 namespace DayByDay.Sms.Business.Message.Commands.ConfigureSmsPhone;
 
 // Saves how and when the phone gets messages. Each of the four choices is a consent of its own, with a record when it is
-// given and when it ends. A choice that ends cancels what it had allowed, and what still waits is written again.
+// given and when it ends. A choice that ends cancels what it had allowed, and what still waits is written again. Whether
+// OpenAI reads replies is a plain setting, because it allows no message.
+// It also saves what messages to other people need: the user's first and last name and, for people who did not agree, the
+// responsibility of the user, which is a record of its own.
 internal sealed class ConfigureSmsPhoneCommandHandler(
     SmsStore store,
+    SmsPolicy policy,
     SmsRoutes routes,
     SmsRewording rewording,
     SmsOutbox outbox,
@@ -39,11 +44,7 @@ internal sealed class ConfigureSmsPhoneCommandHandler(
         {
             throw Rejected("leadMinutes", $"Use 0 to {SmsLimits.MaxLead} minutes.");
         }
-        var sender = SegmentRules.Clean(request.SenderName);
-        if (sender.Length > SmsLimits.MaxSender || sender.Contains('\n'))
-        {
-            throw Rejected("senderName", $"Use one line of at most {SmsLimits.MaxSender} characters.");
-        }
+        var sender = SenderRules.Read(request.SenderName);
 
         var now = clock.GetUtcNow();
         var key = await store.Key(ct);
@@ -56,7 +57,8 @@ internal sealed class ConfigureSmsPhoneCommandHandler(
             throw ApiErrorException.Conflict;
         }
         var route = await store.Current(db, ct) ?? throw new ApiErrorException("sms_number_required", 409);
-        var before = Describe(phone, key.OpenSender(phone.Id, phone.SenderName));
+        var responsible = await store.ResponsibleSince(db, route.Line, ct) != null;
+        var before = Describe(phone, key.OpenSender(phone.Id, phone.SenderName), responsible);
         (string Purpose, bool Was, bool Now)[] choices =
         [
             (SmsPurposes.Reminders, phone.Reminders, request.Reminders),
@@ -73,7 +75,19 @@ internal sealed class ConfigureSmsPhoneCommandHandler(
                 throw new ApiErrorException("sms_opted_out", 409);
             }
         }
-        foreach (var (purpose, was, chosen) in choices)
+        if (request.Responsibility && !responsible)
+        {
+            SmsConsents.CheckNotice(request.NoticeVersion);
+            if (!policy.ResponsibilityOn)
+            {
+                throw new ApiErrorException("sms_responsibility_off", 409);
+            }
+        }
+        foreach (
+            var (purpose, was, chosen) in choices.Append(
+                (SmsPurposes.Responsibility, responsible, request.Responsibility)
+            )
+        )
         {
             if (was != chosen)
             {
@@ -90,6 +104,7 @@ internal sealed class ConfigureSmsPhoneCommandHandler(
         phone.Commands = request.Commands;
         phone.Forwarding = request.Forwarding;
         phone.Previews = request.Previews;
+        phone.Reading = request.Reading;
         phone.PausedUtc = request.Paused ? phone.PausedUtc ?? now : null;
         phone.Version++;
         phone.UpdatedUtc = now;
@@ -102,7 +117,7 @@ internal sealed class ConfigureSmsPhoneCommandHandler(
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.CheckUtc, now), ct);
         await transaction.CommitAsync(ct);
 
-        var after = Describe(phone, sender);
+        var after = Describe(phone, sender, request.Responsibility);
         await history.Record(
             "sms_settings_update",
             SmsHistory.Settings,
@@ -151,9 +166,6 @@ internal sealed class ConfigureSmsPhoneCommandHandler(
                         ct
                     );
                     break;
-                case SmsPurposes.Commands:
-                    await routes.Revoke(db, scope, ct);
-                    break;
             }
         }
     }
@@ -193,18 +205,20 @@ internal sealed class ConfigureSmsPhoneCommandHandler(
         await db.SaveChangesAsync(ct);
     }
 
-    private static Dictionary<string, string?> Describe(PhoneEntry phone, string sender) =>
+    private static Dictionary<string, string?> Describe(PhoneEntry phone, string sender, bool responsible) =>
         new()
         {
             ["Time zone"] = phone.Zone,
             ["Quiet hours"] = $"{ClockRules.Write(phone.QuietFrom)} to {ClockRules.Write(phone.QuietTo)}",
             ["Lead time"] = $"{phone.LeadMinutes} minutes",
             ["Time for a date"] = ClockRules.Write(phone.DayMinute),
-            ["Sender name"] = sender,
+            ["Your first and last name"] = sender,
             ["Reminders"] = OnOff(phone.Reminders),
             ["Replies that do something"] = OnOff(phone.Commands),
             ["Forwarded answers"] = OnOff(phone.Forwarding),
             ["Titles and names"] = OnOff(phone.Previews),
+            ["OpenAI reads the replies"] = OnOff(phone.Reading),
+            ["Responsibility for people who did not agree"] = OnOff(responsible),
             ["Paused"] = OnOff(phone.PausedUtc != null),
         };
 

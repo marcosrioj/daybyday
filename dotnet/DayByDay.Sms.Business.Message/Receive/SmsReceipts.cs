@@ -1,6 +1,7 @@
 using DayByDay.Models.Sms.Constants;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Sms.Business.Message.BusinessRules;
+using DayByDay.Sms.Business.Message.Compose;
 using DayByDay.Sms.Business.Message.Items;
 using DayByDay.Sms.Business.Message.Persistence;
 using DayByDay.Sms.Business.Message.Provider;
@@ -11,30 +12,45 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Receive;
 
-// What every kind of reply shares: opening the message that waits, finding the one conversation it certainly belongs to,
-// and keeping it encrypted with the key of the user. The caller holds the lock of the user and saves.
+// What every kind of reply shares: opening the message that waits, looking again whether the owner may answer the
+// conversation, and keeping the message encrypted with the key of the user. The caller holds the lock of the user and saves.
 internal sealed class SmsReceipts(
     SmsStore store,
     SmsItems items,
     SmsPolicy policy,
-    SmsLedger ledger,
+    SmsNotices notices,
     IFileVault vault,
-    ILookupDigest digest,
     TimeProvider clock
 )
 {
-    // After this many wrong codes in an hour no code of that phone is looked at.
-    private const int WrongCodesPerHour = 10;
-    private const string WrongCode = "wrong_code";
-    private static readonly TimeSpan Hour = TimeSpan.FromHours(1);
+    // Who found out what the words mean, in the place of the assistant that writes a message.
+    private const string Reader = "OpenAI";
 
-    public sealed record Letter(ReceiptEntry Receipt, SmsPayload Payload, UserKey Key)
+    public sealed record Letter(ReceiptEntry Receipt, SmsPayload Payload, UserKey Key);
+
+    // The conversation that the owner answers, with its item, their phone and the number. Same says that the item is still
+    // what the last message told.
+    public sealed record Match(
+        ConversationEntry Thread,
+        SmsItem Item,
+        bool Same,
+        PhoneEntry Phone,
+        SmsStore.Route Route
+    );
+
+    // One worker at a time looks at a message, because finding out what it means can take a while and cost money.
+    public async Task<bool> Claim(SmsDbContext db, Guid id, CancellationToken ct)
     {
-        public ReplyRules.Command? Command => ReplyRules.Read(Payload.Text);
+        var now = clock.GetUtcNow();
+        return await db
+                .Receipts.Where(row =>
+                    row.Id == id && row.State == ReceiptEntry.Waiting && row.NextAttemptUtc <= now
+                )
+                .ExecuteUpdateAsync(
+                    set => set.SetProperty(row => row.NextAttemptUtc, now + RetryRules.Claim),
+                    ct
+                ) == 1;
     }
-
-    // The code, the conversation, the item and the number that a message certainly belongs to.
-    public sealed record Match(CodeEntry Code, ConversationEntry Thread, SmsItem Item, SmsStore.Route Route);
 
     // Null when another worker finished it.
     public async Task<Letter?> Open(SmsDbContext db, Guid id, CancellationToken ct)
@@ -48,111 +64,42 @@ internal sealed class SmsReceipts(
             : new(receipt, SmsPayload.Open(vault, receipt.Id, receipt.Payload!), await store.Key(ct));
     }
 
-    // Exactly one conversation, or the reason why there is none. Every condition of a code is checked here: the number and
-    // its present user, the phone that wrote, the role, the kind of answer, the time, the conversation and what the item
-    // says now. The code alone never decides.
+    // What the owner answers, or the reason why their text does nothing. Everything that allows it is read again here,
+    // because it can change while the text waits or is read.
     public async Task<(Match? Match, string? Problem)> Find(
         SmsDbContext db,
         Letter letter,
-        string role,
-        string action,
+        SmsTarget target,
         CancellationToken ct
     )
     {
-        var now = clock.GetUtcNow();
-        var receipt = letter.Receipt;
-        var subject = SmsDigests.Subject(digest, receipt.Sender);
-        if (await SmsLedger.Count(db, WrongCode, subject, Hour, now, ct) >= WrongCodesPerHour)
+        var phone = await store.Phone(db, ct);
+        if (phone == null || phone.Digest != letter.Receipt.Sender)
         {
-            return (null, "too_many_codes");
-        }
-        var found = store.Code(letter.Command!.Code);
-        var code = await db.Codes.SingleOrDefaultAsync(
-            row => row.AssignmentId == receipt.AssignmentId && row.Digest == found,
-            ct
-        );
-        if (
-            code == null
-            || code.Sender != receipt.Sender
-            || code.Role != role
-            || code.Action != action
-            || code.RevokedUtc != null
-        )
-        {
-            await ledger.Take(WrongCode, subject, Hour, WrongCodesPerHour, now, ct);
-            return (null, WrongCode);
-        }
-        if (code.UsedUtc != null)
-        {
-            return (null, "used_code");
-        }
-        if (code.ExpiresUtc <= now)
-        {
-            return (null, "expired_code");
+            return (null, "phone_changed");
         }
         var route = await store.Current(db, ct);
         if (
             route == null
-            || route.Assignment.Id != code.AssignmentId
+            || route.Assignment.Id != letter.Receipt.AssignmentId
             || route.Assignment.SuspendedUtc != null
             || route.Line.Status != LineEntry.Active
         )
         {
             return (null, "number_changed");
         }
-        var thread = await db.Conversations.SingleAsync(row => row.Id == code.ConversationId, ct);
-        if (thread.State != ConversationEntry.Open || thread.ExpiresUtc <= now)
+        if (!await notices.Commands(db, route, phone, ct))
+        {
+            return (null, "commands_off");
+        }
+        var thread = await db.Conversations.SingleOrDefaultAsync(row => row.Id == target.ThreadId, ct);
+        if (thread is not { State: ConversationEntry.Open } || thread.ExpiresUtc <= clock.GetUtcNow())
         {
             return (null, "closed");
         }
-        var item = await items.Find(thread.ItemKind, thread.ItemId, ct);
-        return item == null ? (null, "item_removed")
-            : items.Facts(item) != code.Facts ? (null, "item_changed")
-            : (new(code, thread, item, route), null);
-    }
-
-    // Why a reply of the owner does nothing, or null: it needs their connected phone and their consent to commands.
-    public async Task<string?> OwnerProblem(SmsDbContext db, Letter letter, Match match, CancellationToken ct)
-    {
-        var phone = await store.Phone(db, ct);
-        return phone == null || phone.Digest != letter.Receipt.Sender ? "phone_changed"
-            : !phone.Commands
-            || !await store.Consented(db, match.Route.Line, phone.Digest, SmsPurposes.Commands, ct)
-                ? "commands_off"
-            : null;
-    }
-
-    // The participant of the conversation, when the message is from them and they still agree to messages.
-    public async Task<(ParticipantEntry? Participant, string? Problem)> Guest(
-        SmsDbContext db,
-        Letter letter,
-        Match match,
-        CancellationToken ct
-    )
-    {
-        var participant = await db.Participants.SingleOrDefaultAsync(
-            row => row.Id == match.Thread.ParticipantId && row.RemovedUtc == null,
-            ct
-        );
-        return participant == null || participant.Digest != letter.Receipt.Sender ? (null, "phone_changed")
-            : !policy.ParticipantsOn ? (null, "not_enabled")
-            : !await store.Consented(db, match.Route.Line, participant.Digest, SmsPurposes.Appointments, ct)
-                ? (null, "no_consent")
-            : (participant, null);
-    }
-
-    // Uses the code up. False when it was used or revoked in the meantime.
-    public async Task<bool> Use(SmsDbContext db, Letter letter, Match match, CancellationToken ct)
-    {
-        var now = clock.GetUtcNow();
-        return await db
-                .Codes.Where(row => row.Id == match.Code.Id && row.UsedUtc == null && row.RevokedUtc == null)
-                .ExecuteUpdateAsync(
-                    set =>
-                        set.SetProperty(row => row.UsedUtc, now)
-                            .SetProperty(row => row.UsedBy, letter.Receipt.Id),
-                    ct
-                ) == 1;
+        return await items.Find(thread.ItemKind, thread.ItemId, ct) is { } item
+            ? (new(thread, item, items.Facts(item) == thread.Facts, phone, route), null)
+            : (null, "item_removed");
     }
 
     // Keeps the message with the key of the user and finishes the receipt, whose own copy of the text ends here.
@@ -163,7 +110,8 @@ internal sealed class SmsReceipts(
         string leg,
         ConversationEntry? thread,
         Guid? participant,
-        string? review = null
+        string? review = null,
+        bool read = false
     )
     {
         var now = clock.GetUtcNow();
@@ -186,6 +134,7 @@ internal sealed class SmsReceipts(
             Currency = prices.Currency,
             EstimateMicros = letter.Receipt.Segments * prices.Inbound,
             Source = store.Source,
+            Agent = read ? Reader : null,
             NeedsReview = review != null,
             Version = 1,
             CreatedUtc = letter.Receipt.CreatedUtc,
@@ -205,9 +154,15 @@ internal sealed class SmsReceipts(
         return message;
     }
 
-    // Nothing is done and nothing is passed on. The owner reads the message in the review list, without a conversation,
-    // because which one it belongs to would be a guess.
-    public async Task Review(SmsDbContext db, Letter letter, string reason, CancellationToken ct)
+    // Nothing is done and nothing is passed on. The message waits for the owner, in its conversation when that is certain and
+    // else by itself. An owner who wrote it on their own phone expects something, so their phone is told.
+    public async Task Review(
+        SmsDbContext db,
+        Letter letter,
+        string reason,
+        ConversationEntry? thread,
+        CancellationToken ct
+    )
     {
         var phone = await store.Phone(db, ct);
         var owner = phone?.Digest == letter.Receipt.Sender;
@@ -222,9 +177,27 @@ internal sealed class SmsReceipts(
             letter,
             MessageEntry.Unmatched,
             owner ? MessageEntry.Owner : MessageEntry.Participant,
-            null,
+            thread,
             participant,
             reason
         );
+        if (thread != null)
+        {
+            thread.NeedsReview = true;
+        }
+        if (owner)
+        {
+            await notices.Answer(
+                db,
+                letter,
+                await store.Current(db, ct),
+                phone!,
+                thread,
+                // They may have asked in other words for no more messages.
+                (introduce, _) =>
+                    WordingRules.Nothing(introduce || ControlRules.Read(letter.Payload.Text).Clear),
+                ct
+            );
+        }
     }
 }

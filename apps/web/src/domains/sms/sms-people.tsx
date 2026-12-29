@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, Plus, ScrollText, Trash2 } from "lucide-react";
+import { Pencil, ScrollText, Trash2 } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
@@ -9,53 +9,53 @@ import type { SmsConsent, SmsParticipant, SmsStatus } from "../../shared/types/c
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
 import { CopyButton } from "../../shared/ui/copy-row";
 import { Field } from "../../shared/ui/form-fields";
+import { ListPagination, useListPage, usePageSize } from "../../shared/ui/pagination";
 import { stillReviewing } from "../settings/settings-route";
 import { noticeVersion, participantNotice } from "./sms-notice";
-import { methodText } from "./sms-text";
+import { methodText, personName } from "./sms-text";
 import { after, smsSettingsPath } from "./use-sms";
 
 const root = [...smsSettingsPath, "people"];
 
-// Another person has to agree in writing before the first message, and their own STOP ends that at once.
-function agreement({ consented, suppressed }: SmsParticipant): [string, string] {
-  if (suppressed) return ["Opted out", "badge red"];
-  return consented ? ["Agreed", "badge green"] : ["No consent yet", "badge amber"];
+// What allows a message to another person: their own agreement in writing, or the responsibility that the user took for
+// texting people without it. Their own no ends both.
+function permission(person: SmsParticipant): [string, string] {
+  if (person.suppressed) return ["Opted out", "badge red"];
+  if (person.consented) return ["Agreed", "badge green"];
+  if (person.declined) return ["Wants no texts", "badge red"];
+  return person.responsible
+    ? ["Your responsibility", "badge blue"]
+    : ["No consent yet", "badge amber"];
 }
 
-function PersonForm({
-  person,
-  simulated,
-  close,
-}: {
-  person?: SmsParticipant;
-  simulated: boolean;
-  close: () => void;
-}) {
+function PersonForm({ person, close }: { person: SmsParticipant; close: () => void }) {
   const { api, write, busy, error } = useWrite();
-  const [name, setName] = useState(person?.name ?? "");
+  const [name, setName] = useState(person.name);
   const [number, setNumber] = useState("");
-  const [language, setLanguage] = useState(person?.language ?? "en");
+  const [language, setLanguage] = useState(person.language);
   function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    void write(async () => {
-      if (person)
-        await api.updateSmsParticipant(person.id, {
+    void write(
+      () =>
+        api.updateSmsParticipant(person.id, {
           version: person.version,
           name,
           language,
           number: number.trim() || null,
-        });
-      else await api.createSmsParticipant({ name, number, language });
-    }, close);
+        }),
+      close,
+    );
   }
   return (
-    <Dialog title={person ? "Edit " + person.name : "Add a person"} close={close}>
+    <Dialog title={"Edit " + personName(person)} close={close}>
       <form className="stack field-form" onSubmit={save} autoComplete="off">
-        <Field label="Name" description="Only you see this name.">
+        <Field
+          label="Name (optional)"
+          description="Only you see this name. Without one, the end of the number stands for the person."
+        >
           <input
             data-focus
-            required
             maxLength={60}
             value={name}
             disabled={busy}
@@ -63,37 +63,20 @@ function PersonForm({
           />
         </Field>
         <Field
-          label={person ? "New mobile number" : "Mobile number"}
-          description={
-            person
-              ? "Leave this empty to keep the present number. Another number needs a new consent, and messages that wait for the earlier one are cancelled."
-              : "A Canadian mobile number with its area code."
-          }
+          label="New mobile number"
+          description="Leave this empty to keep the present number. A consent does not follow to another number, and messages that wait for the earlier one are cancelled."
         >
           <input
             type="tel"
             inputMode="tel"
-            required={!person}
             maxLength={32}
             value={number}
             disabled={busy}
-            placeholder={person?.maskedNumber ?? (simulated ? "+1 604 555 0120" : "+1")}
+            placeholder={person.maskedNumber}
             onChange={(event) => setNumber(event.target.value)}
           />
         </Field>
-        <Field
-          label="Language of the messages"
-          description="DayByDay writes its own words in this language: the greeting, the codes and how to stop. Your text stays as you write it."
-        >
-          <select
-            value={language}
-            disabled={busy}
-            onChange={(event) => setLanguage(event.target.value)}
-          >
-            <option value="en">English</option>
-            <option value="fr">French</option>
-          </select>
-        </Field>
+        <LanguageField value={language} change={setLanguage} disabled={busy} />
         {error && <p role="alert">{error}</p>}
         <div className="actions">
           <button className="primary" type="submit" disabled={busy}>
@@ -108,10 +91,32 @@ function PersonForm({
   );
 }
 
-const consentWords = ({ granted, method }: SmsConsent) =>
-  (granted ? "Agreed " : "Withdrawn ") + methodText(method);
+export function LanguageField({
+  value,
+  change,
+  disabled,
+}: {
+  value: string;
+  change: (value: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <Field
+      label="Language of the messages"
+      description="The fixed words are written in this language: how to answer and how to stop. Your text stays as you write it."
+    >
+      <select value={value} disabled={disabled} onChange={(event) => change(event.target.value)}>
+        <option value="en">English</option>
+        <option value="fr">French</option>
+      </select>
+    </Field>
+  );
+}
 
-// Every record that was made for this person. None is changed or deleted, because they prove why a message was allowed.
+const recordWords = ({ granted, method }: SmsConsent) =>
+  (granted ? "Agreed " : "Ended ") + methodText(method);
+
+// Every record that was made for this person. None is changed or deleted, because they show why a message was allowed.
 function ConsentHistory({ person }: { person: SmsParticipant }) {
   const { api } = useSession();
   const { stamp } = useLocale();
@@ -128,7 +133,7 @@ function ConsentHistory({ person }: { person: SmsParticipant }) {
             {records.data.map((record) => (
               <li key={record.id}>
                 <div>
-                  <strong>{consentWords(record)}</strong>
+                  <strong>{recordWords(record)}</strong>
                   <time dateTime={record.obtainedUtc}>{stamp(record.obtainedUtc)}</time>
                   {record.evidence && <small>{record.evidence}</small>}
                   <small>
@@ -146,30 +151,37 @@ function ConsentHistory({ person }: { person: SmsParticipant }) {
   );
 }
 
-// Keeps how a person agreed, or that they withdrew. DayByDay cannot see the paper or the email, so it asks where it is.
-function ConsentDialog({
+type Happened = "agreed" | "ended";
+
+// Keeps how a person agreed or that they want no more texts. DayByDay cannot see the paper or the email, so it asks where
+// it is.
+export function ConsentDialog({
   person,
-  sender,
+  status,
   close,
 }: {
   person: SmsParticipant;
-  sender: string;
+  status: SmsStatus;
   close: () => void;
 }) {
   const { api, write, busy, error } = useWrite();
   const { zone } = useLocale();
-  // Someone who agreed is not asked anything, so that a look at the records cannot end their consent.
-  const [granted, setGranted] = useState(person.consented ? null : !person.suppressed);
+  // Someone who agreed is not asked anything, so that a look at the records cannot end that.
+  const [what, setWhat] = useState<Happened | null>(
+    person.consented ? null : person.suppressed ? "ended" : "agreed",
+  );
+  const granted = what === "agreed";
+  const name = personName(person);
   const [method, setMethod] = useState("form");
   const [obtained, setObtained] = useState(() =>
     local(new Date().toISOString(), zone).toPlainDateTime().toString({ smallestUnit: "minute" }),
   );
   const [evidence, setEvidence] = useState("");
   const [confirmed, setConfirmed] = useState(false);
-  const notice = participantNotice(sender, person.language);
+  const notice = participantNotice(status.phone?.senderName ?? "", person.language);
   function save(event: FormEvent) {
     event.preventDefault();
-    if (busy || granted === null) return;
+    if (busy || !what) return;
     void write(() => {
       const [day, time] = obtained.split("T");
       return api.recordSmsConsent(person.id, {
@@ -182,12 +194,17 @@ function ConsentDialog({
     }, close);
   }
   return (
-    <Dialog title={"Consent of " + person.name} close={close}>
+    <Dialog title={"Consent of " + name} close={close}>
       <div className="stack">
         {person.suppressed && (
           <p role="alert">
             This person texted STOP. They have to text START to the service number themselves, and
             then agree again in writing. Nobody else can do that for them.
+          </p>
+        )}
+        {person.declined && !person.suppressed && (
+          <p role="status">
+            This person wanted no more texts. Only their own new agreement in writing counts now.
           </p>
         )}
         <form className="stack field-form" onSubmit={save} autoComplete="off">
@@ -196,18 +213,18 @@ function ConsentDialog({
             description="Record what the person did, on the day they did it."
           >
             <select
-              value={granted === null ? "" : granted ? "granted" : "withdrawn"}
+              value={what ?? ""}
               disabled={busy}
               onChange={(event) => {
-                setGranted(event.target.value === "granted");
+                setWhat(event.target.value as Happened);
                 setMethod("form");
               }}
             >
-              {granted === null && <option value="">Choose to add a record</option>}
-              <option value="granted" disabled={person.suppressed}>
+              {!what && <option value="">Choose to add a record</option>}
+              <option value="agreed" disabled={person.suppressed}>
                 They agreed in writing
               </option>
-              <option value="withdrawn">They no longer agree</option>
+              <option value="ended">They want no more texts</option>
             </select>
           </Field>
           {granted && (
@@ -221,7 +238,7 @@ function ConsentDialog({
               <CopyButton label="words" value={notice} showLabel />
             </figure>
           )}
-          {granted !== null && (
+          {what && (
             <>
               <div className="grid">
                 <Field
@@ -279,7 +296,7 @@ function ConsentDialog({
                 onChange={(event) => setConfirmed(event.target.checked)}
               />
               <span>
-                {person.name} agreed to these words, and I keep the original
+                {name} agreed to these words, and I keep the original
                 <small>
                   A number in your contacts, or a question they once asked, is not consent.
                 </small>
@@ -291,7 +308,7 @@ function ConsentDialog({
             <button
               className="primary"
               type="submit"
-              disabled={busy || granted === null || (granted && (!confirmed || person.suppressed))}
+              disabled={busy || !what || (granted && (!confirmed || person.suppressed))}
             >
               Save record
             </button>
@@ -306,66 +323,59 @@ function ConsentDialog({
   );
 }
 
-// The people this user may text about shared tasks and events. The messages themselves are written on the task or event.
+// Everyone the user texted. The list fills itself, because a message needs a number and nothing else. It is where a name, a
+// consent or a removal is kept.
 export function SmsPeople({ status }: { status: SmsStatus }) {
   const { path, navigate } = useRoute();
   const { stamp } = useLocale();
   const { api, write, busy, error } = useWrite();
+  const preference = usePageSize("people");
+  const list = useListPage(status.participants, "", preference.size);
   const [id, step] = after(root, path);
   const person = status.participants.find((item) => item.id === id);
   const close = () => navigate(smsSettingsPath, true);
-  const simulated = status.mode === "simulation";
   function remove(target: SmsParticipant) {
     if (busy || !stillReviewing(...root, target.id, "remove")) return;
     close();
     void write(() => api.removeSmsParticipant(target.id));
   }
   return (
-    <section className="panel stack" aria-label="People you text">
-      <div className="between">
-        <div>
-          <h2>People you text</h2>
-          <p>
-            For the people who share an appointment or a task with you. Each one agrees in writing
-            first. Then open a task or an event and choose Text a person.
-          </p>
-        </div>
-        <button disabled={busy || !status.phone} onClick={() => navigate([...root, "new"])}>
-          <Plus aria-hidden />
-          Add a person
-        </button>
+    <section className="panel stack" aria-label="People you text" ref={list.target} tabIndex={-1}>
+      <div>
+        <h2>People you text</h2>
+        <p>
+          You add nobody here. Open a task or an event, choose Text a person and type the number.
+          DayByDay keeps it, so that an answer finds its conversation and a STOP is respected.
+          {!status.features.responsibility && " Each person has to agree in writing first."}
+        </p>
       </div>
       {!status.features.participants && (
         <ContextHint>
-          This installation does not send messages to other people yet. An admin turns that on. You
-          can already prepare your list.
+          This installation does not send messages to other people yet. An admin turns that on.
         </ContextHint>
-      )}
-      {status.phone && !status.phone.senderName && status.participants.length > 0 && (
-        <p role="status">
-          Write your name for messages to other people above, so that they know who writes to them.
-        </p>
       )}
       {status.participants.length ? (
         <ul className="failure-list sms-people" aria-label="People">
-          {status.participants.map((item) => {
-            const [text, badge] = agreement(item);
+          {list.rows.map((item) => {
+            const [text, badge] = permission(item);
+            const name = personName(item);
             return (
               <li key={item.id}>
                 <div>
                   <div className="sms-name">
-                    <h3>{item.name}</h3>
+                    <h3>{name}</h3>
                     <span className={badge}>{text}</span>
                   </div>
                   <small>
-                    {item.maskedNumber} · {item.language === "fr" ? "French" : "English"}
+                    {item.name && item.maskedNumber + " · "}
+                    {item.language === "fr" ? "French" : "English"}
                     {item.consent &&
-                      ` · ${consentWords(item.consent)} on ${stamp(item.consent.obtainedUtc)}`}
+                      ` · ${recordWords(item.consent)} on ${stamp(item.consent.obtainedUtc)}`}
                   </small>
                 </div>
                 <div className="actions">
                   <button
-                    aria-label={"Consent of " + item.name}
+                    aria-label={"Consent of " + name}
                     disabled={busy}
                     onClick={() => navigate([...root, item.id, "consent"])}
                   >
@@ -373,7 +383,7 @@ export function SmsPeople({ status }: { status: SmsStatus }) {
                     Consent
                   </button>
                   <button
-                    aria-label={"Edit " + item.name}
+                    aria-label={"Edit " + name}
                     disabled={busy}
                     onClick={() => navigate([...root, item.id])}
                   >
@@ -382,7 +392,7 @@ export function SmsPeople({ status }: { status: SmsStatus }) {
                   </button>
                   <button
                     className="danger"
-                    aria-label={"Remove " + item.name}
+                    aria-label={"Remove " + name}
                     disabled={busy}
                     onClick={() => navigate([...root, item.id, "remove"])}
                   >
@@ -397,25 +407,25 @@ export function SmsPeople({ status }: { status: SmsStatus }) {
       ) : (
         <p>{status.phone ? "Nobody is here yet." : "Connect your own phone first."}</p>
       )}
+      <ListPagination
+        label="People pages"
+        page={list.page}
+        count={list.rows.length}
+        total={status.participants.length}
+        preference={preference}
+        change={list.change}
+      />
       {error && <p role="alert">{error}</p>}
-      {id === "new" && !step && status.phone && <PersonForm simulated={simulated} close={close} />}
-      {person && !step && (
-        <PersonForm key={person.id} person={person} simulated={simulated} close={close} />
-      )}
+      {person && !step && <PersonForm key={person.id} person={person} close={close} />}
       {person && step === "consent" && (
-        <ConsentDialog
-          key={person.id}
-          person={person}
-          sender={status.phone?.senderName ?? ""}
-          close={close}
-        />
+        <ConsentDialog key={person.id} person={person} status={status} close={close} />
       )}
       {person && step === "remove" && (
-        <Dialog title={"Remove " + person.name} close={close}>
+        <Dialog title={"Remove " + personName(person)} close={close}>
           <p>
             Messages that wait are cancelled and their conversations close. You can still read them
-            until they are deleted. The records of consent stay. If you add {person.name} again,
-            they have to agree again.
+            until they are deleted. The records stay. A consent does not come back when you text the
+            number again, and a STOP still holds.
           </p>
           <div className="actions mt-5">
             <button data-focus onClick={close}>

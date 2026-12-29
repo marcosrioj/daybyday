@@ -28,7 +28,6 @@ internal sealed class ConversationEntryConfiguration : IEntityTypeConfiguration<
         builder.Property(row => row.Title).HasColumnName("title").HasColumnType("text");
         builder.Property(row => row.StartUtc).HasColumnName("start_utc");
         builder.Property(row => row.ItemDate).HasColumnName("item_date");
-        builder.Property(row => row.ItemVersion).HasColumnName("item_version").HasMaxLength(32);
         builder.Property(row => row.Facts).HasColumnName("facts").HasMaxLength(64);
         builder.Property(row => row.State).HasColumnName("state").HasMaxLength(16);
         builder.Property(row => row.ConfirmedUtc).HasColumnName("confirmed_utc");

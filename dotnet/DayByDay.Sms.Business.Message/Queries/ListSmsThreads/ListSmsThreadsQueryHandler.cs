@@ -67,7 +67,6 @@ internal sealed class ListSmsThreadsQueryHandler(SmsStore store, SmsViews views)
         );
     }
 
-    // Only what the caller is shown is searched, so that no search confirms a guessed code.
     private async Task<ConversationEntry[]> Search(
         SmsDbContext db,
         UserKey key,
@@ -81,11 +80,8 @@ internal sealed class ListSmsThreadsQueryHandler(SmsStore store, SmsViews views)
         {
             return [];
         }
-        var names = await db.Participants.AsNoTracking().Where(row => row.Name != "").ToArrayAsync(ct);
-        var people = names
-            .Where(row => Has(key.OpenName(row.Id, row.Name)))
-            .Select(row => row.Id)
-            .ToHashSet();
+        var names = await db.Participants.AsNoTracking().Where(row => row.Number != "").ToArrayAsync(ct);
+        var people = names.Where(row => Has(SmsViews.Label(key, row))).Select(row => row.Id).ToHashSet();
         var ids = rows.Select(row => row.Id).ToArray();
         var texts = await db
             .Messages.Where(row => row.ConversationId != null && ids.Contains(row.ConversationId.Value))
@@ -98,8 +94,10 @@ internal sealed class ListSmsThreadsQueryHandler(SmsStore store, SmsViews views)
             })
             .Take(MaxSearchedTexts)
             .ToArrayAsync(ct);
-        var shown = await views.Show(db, [.. texts.Select(row => key.OpenBody(row.Id, row.Body))], ct);
-        var said = texts.Where((_, index) => Has(shown[index])).Select(row => row.Thread).ToHashSet();
+        var said = texts
+            .Where(row => Has(key.OpenBody(row.Id, row.Body)))
+            .Select(row => row.Thread)
+            .ToHashSet();
         return
         [
             .. rows.Where(row =>

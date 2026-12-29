@@ -67,7 +67,12 @@ internal sealed class AcceptSmsCommandHandler(
                 .SingleOrDefaultAsync(row => row.LineId == line.Id && row.EndedUtc == null, ct);
             var owner =
                 assignment != null && await IsOwner(db, assignment.UserId, message.Provider, sender, ct);
-            var (control, clear) = Control(message, owner);
+            var (control, clear) = Control(message);
+            // The owner can write "do not text me, call me" to a person who waits for their answer.
+            if (clear && owner && await IsAsked(db, assignment!.UserId, ct))
+            {
+                (control, clear) = (null, false);
+            }
             await Suppress(db, line, sender, control, clear, now, ct);
 
             var problem =
@@ -78,13 +83,13 @@ internal sealed class AcceptSmsCommandHandler(
                 : policy.Provider != message.Provider ? "disabled"
                 : !allowed ? "too_many"
                 : null;
-            // The person may still answer the earlier user of this number, so without a code of the present one nobody
-            // reads the text.
+            // The person may still answer the earlier user of this number. Nobody reads the text until the present user
+            // wrote to them too, which is long after that, because a number waits before somebody else gets it.
             var certain =
                 problem == null
                 && (
-                    !await WroteBefore(db, assignment!, sender, ct)
-                    || await HasCode(db, assignment!, sender, message.Text, now, ct)
+                    !await Wrote(db, assignment!, sender, before: true, ct)
+                    || await Wrote(db, assignment!, sender, before: false, ct)
                 );
             if (!certain && control == null)
             {
@@ -138,18 +143,22 @@ internal sealed class AcceptSmsCommandHandler(
         return true;
     }
 
-    // The provider's word comes first. What follows REPLY from the owner is for a participant and withdraws nothing.
-    private static (string? Control, bool Clear) Control(InboundSms message, bool owner)
-    {
-        if (message.Control != null)
-        {
-            return (message.Control, false);
-        }
-        var read = ControlRules.Read(message.Text);
-        return read.Clear && owner && ReplyRules.Read(message.Text) is { Word: ReplyRules.Reply }
-            ? (null, false)
-            : read;
-    }
+    // The provider's word comes first. Clear says that it was asked in other words than one of the known ones.
+    private static (string? Control, bool Clear) Control(InboundSms message) =>
+        message.Control != null ? (message.Control, false) : ControlRules.Read(message.Text);
+
+    // Whether another person wrote to the user and waits for an answer.
+    private static Task<bool> IsAsked(SmsDbContext db, Guid user, CancellationToken ct) =>
+        db
+            .Conversations.IgnoreQueryFilters()
+            .AnyAsync(
+                row =>
+                    row.UserId == user
+                    && row.Kind == ConversationEntry.Guest
+                    && row.State == ConversationEntry.Open
+                    && row.NeedsReview,
+                ct
+            );
 
     private static async Task Suppress(
         SmsDbContext db,
@@ -215,45 +224,21 @@ internal sealed class AcceptSmsCommandHandler(
             .Participants.IgnoreQueryFilters()
             .AnyAsync(row => row.UserId == user && row.Digest == sender && row.RemovedUtc == null, ct);
 
-    private static Task<bool> WroteBefore(
+    // Whether the number wrote to this phone for its present user, or for one before them.
+    private static Task<bool> Wrote(
         SmsDbContext db,
         AssignmentEntry assignment,
         string sender,
+        bool before,
         CancellationToken ct
     ) =>
         db.Contacts.AnyAsync(
             row =>
                 row.LineId == assignment.LineId
-                && row.Generation < assignment.Generation
-                && row.Recipient == sender,
+                && row.Recipient == sender
+                && (
+                    before ? row.Generation < assignment.Generation : row.Generation == assignment.Generation
+                ),
             ct
         );
-
-    private async Task<bool> HasCode(
-        SmsDbContext db,
-        AssignmentEntry assignment,
-        string sender,
-        string text,
-        DateTimeOffset now,
-        CancellationToken ct
-    )
-    {
-        if (ReplyRules.Read(text) is not { } command)
-        {
-            return false;
-        }
-        var code = SmsDigests.Code(digest, command.Code);
-        return await db
-            .Codes.IgnoreQueryFilters()
-            .AnyAsync(
-                row =>
-                    row.AssignmentId == assignment.Id
-                    && row.Digest == code
-                    && row.Sender == sender
-                    && row.UsedUtc == null
-                    && row.RevokedUtc == null
-                    && row.ExpiresUtc > now,
-                ct
-            );
-    }
 }

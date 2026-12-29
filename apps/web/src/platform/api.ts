@@ -253,8 +253,6 @@ export function message(error: unknown) {
         return "The provider could not text this number. Check that it is a mobile phone that receives texts.";
       case "sms_verification_ended":
         return "This code is no longer valid. Ask for a new one.";
-      case "sms_code_unavailable":
-        return "DayByDay could not prepare this message. Try again.";
       case "sms_simulation_only":
         return "This works only while text messages are simulated.";
       case "sms_number_required":
@@ -269,14 +267,16 @@ export function message(error: unknown) {
         return "To change your number, sign out, sign in again and connect the new number within 10 minutes.";
       case "sms_opted_out":
         return "This phone opted out by text. It has to text START to the service number first. Then you can choose again.";
+      case "sms_responsibility_off":
+        return "This installation does not let you text people who did not agree. An admin can turn that on.";
       case "sms_participant_missing":
         return "This person is no longer in your list. Refresh the page.";
       case "sms_participant_exists":
         return "This number already belongs to someone in your list, or is your own.";
       case "sms_participant_limit":
-        return "Your list of people is full. Remove someone to add another one.";
+        return "Your list of people is full. Remove someone under Settings → Integrations → SMS first.";
       case "sms_own_number":
-        return "This is your own number. Add the number of the other person.";
+        return "This is your own number. Type the number of the other person.";
       case "sms_item_missing":
         return "This task or event no longer exists.";
       case "sms_occurrence_required":
@@ -848,6 +848,7 @@ export function client(
       ),
     // Shows a message as it would be sent. It saves and sends nothing.
     previewSms: (draft: SmsPreviewRequest) => send<SmsPreview>("sms/preview", draft),
+    // Answers with the person who has this number, and keeps the number when it is new.
     createSmsParticipant: (draft: Schema["SmsParticipantRequestDto"]) =>
       send<string>("sms/participants", draft),
     updateSmsParticipant: (id: string, draft: Schema["SmsParticipantUpdateRequestDto"]) =>
@@ -916,12 +917,15 @@ export function client(
       send<Schema["SmsSendResultDto"]>("sms/drafts/" + encodeURIComponent(id) + "/send", {
         approval,
       } satisfies Schema["SmsSendRequestDto"]),
-    runSms: () => send<boolean>("sms/run", undefined, "POST"),
+    // OpenAI may read what arrived, and each text can wait 45 seconds for it.
+    runSms: () => send<boolean>("sms/run", undefined, "POST", AbortSignal.timeout(120000)),
     simulateSms: (text: string, participantId: string | null) =>
-      send<boolean>("sms/simulation/inbound", {
-        text,
-        participantId,
-      } satisfies Schema["SmsSimulationRequestDto"]),
+      send<boolean>(
+        "sms/simulation/inbound",
+        { text, participantId } satisfies Schema["SmsSimulationRequestDto"],
+        "POST",
+        AbortSignal.timeout(120000),
+      ),
     adminSms: () => send<SmsAdmin>("admin/sms"),
     createSmsLine: (draft: Schema["SmsLineRequestDto"]) => send<string>("admin/sms/lines", draft),
     updateSmsLine: (id: string, draft: Schema["SmsLineUpdateRequestDto"]) =>

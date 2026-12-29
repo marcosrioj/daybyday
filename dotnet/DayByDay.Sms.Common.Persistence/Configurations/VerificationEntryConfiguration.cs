@@ -12,7 +12,7 @@ internal sealed class VerificationEntryConfiguration : IEntityTypeConfiguration<
         {
             table.HasCheckConstraint(
                 "verifications_state",
-                "state IN ('pending', 'approved', 'failed', 'expired', 'replaced')"
+                "state IN ('pending', 'approved', 'failed', 'replaced')"
             );
         });
         builder.HasKey(row => row.Id).HasName("verifications_pkey");

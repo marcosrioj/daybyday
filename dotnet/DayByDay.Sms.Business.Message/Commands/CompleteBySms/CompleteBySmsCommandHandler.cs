@@ -1,5 +1,8 @@
 using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.BusinessRules;
+using DayByDay.Sms.Business.Message.BusinessRules;
+using DayByDay.Sms.Business.Message.Compose;
 using DayByDay.Sms.Business.Message.Persistence;
 using DayByDay.Sms.Business.Message.Provider;
 using DayByDay.Sms.Business.Message.Receive;
@@ -14,6 +17,7 @@ namespace DayByDay.Sms.Business.Message.Commands.CompleteBySms;
 internal sealed class CompleteBySmsCommandHandler(
     SmsStore store,
     SmsReceipts receipts,
+    SmsNotices notices,
     SmsPolicy policy,
     ITasksService tasks
 ) : IRequestHandler<CompleteBySmsCommand, bool>
@@ -27,29 +31,46 @@ internal sealed class CompleteBySmsCommandHandler(
         {
             return false;
         }
-        var (match, problem) = await receipts.Find(db, letter, MessageEntry.Owner, CodeEntry.Item, ct);
-        if (match != null)
+        var (match, problem) = await receipts.Find(db, letter, command.Target, ct);
+        problem ??=
+            !policy.ActionsOn ? "not_enabled"
+            : !match!.Same ? "item_changed"
+            : !match.Item.Simple ? "needs_sign_in"
+            : null;
+        if (problem != null)
         {
-            problem = await receipts.OwnerProblem(db, letter, match, ct)
-                ?? (
-                    !policy.ActionsOn ? "not_enabled"
-                    : !match.Item.Simple ? "needs_sign_in"
-                    : null
-                );
-        }
-        if (problem != null || !await receipts.Use(db, letter, match!, ct))
-        {
-            await receipts.Review(db, letter, problem ?? "used_code", ct);
+            await receipts.Review(db, letter, problem, match?.Thread, ct);
         }
         else
         {
             var item = match!.Item;
-            // After an interruption the task can be complete already. Then there is nothing left to do.
+            // It can be complete already, after an interruption or in DayByDay. Then there is nothing left to do.
             if (!item.Completed)
             {
                 await tasks.SetCompletion(item.Id, new(item.Version, item.ListId!, item.Date, true), ct);
             }
-            receipts.Keep(db, letter, MessageEntry.Done, MessageEntry.Owner, match.Thread, null);
+            receipts.Keep(
+                db,
+                letter,
+                MessageEntry.Done,
+                MessageEntry.Owner,
+                match.Thread,
+                null,
+                read: command.Target.Read
+            );
+            if (command.Target.Chosen)
+            {
+                var zone = LocalTime.Find(match.Phone.Zone) ?? TimeZoneInfo.Utc;
+                await notices.Answer(
+                    db,
+                    letter,
+                    match.Route,
+                    match.Phone,
+                    match.Thread,
+                    (_, titles) => WordingRules.Completed(item, zone, titles),
+                    ct
+                );
+            }
         }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

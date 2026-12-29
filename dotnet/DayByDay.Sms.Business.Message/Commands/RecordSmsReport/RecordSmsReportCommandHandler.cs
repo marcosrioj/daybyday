@@ -179,12 +179,15 @@ internal sealed class RecordSmsReportCommandHandler(SmsStore store, SmsLedger le
             .Select(row => row.Generation)
             .SingleAsync(ct);
         await db.LockService(line.ServiceSid, ct);
-        var contact = await db.Contacts.SingleOrDefaultAsync(
-            row =>
-                row.LineId == line.Id && row.Generation == generation && row.Recipient == order.Destination,
-            ct
-        );
-        if (contact == null)
+        if (
+            !await db.Contacts.AnyAsync(
+                row =>
+                    row.LineId == line.Id
+                    && row.Generation == generation
+                    && row.Recipient == order.Destination,
+                ct
+            )
+        )
         {
             db.Contacts.Add(
                 new()
@@ -193,15 +196,10 @@ internal sealed class RecordSmsReportCommandHandler(SmsStore store, SmsLedger le
                     Generation = generation,
                     Recipient = order.Destination,
                     CreatedUtc = now,
-                    LastUtc = now,
                 }
             );
+            await db.SaveChangesAsync(ct);
         }
-        else
-        {
-            contact.LastUtc = now;
-        }
-        await db.SaveChangesAsync(ct);
         if (message.Leg == MessageEntry.Participant && message.ConversationId != null)
         {
             await db

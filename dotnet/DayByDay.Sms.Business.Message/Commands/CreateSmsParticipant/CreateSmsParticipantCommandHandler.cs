@@ -9,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Commands.CreateSmsParticipant;
 
-// Adds a person. It allows no message yet: that needs a record of their consent.
+// Finds the person with this number or keeps the number, so that nobody has to be registered before a message. It says
+// nothing about whether a message to them is allowed.
 internal sealed class CreateSmsParticipantCommandHandler(
     SmsStore store,
     SmsNumbers numbers,
@@ -23,7 +24,6 @@ internal sealed class CreateSmsParticipantCommandHandler(
         var language = ParticipantRules.Language(command.Request.Language);
         var key = await store.Key(ct);
         var now = clock.GetUtcNow();
-        var id = Guid.NewGuid();
         await using var db = await store.Open(ct);
         var number = await numbers.Read(db, command.Request.Number, ct);
         var recipient = store.Digest(number);
@@ -34,16 +34,16 @@ internal sealed class CreateSmsParticipantCommandHandler(
             throw new ApiErrorException("sms_own_number", 409);
         }
         var active = db.Participants.Where(row => row.RemovedUtc == null);
-        if (await active.AnyAsync(row => row.Digest == recipient, ct))
+        var row = await active.SingleOrDefaultAsync(row => row.Digest == recipient, ct);
+        var added = row == null;
+        if (row == null)
         {
-            throw new ApiErrorException("sms_participant_exists", 409);
-        }
-        if (await active.CountAsync(ct) >= SmsLimits.MaxParticipants)
-        {
-            throw new ApiErrorException("sms_participant_limit", 409);
-        }
-        db.Participants.Add(
-            new()
+            if (await active.CountAsync(ct) >= SmsLimits.MaxParticipants)
+            {
+                throw new ApiErrorException("sms_participant_limit", 409);
+            }
+            var id = Guid.NewGuid();
+            row = new()
             {
                 Id = id,
                 UserId = db.UserScope,
@@ -54,11 +54,28 @@ internal sealed class CreateSmsParticipantCommandHandler(
                 Version = 1,
                 CreatedUtc = now,
                 UpdatedUtc = now,
-            }
-        );
+            };
+            db.Participants.Add(row);
+        }
+        else if (name.Length > 0 && row.Name.Length == 0)
+        {
+            row.Name = key.SealName(row.Id, name);
+            row.Version++;
+            row.UpdatedUtc = now;
+        }
+        else
+        {
+            // Somebody who has a name keeps it. The list is the place to change it.
+            return row.Id;
+        }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        await history.Record("sms_participant_create", "Participant", null, "Added");
-        return id;
+        await history.Record(
+            added ? "sms_participant_create" : "sms_participant_update",
+            "Participant",
+            added ? null : "Saved",
+            added ? "Added" : "Name added"
+        );
+        return row.Id;
     }
 }

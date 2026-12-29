@@ -1,4 +1,5 @@
 using System.Text;
+using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Models.Sms.Constants;
 using DayByDay.Operations.Business.Backup.Abstractions;
@@ -16,7 +17,7 @@ using Xunit;
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Sms;
 
 // What stays private, and what a new key, a backup, another installation, a removed account and the passing of time do to
-// messages that wait, to codes and to opt-outs.
+// messages that wait, to their answers and to opt-outs.
 [Collection("planning")]
 public sealed class SmsRecoveryTests(PlanningDatabase database)
 {
@@ -35,19 +36,25 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         const string ana = "+14165550210";
         const string sam = "+15145550220";
         var owner = await app.LiveOwner(ana);
-        var guest = await owner.Friend("Samantha Quill", sam);
-        var visit = await owner.Event("Dentist with Quill", Tomorrow);
+        var guest = await owner.Friend("Samantha Quillfeather", sam);
+        var visit = await owner.Event("Dentist with Quillfeather", Tomorrow);
         await owner.Remind(Event, visit);
-        await owner.Invite(visit, guest, "Bring the zebra papers", title: true);
+        await owner.Invite(visit, guest, "Bring the hippopotamus papers", title: true);
         await app.Tick();
-        var code = (await owner.Last(sam)).Code;
-        await app.Receive(sam, $"ASK {code} Is the zebra allowed?");
+        await owner.Reads();
+        await app.Receive(sam, "Is the hippopotamus allowed?");
         await app.Tick();
-        var second = (await owner.Last(ana)).Code;
-        await app.Receive(ana, $"REPLY {second} The zebra may come");
-        await app.Receive("+15145550229", "A zebra stranger");
-        await app.Receive(sam, "A zebra without a code");
-        app.Twilio.Answers.Enqueue(FakeTwilio.Broken(500, "zebra trouble"));
+        app.OpenAi.Outputs.Enqueue(
+            """{"action":"answer","entry":1,"minutes":null,"words":"The hippopotamus may come"}"""
+        );
+        await app.Receive(ana, "The hippopotamus may come");
+        await app.Tick();
+        Assert.Equal("Ana Sample: The hippopotamus may come", (await owner.Last(sam)).Text);
+        await app.Receive("+15145550229", "A hippopotamus stranger");
+        app.OpenAi.Failure = new ApiErrorException("openai_unavailable", 502);
+        await app.Receive(sam, "A hippopotamus that OpenAI does not read");
+        await app.Receive(ana, "Another hippopotamus for nobody");
+        app.Twilio.Answers.Enqueue(FakeTwilio.Broken(500, "hippopotamus trouble"));
         await app.Tick();
         await app.Pass(TimeSpan.FromHours(2));
 
@@ -60,12 +67,10 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         );
         string[] secrets =
         [
-            "Quill",
-            "zebra",
+            "Quillfeather",
+            "hippopotamus",
             "Ana Sample",
             "Synthetic email",
-            code,
-            second,
             FakeTwilio.PasscodeOfTheProvider,
         ];
         string[] phones = [ana, ana[2..], sam, sam[2..], "5145550229"];
@@ -79,13 +84,13 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
             Assert.DoesNotContain(secret, dump);
             Assert.DoesNotContain(secret, app.Log.Text);
         }
-        // The log is not empty, so the test above says something.
-        Assert.NotEqual("", app.Log.Text);
+        // The log says why OpenAI read nothing, so the test above says something.
+        Assert.Contains("OpenAI did not read a text message (openai_unavailable).", app.Log.Text);
         var activity = System.Text.Json.JsonSerializer.Serialize(
             (await app.Activity(owner.Id)).Items.Where(item => item.Action.StartsWith("sms_"))
         );
-        Assert.Contains("sms_ask", activity);
-        foreach (var secret in new[] { "Samantha", "zebra", "Synthetic email", code, second }.Concat(phones))
+        Assert.Contains("sms_answer", activity);
+        foreach (var secret in new[] { "Samantha", "hippopotamus", "Synthetic email" }.Concat(phones))
         {
             Assert.DoesNotContain(secret, activity, StringComparison.OrdinalIgnoreCase);
         }
@@ -117,12 +122,12 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         Assert.Equal(before.Length, after.Length);
         Assert.Empty(before.Intersect(after));
 
-        // The message that waited goes out, and the codes of before still work.
+        // The message that waited goes out, and an answer to one of before still finds its conversation.
         await app.Settle();
         var last = await ana.Last(Sam);
-        Assert.Equal(SmsStates.Delivered, last.Letter.State);
-        Assert.Contains("Are you coming?", last.Letter.Text);
-        await ana.Says($"CONFIRM {last.Code}", sam);
+        Assert.Equal(SmsStates.Delivered, last.State);
+        Assert.Contains("Are you coming?", last.Text);
+        await ana.Says("CONFIRM", sam);
         Assert.NotNull((await ana.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
         Assert.Equal("Sam Guest", Assert.Single((await ana.Status()).Participants).Name);
         Assert.Equal(
@@ -173,12 +178,11 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         await using var app = await SmsHarness.Start(database);
         var ana = await app.Owner(Ana);
         var ben = await app.Owner(Ben);
-        var sam = await ana.Friend("Samantha Quill", Sam);
+        var sam = await ana.Friend("Samantha Quillfeather", Sam);
         var visit = await ana.Event("Lunch", Tomorrow);
         await ana.Remind(Event, visit);
-        var sent = await ana.Invite(visit, sam, "Bring the zebra papers");
+        var sent = await ana.Invite(visit, sam, "Bring the hippopotamus papers");
         await app.Settle();
-        var code = (await ana.Last(Sam)).Code;
         var backup = await app.As<IBackupService, Guid>(ana.Id, service => service.Create(default));
         var archive = await app.As<IBackupService, string>(ana.Id, async service =>
         {
@@ -191,7 +195,9 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
             return Encoding.UTF8.GetString(copy.ToArray());
         });
         // The activity says that a message was sent, without the person or the text.
-        foreach (var secret in new[] { Ana[2..], Sam[2..], "Quill", "zebra", "Synthetic email", code })
+        foreach (
+            var secret in new[] { Ana[2..], Sam[2..], "Quillfeather", "hippopotamus", "Synthetic email" }
+        )
         {
             Assert.DoesNotContain(secret, archive, StringComparison.OrdinalIgnoreCase);
         }
@@ -203,7 +209,7 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         await ben.Says("STOP", his);
         await app.As<IBackupService, Guid>(ana.Id, service => service.Restore(backup, "RESTORE", default));
         app.Settings[Variables.SmsStop] = "0";
-        var waiting = (await ana.Last(Sam)).Letter;
+        var waiting = (await ana.Last(Sam));
         Assert.Contains(waiting.State, new[] { SmsStates.Cancelled, SmsStates.Suppressed });
         var letters = (await ana.Letters()).Length;
         await app.Pass(TimeSpan.FromMinutes(5));
@@ -211,12 +217,13 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         Assert.True(Assert.Single((await ana.Status()).Participants).Suppressed);
         Assert.Equal("closed", (await ana.Thread(sent.ThreadId)).Problem);
 
-        // The code of the earlier event does nothing, and the reminder follows the event that came back.
-        await ana.Says($"CONFIRM {code}", sam);
+        // A word about the earlier event does nothing, and the reminder follows the event that came back.
+        await ana.Says("CONFIRM", sam);
+        Assert.Equal("closed", (await ana.Reviews())[0].Reason);
         Assert.Null((await ana.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
         Assert.Equal("Lunch", (await ana.Event(visit)).Title);
         await app.Pass(TimeSpan.FromHours(27));
-        Assert.StartsWith("DayByDay reminder:", (await ana.Last(Ana)).Letter.Text);
+        Assert.StartsWith("DayByDay reminder:", (await ana.Last(Ana)).Text);
         // Ben is another user, and nothing of theirs changed.
         Assert.True((await ben.Status()).Phone!.Reminders);
     }
@@ -232,7 +239,6 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         var other = await ana.Friend("Lee", lee);
         var sent = await ana.Invite(await ana.Event("Lunch", Tomorrow), guest);
         await app.Tick();
-        var code = (await ana.Last(sam)).Code;
         await app.Receive(lee, "STOP");
         await ana.Answer(sent.ThreadId, "Are you coming?");
         await ana.Ask("+14165550210");
@@ -245,7 +251,7 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         Assert.Single(app.Twilio.Outbound);
         var status = await owner.Status();
         Assert.Equal(("stopped", null, null), (status.Problem, status.Phone, status.Verification));
-        Assert.Equal((SmsStates.Cancelled, "restored"), State((await owner.Last(sam)).Letter));
+        Assert.Equal((SmsStates.Cancelled, "restored"), State((await owner.Last(sam))));
         Assert.True(status.Participants.Single(item => item.Id == other).Suppressed);
         var overview = await second.Admin(service => service.Overview(default));
         Assert.True(overview.Held);
@@ -264,10 +270,12 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         Assert.False(await second.Admin(service => service.Release(default)));
         Assert.All((await owner.Status()).Participants, item => Assert.True(item.Suppressed));
 
-        // The phone is proved again, and no earlier code works.
-        await second.Receive("+15145550220", $"CONFIRM {code}");
+        // The guest answers the message that they still have on their phone, and the user reads it. Nothing is sent for it.
+        await second.Receive("+15145550220", "CONFIRM");
         await second.Tick(maintain: true);
-        Assert.Null((await owner.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
+        Assert.NotNull((await owner.Thread(sent.ThreadId)).Thread.ConfirmedUtc);
+        Assert.Single(app.Twilio.Outbound);
+        // The phone is proved again.
         await owner.Connect("+14165550210", FakeTwilio.PasscodeOfTheProvider);
         await second.Tick(maintain: true);
         Assert.Single(app.Twilio.Outbound);
@@ -304,7 +312,6 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
             await db.Participants.CountAsync(),
             await db.Consents.CountAsync(),
             await db.Conversations.CountAsync(),
-            await db.Codes.CountAsync(),
             await db.Messages.CountAsync(),
             await db.Dispatches.CountAsync(),
             await db.Attempts.CountAsync(),
@@ -335,13 +342,13 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         await ana.Invite(await ana.Event("Lunch", Tomorrow), sam);
         await app.As<IUserService, bool>(app.AdminId, service => service.Disable(ana.Id, true, default));
         await app.Settle();
-        Assert.Equal((SmsStates.Cancelled, "account_disabled"), State((await ana.Last(Sam)).Letter));
+        Assert.Equal((SmsStates.Cancelled, "account_disabled"), State((await ana.Last(Sam))));
         await app.Pass(TimeSpan.FromHours(27));
         Assert.Single(await ana.Letters());
         // Enabled again, the reminder still comes, because the walk has not begun.
         await app.As<IUserService, bool>(app.AdminId, service => service.Disable(ana.Id, false, default));
         await app.Pass(TimeSpan.FromMinutes(1));
-        Assert.Equal(MessageEntry.Reminder, (await ana.Last(Ana)).Letter.Kind);
+        Assert.Equal(MessageEntry.Reminder, (await ana.Last(Ana)).Kind);
     }
 
     // ---- the passing of time ----
@@ -356,7 +363,7 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         await ana.Invite(await ana.Event("Lunch", Tomorrow), sam);
         await app.Settle();
         await ana.Says("Hello?", sam);
-        await ana.Says($"CONFIRM {(await ana.Last(Sam)).Code}", sam);
+        await ana.Says("CONFIRM", sam);
         await ana.Do(service => service.RemoveParticipant(lee, default));
         await ana.Do(service => service.Disconnect(default));
         // Typed once and never proved.
@@ -370,10 +377,9 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
         Assert.Empty(await ana.Reviews());
         await using var db = app.Db(ana.Id);
         Assert.Equal(
-            (0, 0, 0, 0, 0, 0),
+            (0, 0, 0, 0, 0),
             (
                 await db.Messages.CountAsync(),
-                await db.Codes.CountAsync(),
                 await db.Attempts.CountAsync(),
                 await db.Receipts.CountAsync(),
                 await db.Verifications.CountAsync(),

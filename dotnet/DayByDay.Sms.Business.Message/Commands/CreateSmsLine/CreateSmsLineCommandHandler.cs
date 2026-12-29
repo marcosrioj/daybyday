@@ -56,7 +56,6 @@ internal sealed class CreateSmsLineCommandHandler(
                 Phone = number,
                 PhoneSid = phoneSid,
                 ServiceSid = serviceSid,
-                Country = PhoneRules.Canada,
                 Status = LineEntry.Active,
                 Generation = 1,
                 Registration = simulated ? LineEntry.NotRequired : LineEntry.Unverified,

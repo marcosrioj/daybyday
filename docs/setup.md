@@ -6,7 +6,7 @@ This is the only guide for configuring an environment. Follow it from top to bot
 | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | A Linux or macOS computer with [Docker](https://docs.docker.com/get-started/get-docker/) | Running DayByDay                                                            |
 | A [Google Cloud](https://console.cloud.google.com/) project                              | Sign-in, and the Google integration                                         |
-| An [OpenAI Platform](https://platform.openai.com/api-keys) key (optional)                | Sorting email into tasks and events                                         |
+| An [OpenAI Platform](https://platform.openai.com/api-keys) key (optional)                | Sorting email into tasks and events, and understanding replies by text      |
 | A domain in a [Cloudflare](https://dash.cloudflare.com/) account (optional)              | Reaching DayByDay from other devices, assistants and new mail notifications |
 | A [Twilio](https://console.twilio.com/) account (optional)                               | Text messages: reminders on a phone and answers about an appointment        |
 
@@ -175,9 +175,9 @@ This lets each person turn on email sorting. It needs [section 5](#5-open-it-to-
 
 ## 8. Send text messages (optional)
 
-People can get a [reminder by SMS](integrations/sms.md), answer it, and text somebody about an appointment. Text messages are off until an admin turns them on.
+People can get a [reminder by SMS](integrations/sms.md), answer it, and text somebody about a task or an event. Text messages are off until an admin turns them on.
 
-**To try them, skip this section.** Set `ENV_SMS_MODE` to `simulation` under [**Admin → SMS**](https://localhost:7443/#/admin/sms) and follow the [first stage](operations/sms.md#turn-it-on-in-stages). Nothing leaves the computer, and it needs no account, no number and no tunnel.
+**To try them, skip this section.** Set `ENV_SMS_MODE` to `simulation` under [**Admin → SMS**](https://localhost:7443/#/admin/sms) and follow the [first stage](operations/sms.md#turn-it-on-in-stages). No message leaves the computer, and it needs no account, no number and no tunnel. OpenAI gets the replies you try only if you [let it read them](integrations/sms.md#your-own-words-with-openai).
 
 Real messages need [section 5](#5-open-it-to-other-devices-optional), a paid Twilio account and one Canadian number for each person who uses them. Read [what the rules say](integrations/sms.md#before-live-use) before you buy anything, and ask Twilio's support in writing which registration a Canadian local number needs for appointment messages inside Canada. Keep the answer.
 
@@ -199,16 +199,16 @@ The names are those of December 2026. Some accounts still show an older menu, wh
 
    The part after `#` stays at Twilio and asks it to [try twice more](https://www.twilio.com/docs/usage/webhooks/webhooks-connection-overrides) when DayByDay does not answer.
 
-4. **Opt-out.** On the **Opt-out** tab of that service, choose [**Enable advanced opt-out**](https://www.twilio.com/docs/messaging/tutorials/advanced-opt-out). Only Twilio's support can turn it off again. Then edit the words, and give every answer your own name and contact:
+4. **Opt-out.** On the **Opt-out** tab of that service, choose [**Enable advanced opt-out**](https://www.twilio.com/docs/messaging/tutorials/advanced-opt-out). Only Twilio's support can turn it off again. Then edit the words. Give every answer the first and last name of the person who uses the number, because the people they text do not know DayByDay, and add a contact to the help:
 
-   | Section                            | Words                                                                                                           | Answer, for example                                                                                        |
-   | ---------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-   | Opt-out                            | Keep the standard words                                                                                         | `DayByDay: you are opted out and will receive no more messages.`                                           |
-   | Opt-in                             | `START`, `UNSTOP`. **Remove `YES`,** which people write to agree to a time                                      | `DayByDay: messages are possible again. Nothing is sent before you agree to it in DayByDay or in writing.` |
-   | Help                               | `HELP`, `INFO`                                                                                                  | `DayByDay sends reminders and appointment messages for Sample Name. Reply STOP to receive no more.`        |
-   | **Add language → French**, opt-out | `ARRET`, `ARRETER`, `ARRETEZ`, `DESABONNER`, `DESABONNEMENT`, `DESINSCRIRE`, `DESINSCRIPTION`, `ANNULER`, `FIN` | `DayByDay: vous ne recevrez plus de messages. C'est confirmé.`                                             |
-   | **Add language → French**, opt-in  | `COMMENCER`, `REPRENDRE`, `REABONNER`                                                                           | `DayByDay: les messages sont de nouveau possibles. Rien ne part sans votre accord.`                        |
-   | **Add language → French**, help    | `AIDE`                                                                                                          | `DayByDay envoie des rappels et des messages de rendez-vous pour Nom. ARRET pour ne plus en recevoir.`     |
+   | Section                            | Words                                                                                                           | Answer, for example                                                                               |
+   | ---------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+   | Opt-out                            | Keep the standard words                                                                                         | `Dana Rivers: you are opted out and will receive no more messages.`                               |
+   | Opt-in                             | `START`, `UNSTOP`. **Remove `YES`,** which people write to agree to a time                                      | `Dana Rivers: messages are possible again. Nothing is sent before you agree to it.`               |
+   | Help                               | `HELP`, `INFO`                                                                                                  | `This number sends messages from Dana Rivers, dana@example.com. Reply STOP to receive no more.`   |
+   | **Add language → French**, opt-out | `ARRET`, `ARRETER`, `ARRETEZ`, `DESABONNER`, `DESABONNEMENT`, `DESINSCRIRE`, `DESINSCRIPTION`, `ANNULER`, `FIN` | `Dana Rivers: vous ne recevrez plus de messages. C'est confirmé.`                                 |
+   | **Add language → French**, opt-in  | `COMMENCER`, `REPRENDRE`, `REABONNER`                                                                           | `Dana Rivers: les messages sont de nouveau possibles. Rien ne part sans votre accord.`            |
+   | **Add language → French**, help    | `AIDE`                                                                                                          | `Ce numéro envoie des messages de Dana Rivers, dana@example.com. ARRET pour ne plus en recevoir.` |
 
 5. **Countries.** Under [**Messaging → Settings → Geo permissions**](https://console.twilio.com/us1/develop/sms/settings/geo-permissions), leave only Canada on. Do the same for [Verify](https://console.twilio.com/us1/develop/verify/geopermissions).
 6. **Codes.** Under **Identity → Verify → Services**, create a service with SMS as its only channel and [Fraud Guard](https://www.twilio.com/docs/verify/preventing-toll-fraud/sms-fraud-guard) on. Its name is in every code message. Note its SID (`VA…`). It is not the messaging service.

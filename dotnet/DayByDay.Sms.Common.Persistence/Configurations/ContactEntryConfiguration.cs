@@ -21,7 +21,6 @@ internal sealed class ContactEntryConfiguration : IEntityTypeConfiguration<Conta
         builder.Property(row => row.Generation).HasColumnName("generation");
         builder.Property(row => row.Recipient).HasColumnName("recipient").HasMaxLength(64);
         builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");
-        builder.Property(row => row.LastUtc).HasColumnName("last_utc");
         builder.HasIndex(row => new { row.LineId, row.Recipient }).HasDatabaseName("contacts_recipient");
     }
 }

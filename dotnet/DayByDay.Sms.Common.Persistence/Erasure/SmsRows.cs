@@ -13,7 +13,6 @@ public static class SmsRows
         await sms.Transitions.ExecuteDeleteAsync(ct);
         await sms.Attempts.ExecuteDeleteAsync(ct);
         await sms.Dispatches.ExecuteDeleteAsync(ct);
-        await sms.Codes.ExecuteDeleteAsync(ct);
         await sms.Reminders.ExecuteDeleteAsync(ct);
         await sms.Messages.ExecuteDeleteAsync(ct);
         await sms.Conversations.ExecuteDeleteAsync(ct);

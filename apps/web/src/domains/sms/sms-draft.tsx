@@ -6,6 +6,7 @@ import { useSession, useWrite } from "../../providers/session";
 import type { Schema } from "../../shared/types/contracts";
 import { State } from "../../shared/ui/controls";
 import { Field } from "../../shared/ui/form-fields";
+import { SmsMissing } from "./sms-others";
 import { SmsPreviewCard } from "./sms-preview";
 import { outcomeOf } from "./sms-text";
 
@@ -73,7 +74,7 @@ function DraftForm({ draft, close }: { draft: Schema["SmsDraftDto"]; close: () =
       <MessageField
         focus
         label="Your message"
-        description="DayByDay adds your name, the date, the codes and how to stop."
+        description="DayByDay puts your name in front, and shows you everything that goes out before you send it."
         value={text}
         change={setText}
         disabled={busy}
@@ -86,7 +87,7 @@ function DraftForm({ draft, close }: { draft: Schema["SmsDraftDto"]; close: () =
           onChange={(event) => setIncludeTitle(event.target.checked)}
         />
         <span>
-          Show the title in the invitation
+          Show the title in the first message
           <small>The person and their carrier can read it. Later messages never repeat it.</small>
         </span>
       </label>
@@ -104,12 +105,15 @@ function DraftForm({ draft, close }: { draft: Schema["SmsDraftDto"]; close: () =
 }
 
 // A saved message that waits for its writer. It shows exactly what goes out, and the approval holds for this text, this
-// person and this appointment only. When one of them changed, the server refuses and the new message is shown.
+// person and this appointment only. When one of them changed, the server refuses and the new message is shown. What the
+// message still needs from the writer is asked here.
 export function SmsDraftReview({
   id,
+  participantId,
   done,
 }: {
   id: string;
+  participantId: string | null;
   done: (result: "sent" | "kept" | "deleted") => void;
 }) {
   const { api } = useSession();
@@ -130,6 +134,7 @@ export function SmsDraftReview({
         draft && (
           <div className="stack">
             <SmsPreviewCard preview={draft.preview} />
+            <SmsMissing problem={draft.preview.problem} participantId={participantId} />
             {error && <p role="alert">{error}</p>}
             <div className="actions">
               <button

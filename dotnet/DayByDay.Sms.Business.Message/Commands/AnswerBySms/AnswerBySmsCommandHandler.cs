@@ -9,11 +9,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Commands.AnswerBySms;
 
-// Writing it on the verified phone, with the code of one question, is the approval to send these words to the participant
-// who asked, from the same number. When something keeps the answer from being sent, it waits as a draft in the conversation.
+// Writing it on the verified phone is the approval to send these words to the participant of the conversation, from the same
+// number. When something keeps the answer from being sent, it waits as a draft in the conversation.
 internal sealed class AnswerBySmsCommandHandler(
     SmsStore store,
     SmsReceipts receipts,
+    SmsNotices notices,
+    SmsThreads threads,
     SmsComposer composer,
     SmsOutbox outbox,
     SmsHistory history
@@ -28,66 +30,83 @@ internal sealed class AnswerBySmsCommandHandler(
         {
             return false;
         }
-        var (match, problem) = await receipts.Find(db, letter, MessageEntry.Owner, CodeEntry.Answer, ct);
-        problem ??= await receipts.OwnerProblem(db, letter, match!, ct);
-        var thread = match?.Thread;
+        var (match, problem) = await receipts.Find(db, letter, command.Target, ct);
         var participant =
-            problem == null
-                ? await db.Participants.SingleOrDefaultAsync(
-                    row => row.Id == thread!.ParticipantId && row.RemovedUtc == null,
+            match == null
+                ? null
+                : await db.Participants.SingleOrDefaultAsync(
+                    row => row.Id == match.Thread.ParticipantId && row.RemovedUtc == null,
                     ct
-                )
-                : null;
-        if (problem == null && participant == null)
+                );
+        if (match != null && participant == null)
         {
-            problem = "phone_changed";
+            problem = "participant_removed";
         }
-        if (problem != null || !await receipts.Use(db, letter, match!, ct))
+        if (problem != null)
         {
-            await receipts.Review(db, letter, problem ?? "used_code", ct);
+            await receipts.Review(db, letter, problem, match?.Thread, ct);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return true;
         }
-        receipts.Keep(db, letter, MessageEntry.Reply, MessageEntry.Owner, thread, null);
-        var text = SegmentRules.Clean(letter.Command!.Text);
+        // The user may have moved the appointment before they answered. The conversation goes on about the present time.
+        var thread = await threads.Open(db, letter.Key, match!.Route, match.Item, participant, ct);
+        receipts.Keep(
+            db,
+            letter,
+            MessageEntry.Reply,
+            MessageEntry.Owner,
+            thread,
+            null,
+            read: command.Target.Read
+        );
         var answer = await composer.Open(
             db,
             letter.Key,
-            match!.Item,
+            match.Item,
             participant!,
             thread,
-            text,
+            SegmentRules.Clean(command.Words),
             false,
             letter.Receipt.Id.ToString("N"),
             ct
         );
-        var preview = composer.Preview(answer);
-        if (preview.Problem is { } reason)
+        var kept = composer.Preview(answer).Problem;
+        if (kept != null)
         {
-            outbox.Draft(db, letter.Key, thread!, answer, reason);
+            outbox.Draft(db, letter.Key, thread, answer, kept);
         }
         else
         {
-            await outbox.Send(
+            outbox.Send(db, letter.Key, match.Route, thread, answer, $"reply:{letter.Receipt.Id:N}");
+        }
+        if (kept != null || command.Target.Chosen)
+        {
+            await notices.Answer(
                 db,
-                letter.Key,
+                letter,
                 match.Route,
-                thread!,
-                answer,
-                $"reply:{letter.Receipt.Id:N}",
-                null,
+                match.Phone,
+                thread,
+                (introduce, titles) =>
+                    kept != null
+                        ? WordingRules.Nothing(introduce)
+                        : WordingRules.Passed(
+                            SmsNotices.When(thread, match.Phone),
+                            SmsNotices.Name(letter.Key, participant!),
+                            titles
+                        ),
                 ct
             );
         }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await history.Record(
-            preview.Problem == null ? "sms_reply" : "sms_draft_create",
+            kept == null ? "sms_reply" : "sms_draft_create",
             match.Item,
             "Text message",
             null,
-            preview.Problem == null ? "Answer queued for a participant" : "Answer saved as a draft"
+            kept == null ? "Answer queued for a participant" : "Answer saved as a draft"
         );
         return true;
     }

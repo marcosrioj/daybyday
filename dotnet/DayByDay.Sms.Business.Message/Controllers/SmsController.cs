@@ -89,8 +89,9 @@ public sealed class SmsController(ISmsService service) : ControllerBase
     public Task<SmsPreviewResultDto> Preview([FromBody] SmsPreviewRequestDto request, CancellationToken ct) =>
         service.Preview(request, ct);
 
-    // ---- participants and what they agreed to ----
+    // ---- participants and what allows a message to them ----
 
+    // Answers with the participant who has this number, and adds them when they are new.
     [HttpPost("participants")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]

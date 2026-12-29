@@ -1,7 +1,8 @@
 namespace DayByDay.Sms.Common.Persistence.Entities;
 
-// A record of one consent or its withdrawal. Rows are added and never changed, except that a new key of the user encrypts
-// the evidence again. The latest row for a recipient, a number and a purpose says what holds.
+// A record of one consent or its withdrawal. For the purpose responsibility it is the user who answers for texting people
+// who did not agree. Rows are added and never changed, except that a new key of the user encrypts the evidence again. The
+// latest row for a recipient, a number and a purpose says what holds.
 public sealed class ConsentEntry
 {
     public const string Web = "web";

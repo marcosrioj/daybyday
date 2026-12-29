@@ -157,8 +157,8 @@ internal sealed class SyncMailboxCommandHandler(
         {
             return null;
         }
-        var status = await openai.Status(ct);
-        return status.Ready && status.Model != null ? null : status.Problem ?? "openai_model_required";
+        var status = (await openai.Status(ct)).Mail;
+        return status.Ready ? null : status.Problem ?? "openai_model_required";
     }
 
     private async Task Renew(MailState state, MailSession access, CancellationToken ct)

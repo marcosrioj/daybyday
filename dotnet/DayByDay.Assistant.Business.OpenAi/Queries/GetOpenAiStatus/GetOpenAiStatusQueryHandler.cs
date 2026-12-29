@@ -1,3 +1,4 @@
+using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Assistant.Business.OpenAi.Configuration;
 using DayByDay.Models.Assistant.Dtos.OpenAi;
 using MediatR;
@@ -9,7 +10,11 @@ internal sealed class GetOpenAiStatusQueryHandler(OpenAiOptions options)
     : IRequestHandler<GetOpenAiStatusQuery, OpenAiStatusDto>
 {
     public Task<OpenAiStatusDto> Handle(GetOpenAiStatusQuery query, CancellationToken ct) =>
-        Task.FromResult(
-            new OpenAiStatusDto(options.Problem == null, options.Problem, options.Model, options.Effort)
-        );
+        Task.FromResult(new OpenAiStatusDto(Of(OpenAiUse.Mail), Of(OpenAiUse.Sms)));
+
+    private OpenAiModelDto Of(OpenAiUse use)
+    {
+        var problem = options.ProblemFor(use);
+        return new(problem == null, problem, options.ModelFor(use), options.EffortFor(use));
+    }
 }

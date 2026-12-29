@@ -12,7 +12,7 @@ internal sealed class ConsentEntryConfiguration : IEntityTypeConfiguration<Conse
         {
             table.HasCheckConstraint(
                 "consents_purpose",
-                "purpose IN ('verification', 'reminders', 'commands', 'forwarding', 'previews', 'appointments')"
+                "purpose IN ('verification', 'reminders', 'commands', 'forwarding', 'previews', 'responsibility', 'appointments')"
             );
             table.HasCheckConstraint(
                 "consents_method",

@@ -1,13 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { message, ApiFailure } from "../../platform/api";
-import { platformLinks } from "../../platform/openai";
+import { effortLabel, platformLinks } from "../../platform/openai";
 import { useSession } from "../../providers/session";
+import type { OpenAiStatus as Status } from "../../shared/types/contracts";
 import { ContextHint, State } from "../../shared/ui/controls";
 import { useVariables, VariableRow } from "./variables";
 
+const uses = [
+  ["mail", "Email sorting"],
+  ["sms", "Text messages"],
+] as const;
+
 // One OpenAI Platform key serves the whole of DayByDay. The host's environment holds the key, so this panel only
-// reports whether it is there. Nobody types a key into the browser. The model and the reasoning level are variables, so
+// reports whether it is there. Nobody types a key into the browser. The models and the reasoning levels are variables, so
 // an admin can change them here or under Variables.
 export function OpenAiStatus() {
   const { api } = useSession();
@@ -24,26 +30,33 @@ export function OpenAiStatus() {
             <div>
               <h2>OpenAI</h2>
               <p>
-                For people who turn on email sorting, DayByDay asks OpenAI whether an incoming email
-                needs a task, an event or nothing. It sends the sender, recipients, subject and up
-                to 12,000 characters of the message text.
+                Each person turns on what they want. For email sorting, DayByDay asks OpenAI whether
+                an incoming email needs a task, an event or nothing. For text messages, it asks what
+                a reply in somebody’s own words answers.
               </p>
             </div>
-            <span className={current.ready ? "badge green" : "badge amber"}>
-              {current.ready ? "Ready" : "Not ready"}
-            </span>
+            <Badge status={current} />
           </div>
-          {!current.ready && (
-            <p role="alert">
-              {message(new ApiFailure(0, current.problem ?? "openai_key_required"))}
-            </p>
-          )}
+          <Problems status={current} />
+          <dl className="data">
+            {uses.map(([use, name]) => (
+              <div key={use}>
+                <dt>{name}</dt>
+                <dd>
+                  {current[use].ready
+                    ? `${current[use].model}, reasoning: ${effortLabel(current[use].effort ?? "")}`
+                    : "Not ready"}
+                </dd>
+              </div>
+            ))}
+          </dl>
           <Choices />
           <ContextHint>
-            One OpenAI Platform API key serves everyone on this installation, and only email sorting
-            uses it. Set ENV_OPENAI_API_KEY in the host's environment, or run ./daybyday openai
-            configure, then restart DayByDay. The model and reasoning level the host sets are used
-            until you save your own here.
+            One OpenAI Platform API key serves everyone on this installation, for email sorting and
+            for text messages. Set ENV_OPENAI_API_KEY in the host's environment, or run ./daybyday
+            openai configure, then restart DayByDay. Text messages use the model and the reasoning
+            level of email until you choose others for them. What the host sets is used until you
+            save your own here.
           </ContextHint>
           <div className="actions">
             <a
@@ -77,11 +90,36 @@ export function OpenAiStatus() {
   );
 }
 
+const ready = (status: Status) => uses.filter(([use]) => status[use].ready).length;
+
+function Badge({ status }: { status: Status }) {
+  const count = ready(status);
+  return (
+    <span className={count === uses.length ? "badge green" : "badge amber"}>
+      {count === uses.length ? "Ready" : count ? "Partly ready" : "Not ready"}
+    </span>
+  );
+}
+
+// The same problem of both uses is told once.
+function Problems({ status }: { status: Status }) {
+  const problems = new Set(
+    uses.flatMap(([use]) =>
+      status[use].ready ? [] : [status[use].problem ?? "openai_key_required"],
+    ),
+  );
+  return [...problems].map((code) => (
+    <p key={code} role="alert">
+      {message(new ApiFailure(0, code))}
+    </p>
+  ));
+}
+
 function Choices() {
   const { query, items } = useVariables();
   return (
-    <div className="stack" role="group" aria-label="Model and reasoning level">
-      <h3>Model and reasoning level</h3>
+    <div className="stack" role="group" aria-label="Models and reasoning levels">
+      <h3>Models and reasoning levels</h3>
       <State pending={query.isPending} error={query.isError} retry={query.refetch}>
         <ul className="stack">
           {items

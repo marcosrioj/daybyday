@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { fixtures } from "./fixtures";
-import type { MailStatus, OpenAiStatus } from "../src/shared/types/contracts";
+import { fixtures, openAiStatus } from "./fixtures";
+import type { MailStatus } from "../src/shared/types/contracts";
 
 function mailStatus(): MailStatus {
   return {
@@ -199,13 +199,7 @@ test("mail settings explain failures with an action and link each message to the
   await expect(page.getByRole("region", { name: "OpenAI connection" })).toBeVisible();
 });
 
-function openAiStatus(ready = false): OpenAiStatus {
-  return ready
-    ? { ready: true, problem: null, model: "gpt-sample", effort: "low" }
-    : { ready: false, problem: "openai_key_required", model: null, effort: null };
-}
-
-test("the OpenAI status only reports the host's key and offer no way to type one", async ({
+test("the OpenAI status only reports the host's key and offers no way to type one", async ({
   page,
   context,
 }) => {
@@ -219,7 +213,8 @@ test("the OpenAI status only reports the host's key and offer no way to type one
   await page.route("**/api/admin/variables", (route) => route.fulfill({ json: { items: [] } }));
   await page.goto("/#/admin/openai");
   const panel = page.getByRole("region", { name: "OpenAI connection" });
-  await expect(panel.getByText("Not ready")).toBeVisible();
+  await expect(panel.getByText("Not ready")).toHaveCount(3);
+  // Email and text messages lack the same key, which is said once.
   await expect(panel.getByRole("alert")).toContainText("OpenAI is not set up on this host");
   await expect(panel).toContainText("ENV_OPENAI_API_KEY");
   await expect(panel.getByRole("textbox")).toHaveCount(0);
@@ -229,6 +224,13 @@ test("the OpenAI status only reports the host's key and offer no way to type one
   await page.reload();
   await expect(panel.getByText("Ready", { exact: true })).toBeVisible();
   await expect(panel.getByRole("alert")).toHaveCount(0);
+
+  // A model for email says nothing about text messages.
+  status.sms = { ready: false, problem: "openai_model_required", model: null, effort: null };
+  await page.reload();
+  await expect(panel.getByText("Partly ready")).toBeVisible();
+  await expect(panel.getByRole("alert")).toContainText("No OpenAI model is set.");
+  await expect(panel.getByText("gpt-sample, reasoning: Low")).toHaveCount(1);
   expect(writes).toEqual([]);
 });
 

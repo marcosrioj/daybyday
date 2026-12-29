@@ -27,6 +27,9 @@ internal sealed class RunSmsCommandHandler(
 {
     // What one run does of each kind. The next run goes on.
     private const int Batch = 50;
+
+    // OpenAI can take its time over a text. After this long the reminders and messages that are due have their turn again.
+    private static readonly TimeSpan Reading = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan Later = TimeSpan.FromMinutes(5);
 
     public async Task<bool> Handle(RunSmsCommand command, CancellationToken ct)
@@ -47,8 +50,13 @@ internal sealed class RunSmsCommandHandler(
             .Select(row => new { row.Id, row.Attempts })
             .Take(Batch)
             .ToArrayAsync(ct);
+        var started = clock.GetUtcNow();
         foreach (var receipt in receipts)
         {
+            if (clock.GetUtcNow() - started > Reading)
+            {
+                break;
+            }
             if (!await Try(sender, new ApplySmsReceiptCommand(receipt.Id), ct))
             {
                 var next = clock.GetUtcNow() + RetryRules.AfterFailure(receipt.Attempts);
@@ -117,7 +125,7 @@ internal sealed class RunSmsCommandHandler(
         return worked;
     }
 
-    // The log names the step and the kind of failure. It never holds a text, a phone or a code.
+    // The log names the step and the kind of failure. It never holds a text or a phone.
     private async Task<bool> Try(ISender sender, IRequest<bool> step, CancellationToken ct)
     {
         try

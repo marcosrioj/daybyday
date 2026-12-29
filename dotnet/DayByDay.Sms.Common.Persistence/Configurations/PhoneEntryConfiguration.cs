@@ -32,6 +32,7 @@ internal sealed class PhoneEntryConfiguration : IEntityTypeConfiguration<PhoneEn
         builder.Property(row => row.Commands).HasColumnName("commands");
         builder.Property(row => row.Forwarding).HasColumnName("forwarding");
         builder.Property(row => row.Previews).HasColumnName("previews");
+        builder.Property(row => row.Reading).HasColumnName("reading");
         builder.Property(row => row.PausedUtc).HasColumnName("paused_utc");
         builder.Property(row => row.VerifiedUtc).HasColumnName("verified_utc");
         builder.Property(row => row.RevokedUtc).HasColumnName("revoked_utc");

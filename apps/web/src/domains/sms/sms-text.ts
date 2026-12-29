@@ -1,5 +1,11 @@
+import { ApiFailure, message } from "../../platform/api";
+
 // The words for what the server tells with a stable code. A code without words here is shown as a general sentence, and
 // never as the text of a provider.
+
+// A number is enough to text somebody, so a person can be without a name.
+export const personName = ({ name, maskedNumber }: { name: string; maskedNumber: string }) =>
+  name || maskedNumber;
 
 type Outcome = { label: string; tone: string; detail: string };
 
@@ -44,7 +50,7 @@ const outcomes = new Map<string, Outcome>([
     {
       label: "Suppressed",
       tone: "red",
-      detail: "It was held back, because the person did not agree to it.",
+      detail: "It was held back, because the person opted out or nothing allows it any more.",
     },
   ],
   [
@@ -77,7 +83,19 @@ const sentences = new Map([
   ["retrying", "The provider was busy and took nothing, so DayByDay tries again."],
   // Why it was not sent, or did not arrive.
   ["opted_out", "This phone opted out by text."],
-  ["no_consent", "There is no written consent on record."],
+  [
+    "no_consent",
+    "This person did not agree to messages, and you did not take the responsibility for them.",
+  ],
+  [
+    "declined",
+    "This person wanted no more texts. Only their own new agreement in writing counts now.",
+  ],
+  [
+    "unanswered",
+    "This person never agreed to messages and has not answered your last ones. Wait for their answer.",
+  ],
+  ["no_text", "This person never agreed to messages, so say who you are and why you write."],
   ["account_disabled", "The account is disabled."],
   ["phone_changed", "The phone was replaced or disconnected."],
   ["participant_removed", "The person was removed from your list."],
@@ -106,11 +124,13 @@ const sentences = new Map([
   ["provider_error", "The provider reported an error."],
   // Why a message that arrived did nothing.
   ["file", "It carried a picture or a file, which DayByDay neither opens nor keeps."],
-  ["no_code", "It had no code, so nothing says for certain what it is about."],
-  ["wrong_code", "The code fits nothing that this phone may do."],
-  ["used_code", "The code was used before."],
-  ["expired_code", "The code is too old."],
-  ["too_many_codes", "Too many wrong codes came from this phone in an hour."],
+  ["unclear", "It is not certain what it answers."],
+  [
+    "several",
+    "Several reminders came within an hour, and this word does not say which one it answers.",
+  ],
+  ["nothing_waits", "Nothing was left that it could answer."],
+  ["reading_limit", "OpenAI already read the most texts that it reads for one person in a day."],
   ["commands_off", "Acting by reply is off in your settings."],
   ["needs_sign_in", "This needs a decision in DayByDay, for example a task that repeats."],
   ["opt_out", "This person opted out."],
@@ -120,7 +140,7 @@ const sentences = new Map([
   ["no_key", "Create your encryption key first. It protects your messages and numbers."],
   ["no_number", "You have no service number yet. An admin assigns one."],
   ["no_phone", "Connect your own phone first."],
-  ["no_sender", "Write your name for messages to other people in the SMS settings first."],
+  ["no_sender", "Messages to other people start with your first and last name. Write it first."],
   ["no_verification", "The check of phone numbers is not set up on this installation."],
   ["choose_occurrence", "Open one date of this repeating event to use text messages with it."],
   ["country", "This number cannot receive messages from this installation."],
@@ -132,7 +152,12 @@ const sentences = new Map([
   ["past", "It is too late for this reminder."],
 ]);
 
-export const reasonText = (code: string) => sentences.get(code) ?? "Something keeps this back.";
+// OpenAI has the same problems with a text message as with an email.
+export const reasonText = (code: string) =>
+  sentences.get(code) ??
+  (code.startsWith("openai_")
+    ? "It was not understood. " + message(new ApiFailure(0, code))
+    : "Something keeps this back.");
 
 // A reminder that falls in the quiet hours is moved or dropped, which is not the same as a message that waits.
 export const reminderReason = (code: string) =>
@@ -143,7 +168,7 @@ export const reminderReason = (code: string) =>
 // What a message was for, seen by the owner of the conversation.
 const kinds = new Map([
   ["reminder", "Reminder"],
-  ["invitation", "Invitation"],
+  ["invitation", "First message"],
   ["text", "Message"],
   ["reply", "Answer from your phone"],
   ["notification", "Notice"],
@@ -153,8 +178,9 @@ const kinds = new Map([
   ["done", "Task completed by text"],
   ["snooze", "Reminder snoozed"],
   ["confirm", "Appointment confirmed"],
-  ["ask", "Question"],
-  ["unmatched", "Without a conversation"],
+  ["answer", "Message to you"],
+  ["result", "What your text did"],
+  ["unmatched", "Without an effect"],
 ]);
 
 export const kindText = (kind: string) => kinds.get(kind) ?? "Message";

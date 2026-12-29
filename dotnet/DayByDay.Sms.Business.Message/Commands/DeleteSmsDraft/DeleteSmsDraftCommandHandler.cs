@@ -21,9 +21,7 @@ internal sealed class DeleteSmsDraftCommandHandler(SmsStore store, SmsHistory hi
         await db.SaveChangesAsync(ct);
         await db
             .Conversations.Where(row =>
-                row.Id == thread
-                && !db.Messages.Any(item => item.ConversationId == row.Id)
-                && !db.Codes.Any(code => code.ConversationId == row.Id)
+                row.Id == thread && !db.Messages.Any(item => item.ConversationId == row.Id)
             )
             .ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);

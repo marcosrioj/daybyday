@@ -63,7 +63,6 @@ public sealed class SmsHostTests(PlanningDatabase database)
                 Phone = Line,
                 PhoneSid = FakeTwilio.NewSid("PN"),
                 ServiceSid = FakeTwilio.Service,
-                Country = "CA",
                 Status = LineEntry.Active,
                 Generation = 1,
                 Registration = LineEntry.Unverified,
@@ -684,8 +683,6 @@ public sealed class SmsHostTests(PlanningDatabase database)
                 message.GetProperty("agent").GetString()
             )
         );
-        // The person tries the replies and needs the code, which no assistant sees.
-        var code = SmsCode(message.GetProperty("text").GetString()!);
         var read = await Tool(
             host,
             id,
@@ -694,7 +691,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
             new { threadId = thread.GetProperty("id").GetString() }
         );
         Assert.Contains("zebra", read.GetRawText());
-        Assert.DoesNotContain(code, read.GetRawText());
+        Assert.DoesNotContain("5550120", read.GetRawText());
 
         // Nothing of a text message in the tools that cover several areas, in the activity or in the search of the page.
         foreach (
@@ -708,7 +705,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
         )
         {
             var result = (await Tool(host, id, assistant, tool, arguments)).GetRawText();
-            foreach (var secret in new[] { "zebra papers", "Quill", "5550120", code })
+            foreach (var secret in new[] { "zebra papers", "Quill", "5550120" })
             {
                 Assert.DoesNotContain(secret, result);
             }
@@ -750,12 +747,6 @@ public sealed class SmsHostTests(PlanningDatabase database)
             : ahead > 0 ? $"Etc/GMT-{ahead}"
             : $"Etc/GMT+{-ahead}";
     }
-
-    private static string SmsCode(string text) =>
-        System.Text.RegularExpressions.Regex.Match(text, "CONFIRM ([A-Z0-9]{6})").Groups[1].Value
-            is { Length: 6 } code
-            ? code
-            : throw new InvalidOperationException("The message has no code.");
 
     // An access token of an assistant that this user approved.
     private static async Task<string> Token(BrowserHost host, Guid user, params string[] scopes)

@@ -1,30 +1,63 @@
 import { useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Eye, Save } from "lucide-react";
-import { useWrite } from "../../providers/session";
+import { useSession, useWrite } from "../../providers/session";
 import type { SmsPhone, SmsPreview, SmsSettings } from "../../shared/types/contracts";
 import { Field, FormSection } from "../../shared/ui/form-fields";
 import { TimeZoneField } from "../../shared/ui/search-select";
 import { leadChoices, leadText } from "./lead";
-import { noticeVersion, personalNotice } from "./sms-notice";
+import { personalNotice } from "./sms-notice";
+import { isFullName, ResponsibilityField, SenderField, settingsOf } from "./sms-others";
 import { SmsPreviewCard } from "./sms-preview";
 
-function draftOf(phone: SmsPhone): SmsSettings {
-  const { zone, quietFrom, quietTo, dayTime, senderName, reminders, commands } = phone;
-  const { forwarding, previews, paused } = phone;
-  return {
-    version: phone.version,
-    leadMinutes: Number(phone.leadMinutes),
-    noticeVersion,
-    ...{ zone, quietFrom, quietTo, dayTime, senderName },
-    ...{ reminders, commands, forwarding, previews, paused },
-  };
+// Who finds out what a text in somebody's own words means. It is a setting and no consent to a message, so it needs no
+// record. The words with one meaning work without it.
+function ReadingField({
+  checked,
+  change,
+  disabled,
+}: {
+  checked: boolean;
+  change: (value: boolean) => void;
+  disabled: boolean;
+}) {
+  const { api } = useSession();
+  const openai = useQuery({ queryKey: ["openai"], queryFn: ({ signal }) => api.openAi(signal) });
+  return (
+    <>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={(event) => change(event.target.checked)}
+        />
+        <span>
+          Let OpenAI read the replies
+          <small>
+            Then you and the people you text can write as you like: “paid it”, “again in two hours”
+            or “tell Sam 3 pm works”. OpenAI gets each text with the titles, times, names and last
+            messages that it can be about. No phone number goes along. When it is not sure, nothing
+            is done and the text waits in Messages.
+          </small>
+        </span>
+      </label>
+      {openai.data?.sms.ready === false && (
+        <p role="status">
+          OpenAI is not set up for text messages on this installation. Until an admin does that,
+          only the words DONE, SNOOZE and CONFIRM do something while this is on.
+        </p>
+      )}
+    </>
+  );
 }
 
-// What the account holder receives, and when.
-export function SmsChoicesForm({ phone }: { phone: SmsPhone }) {
+// What the account holder receives, and when, and what messages to other people need from them. Offered says whether this
+// installation lets them text people who did not agree.
+export function SmsChoicesForm({ phone, offered }: { phone: SmsPhone; offered: boolean }) {
   const { api, write, busy, error } = useWrite();
   const example = useWrite();
-  const saved = draftOf(phone);
+  const saved = settingsOf(phone);
   const [draft, setDraft] = useState(saved);
   const [preview, setPreview] = useState<SmsPreview>();
   const changed = JSON.stringify(draft) !== JSON.stringify(saved);
@@ -68,6 +101,13 @@ export function SmsChoicesForm({ phone }: { phone: SmsPhone }) {
             </label>
           ))}
         </div>
+        <FormSection title="Replies in your own words">
+          <ReadingField
+            checked={draft.reading}
+            change={(reading) => change({ reading })}
+            disabled={busy}
+          />
+        </FormSection>
         <FormSection title="When">
           <TimeZoneField
             value={draft.zone}
@@ -143,22 +183,29 @@ export function SmsChoicesForm({ phone }: { phone: SmsPhone }) {
           </label>
         </FormSection>
         <FormSection title="For messages to other people">
-          <Field
-            label="Your name in messages"
-            description="Every message to another person starts with this name, so that they know who writes. Use the name they know you or your business by."
-          >
-            <input
-              maxLength={40}
-              value={draft.senderName}
-              disabled={busy}
-              placeholder="Riverside Dental"
-              onChange={(event) => change({ senderName: event.target.value })}
+          <SenderField
+            value={draft.senderName}
+            change={(senderName) => change({ senderName })}
+            disabled={busy}
+          />
+          {(offered || saved.responsibility) && (
+            <ResponsibilityField
+              checked={draft.responsibility}
+              since={phone.responsibleSinceUtc}
+              change={(responsibility) => change({ responsibility })}
+              disabled={busy || (!offered && !draft.responsibility)}
             />
-          </Field>
+          )}
         </FormSection>
         {error && <p role="alert">{error}</p>}
         <div className="actions">
-          <button className="primary" type="submit" disabled={busy || !changed}>
+          <button
+            className="primary"
+            type="submit"
+            disabled={
+              busy || !changed || (!!draft.senderName.trim() && !isFullName(draft.senderName))
+            }
+          >
             <Save aria-hidden />
             Save choices
           </button>

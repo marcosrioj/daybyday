@@ -23,6 +23,7 @@ internal sealed class PlanSmsReminderCommandHandler(
     SmsItems items,
     SmsThreads threads,
     SmsOutbox outbox,
+    SmsNotices notices,
     SmsRoutes routes,
     IUserDirectory users,
     TimeProvider clock
@@ -176,13 +177,8 @@ internal sealed class PlanSmsReminderCommandHandler(
             "replaced",
             ct
         );
-        var commands =
-            phone.Commands
-            && policy.ActionsOn
-            && await store.Consented(db, route.Line, phone.Digest, SmsPurposes.Commands, ct);
-        var title =
-            phone.Previews && await store.Consented(db, route.Line, phone.Digest, SmsPurposes.Previews, ct);
-        var code = await outbox.Code(db, route, ct);
+        var commands = policy.ActionsOn && await notices.Commands(db, route, phone, ct);
+        var title = await notices.Titles(db, route, phone, ct);
         var round = reminder.Round + 1;
         var message = outbox.Add(
             db,
@@ -202,13 +198,11 @@ internal sealed class PlanSmsReminderCommandHandler(
             WordingRules.Reminder(
                 item,
                 LocalTime.Find(phone.Zone) ?? TimeZoneInfo.Utc,
-                code,
                 title,
                 item.Simple,
                 commands,
                 !await store.Introduced(db, route.Line, phone.Digest, ct)
-            ),
-            commands ? (code, CodeEntry.Item) : null
+            )
         );
         message.IncludeTitle = title;
         reminder.Round = round;
@@ -218,7 +212,7 @@ internal sealed class PlanSmsReminderCommandHandler(
         Wait(reminder, null, null, Near, now);
     }
 
-    // Nothing about an item that is gone or complete is sent, and its codes end.
+    // Nothing about an item that is gone or complete is sent.
     private async Task Stop(SmsDbContext db, ReminderEntry reminder, CancellationToken ct)
     {
         var thread = await db
@@ -232,7 +226,7 @@ internal sealed class PlanSmsReminderCommandHandler(
             .SingleOrDefaultAsync(ct);
         if (thread != null)
         {
-            await routes.End(db, new(Conversation: thread), SmsStates.Cancelled, "item_changed", ct);
+            await routes.Cancel(db, new(Conversation: thread), SmsStates.Cancelled, "item_changed", ct);
         }
     }
 

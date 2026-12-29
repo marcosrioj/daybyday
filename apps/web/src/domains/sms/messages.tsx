@@ -23,7 +23,7 @@ import { RouteLink } from "../../shared/ui/route-link";
 import { itemRef, recordDestination } from "../planning/record-route";
 import { EncryptionNote } from "../settings/encryption-notice";
 import { Conversation } from "./conversation";
-import { outcomeOf, reasonText } from "./sms-text";
+import { outcomeOf, personName, reasonText } from "./sms-text";
 import { smsOn, smsSettingsPath, threadPath, useSms } from "./use-sms";
 
 // The conversations of a page by the task or event that they are about, in the order of their newest message.
@@ -106,7 +106,7 @@ function ItemGroup({ threads }: { threads: SmsThreadSummary[] }) {
   );
 }
 
-// Messages that no code ties to one conversation. DayByDay acts on none of them and never guesses where they belong.
+// Messages that belong to no conversation for certain. DayByDay did nothing with them and never guesses.
 function Reviews() {
   const { api, write, busy, error } = useWrite();
   const { stamp } = useLocale();
@@ -135,8 +135,8 @@ function Reviews() {
           <MailQuestion aria-hidden /> Messages to review
         </h2>
         <p>
-          DayByDay did nothing with these, because no valid code says what they are about. Read them
-          and decide yourself.
+          DayByDay did nothing with these and passed them on to nobody. Read them and decide
+          yourself.
         </p>
       </div>
       <ul className="failure-list">
@@ -237,9 +237,9 @@ function Inbox({ status }: { status: SmsStatus }) {
               onChange={(event) => change({ participantId: event.target.value })}
             >
               <option value="">Everyone</option>
-              {status.participants.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
+              {status.participants.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {personName(person)}
                 </option>
               ))}
             </select>

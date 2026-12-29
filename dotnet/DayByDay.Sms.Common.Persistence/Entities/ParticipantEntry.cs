@@ -1,7 +1,7 @@
 namespace DayByDay.Sms.Common.Persistence.Entities;
 
-// Someone the user shares appointments with. The same person can be a participant of two users, and neither learns about
-// the other.
+// Someone the user texts. The same person can be a participant of two users, and neither learns about the other. Name is
+// empty when the user gave none. When the person was removed long ago, Number is empty as well.
 public sealed class ParticipantEntry
 {
     public Guid Id { get; init; }

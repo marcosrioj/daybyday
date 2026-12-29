@@ -13,7 +13,6 @@ export type ActivityPage = Schema["ActivityPageDto"];
 export type MailStatus = Schema["MailStatusDto"];
 export type MailNotification = Schema["MailNotificationDto"];
 export type MailSettings = Schema["MailSettingsRequestDto"];
-export type MailFailure = Schema["MailFailureDto"];
 export type OpenAiStatus = Schema["OpenAiStatusDto"];
 export type ActivityAppend = Schema["ActivityAppendRequestDto"];
 export type ActivityFilters = {

@@ -4,10 +4,12 @@ using System.Text;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Extensions;
 using DayByDay.Api.Host.Sync;
+using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Models.Sms.Constants;
@@ -102,7 +104,8 @@ internal sealed class SmsTestLog : ILoggerProvider, ILogger
 
 // Text messages over a whole installation: every feature of the host, a database of its own with the grants that an
 // installation has, the worker of the host and a clock that the test moves. In simulation the provider is the simulator of
-// DayByDay. In live mode it is the real adapter in front of a fake Twilio.
+// DayByDay. In live mode it is the real adapter in front of a fake Twilio. OpenAI is always a fake that says what the test
+// tells it to say.
 internal sealed class SmsHarness : IAsyncDisposable
 {
     public const string Zone = "America/Toronto";
@@ -120,11 +123,13 @@ internal sealed class SmsHarness : IAsyncDisposable
         TestClock clock,
         SmsTestSettings settings,
         FakeTwilio twilio,
+        OpenAiFake openai,
         string installation,
         bool first
     )
     {
         this.first = first;
+        OpenAi = openai;
         Database = database;
         Store = store;
         Clock = clock;
@@ -140,6 +145,7 @@ internal sealed class SmsHarness : IAsyncDisposable
             .AddSingleton<IVariables>(settings)
             .AddSingleton<IUserSessions>(new BrowserSessions(clock))
             .AddSingleton<ISmsCaller>(Caller)
+            .AddSingleton<IOpenAiService>(openai)
             .AddSingleton(new SmsInstallation(installation))
             .AddSingleton(
                 new TwilioOptions(
@@ -171,6 +177,7 @@ internal sealed class SmsHarness : IAsyncDisposable
             clock,
             settings,
             new FakeTwilio { Now = () => clock.Now },
+            new OpenAiFake(),
             "first",
             true
         );
@@ -187,12 +194,13 @@ internal sealed class SmsHarness : IAsyncDisposable
         app.Settings[Variables.SmsLiveActions] = "1";
         app.Settings[Variables.SmsLiveParticipants] = "1";
         app.Settings[Variables.SmsLiveReplies] = "1";
+        app.Settings[Variables.SmsLiveResponsibility] = "1";
         return app;
     }
 
     // Another process over the same data, such as a second worker, or an installation that the data was copied to.
     public SmsHarness Another(string installation = "first") =>
-        new(Database, Store, Clock, Settings, Twilio, installation, false);
+        new(Database, Store, Clock, Settings, Twilio, OpenAi, installation, false);
 
     public IsolatedDatabase Database { get; }
     public MemoryObjectStore Store { get; }
@@ -200,6 +208,7 @@ internal sealed class SmsHarness : IAsyncDisposable
     public SmsTestSettings Settings { get; }
     public SmsTestCaller Caller { get; } = new();
     public FakeTwilio Twilio { get; }
+    public OpenAiFake OpenAi { get; }
     public SmsTestLog Log { get; } = new();
 
     public async ValueTask DisposeAsync()

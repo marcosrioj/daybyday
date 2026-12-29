@@ -974,7 +974,10 @@ public sealed class MailReceiveTests : IDisposable
         Assert.Equal(120UL, At(store));
 
         // What the host is missing is reported instead of calling OpenAI.
-        openai.Current = openai.Current with { Ready = false, Problem = "openai_key_required" };
+        openai.Current = openai.Current with
+        {
+            Mail = new(false, "openai_key_required", "sample-model", "low"),
+        };
         await service.StopWatch(default);
         await Configure();
         History("m8");

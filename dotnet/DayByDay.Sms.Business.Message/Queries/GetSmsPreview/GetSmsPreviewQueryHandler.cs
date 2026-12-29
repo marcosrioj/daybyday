@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Queries.GetSmsPreview;
 
-// Shows a message before anything is saved or sent, with the same words, codes of the same length and the same estimate.
+// Shows a message before anything is saved or sent, with the same words and the same estimate.
 internal sealed class GetSmsPreviewQueryHandler(
     SmsStore store,
     SmsPolicy policy,
@@ -79,7 +79,6 @@ internal sealed class GetSmsPreviewQueryHandler(
         var text = WordingRules.Reminder(
             item,
             LocalTime.Find(phone?.Zone) ?? TimeZoneInfo.Utc,
-            CodeRules.Placeholder,
             phone?.Previews ?? false,
             item.Simple,
             phone?.Commands ?? false,

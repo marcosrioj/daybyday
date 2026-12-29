@@ -68,7 +68,14 @@ test("a code proves the phone, and every choice starts off", async ({ page }) =>
   expect(writes.at(-1)).toMatchObject({
     method: "PUT",
     path: "/api/sms/settings",
-    body: { reminders: true, commands: false, forwarding: false, previews: false, paused: false },
+    body: {
+      reminders: true,
+      commands: false,
+      forwarding: false,
+      previews: false,
+      reading: false,
+      paused: false,
+    },
   });
   // Neither the number nor the code is in the address or stays in the browser.
   expect(page.url()).not.toMatch(/0177|246810/);
@@ -77,25 +84,143 @@ test("a code proves the phone, and every choice starts off", async ({ page }) =>
   );
 });
 
-test("a person is added and agrees in writing before anything goes to them", async ({ page }) => {
-  const { writes } = await open(page, settings);
-  const people = region(page, "People you text");
-  await people.getByRole("button", { name: "Add a person" }).click();
-  const form = page.getByRole("dialog", { name: "Add a person" });
-  await expect(form.getByLabel("Name")).toBeFocused();
-  await form.getByLabel("Name").fill("Ana Sample");
-  await form.getByLabel("Mobile number").fill("(514) 555-0133");
-  await form.getByLabel("Language of the messages").selectOption("fr");
-  await form.getByRole("button", { name: "Save" }).click();
-  await expect(form).toHaveCount(0);
-  const row = people.getByRole("listitem").filter({ hasText: "Ana Sample" });
-  await expect(row).toContainText("No consent yet");
-  await expect(row).toContainText("+1 ••• ••• 0133 · French");
+test("a number is enough to text someone, and the user answers for it once", async ({ page }) => {
+  const { writes } = await open(page, "/#/calendar/view/walk");
+  const texts = region(page, "Text messages");
+  await texts.getByRole("button", { name: "Text a person" }).click();
+  await expect(page).toHaveURL(/#\/calendar\/view\/walk\/sms$/);
+  const compose = page.getByRole("dialog", { name: "Text a person" });
+  await expect(compose.getByLabel("To", { exact: true })).toHaveValue("");
+  await expect(compose.getByLabel("Mobile number")).toBeFocused();
+  await compose.getByLabel("Your message").fill("Is the walk open to everyone?");
+  await compose.getByRole("button", { name: "Review message" }).click();
+  // Nothing goes anywhere without a number.
+  await expect(compose.getByLabel("Mobile number")).toBeFocused();
+  await compose.getByLabel("Mobile number").fill("604 555 0188");
+  await compose.getByRole("button", { name: "Review message" }).click();
 
-  await row.getByRole("button", { name: "Consent of Ana Sample" }).click();
-  const consent = page.getByRole("dialog", { name: "Consent of Ana Sample" });
+  const review = page.getByRole("dialog", { name: "Message to +1 ••• ••• 0188" });
+  const send = review.getByRole("button", { name: "Send now" });
+  await expect(review.getByRole("alert")).toContainText("This person did not agree to messages");
+  await expect(send).toBeDisabled();
+  // The message names its writer and never DayByDay, and it says how to stop. It is the same before and after.
+  const words = review.getByRole("blockquote").filter({ hasText: "Is the walk open" });
+  const exact = "Dana Rivers: Is the walk open to everyone? Reply STOP to opt out.";
+  await expect(words).toHaveText(exact);
+  await expect(review.getByRole("figure", { name: "Words you accept" })).toContainText(
+    "I text people on my own responsibility",
+  );
+  const save = review.getByRole("button", { name: "Save and continue" });
+  await expect(save).toBeDisabled();
+  await review.getByRole("checkbox", { name: /^I take this responsibility/ }).check();
+  await save.click();
+  await expect(send).toBeEnabled();
+  await expect(review.getByRole("alert")).toHaveCount(0);
+  await expect(review.getByRole("figure", { name: "Words you accept" })).toHaveCount(0);
+  await expect(words).toHaveText(exact);
+  expect(writes).toMatchObject([
+    {
+      method: "POST",
+      path: "/api/sms/participants",
+      body: { number: "604 555 0188", language: "en", name: null },
+    },
+    { method: "POST", path: "/api/sms/drafts", body: { text: "Is the walk open to everyone?" } },
+    {
+      method: "PUT",
+      path: "/api/sms/settings",
+      body: { responsibility: true, noticeVersion: "2026-12-29", senderName: "Dana Rivers" },
+    },
+  ]);
+  await send.click();
+  await expect(review).toHaveCount(0);
+
+  // The next number asks for nothing more.
+  await texts.getByRole("button", { name: "Text a person" }).click();
+  await compose.getByLabel("Mobile number").fill("+1 604 555 0189");
+  await compose.getByLabel("Name (optional)").fill("Kim Example");
+  await compose.getByLabel("Your message").fill("Is there parking?");
+  await compose.getByRole("button", { name: "Review message" }).click();
+  const other = page.getByRole("dialog", { name: "Message to Kim Example" });
+  await expect(other.getByRole("button", { name: "Send now" })).toBeEnabled();
+  await expect(other.getByRole("checkbox")).toHaveCount(0);
+  await other.getByRole("button", { name: "Delete draft" }).click();
+  await expect(other).toHaveCount(0);
+
+  // Without words of the user there is nothing to say, and after two messages the person has to answer first.
+  await texts.getByRole("button", { name: "Text a person" }).click();
+  await compose.getByLabel("To", { exact: true }).selectOption("+1 ••• ••• 0188");
+  await expect(compose.getByLabel("Mobile number")).toHaveCount(0);
+  await compose.getByRole("button", { name: "Review message" }).click();
+  await expect(compose.getByLabel("Your message")).toBeFocused();
+  await compose.getByLabel("Your message").fill("Just asking again");
+  await compose.getByRole("button", { name: "Review message" }).click();
+  // Only the first message to a phone says how to stop.
+  await expect(review.getByRole("blockquote")).toHaveText("Dana Rivers: Just asking again");
+  await send.click();
+  await expect(review).toHaveCount(0);
+  await texts.getByRole("link", { name: /^\+1 ••• ••• 0188/ }).click();
+  await expect(region(page, "Write a message")).toContainText("Wait for their answer.");
+  await expect(page.getByLabel("Your message")).toHaveCount(0);
+});
+
+test("a message to another person needs the first and last name of its writer", async ({
+  page,
+}) => {
+  const { writes } = await open(page, settings);
+  const choices = region(page, "What you receive");
+  const name = choices.getByLabel("Your first and last name");
+  const save = choices.getByRole("button", { name: "Save choices" });
+  await expect(name).toHaveValue("Dana Rivers");
+  await name.fill("Dana");
+  await expect(choices.getByText("Write your first and your last name.")).toBeVisible();
+  await expect(save).toBeDisabled();
+  // Without messages to other people no name is needed.
+  await name.fill("");
+  await save.click();
+  await expect.poll(() => writes.at(-1)?.body).toMatchObject({ senderName: "" });
+
+  // It is asked beside the message, together with the responsibility.
+  await page.goto("/#/calendar/view/walk/sms");
+  const compose = page.getByRole("dialog", { name: "Text a person" });
+  await compose.getByLabel("Mobile number").fill("604 555 0188");
+  await compose.getByLabel("Your message").fill("Hello");
+  await compose.getByRole("button", { name: "Review message" }).click();
+  const review = page.getByRole("dialog", { name: "Message to +1 ••• ••• 0188" });
+  await expect(review.getByRole("alert")).toContainText("your first and last name");
+  await review.getByLabel("Your first and last name").fill("Dana");
+  await expect(review.getByRole("button", { name: "Save and continue" })).toBeDisabled();
+  await review.getByLabel("Your first and last name").fill("Dana Rivers");
+  await review.getByRole("checkbox", { name: /^I take this responsibility/ }).check();
+  await review.getByRole("button", { name: "Save and continue" }).click();
+  await expect(review.getByRole("button", { name: "Send now" })).toBeEnabled();
+  await expect(review.getByRole("blockquote")).toContainText("Dana Rivers: Hello.");
+  expect(writes.at(-1)?.body).toMatchObject({ senderName: "Dana Rivers", responsibility: true });
+
+  // The settings show since when, and end it.
+  await page.goto(settings);
+  const taken = choices.getByRole("checkbox", { name: /^I take this responsibility/ });
+  await expect(taken).toBeChecked();
+  await expect(choices).toContainText(/Since .+ Without it, only people who agreed in writing/);
+  await taken.uncheck();
+  await save.click();
+  await expect.poll(() => writes.at(-1)?.body).toMatchObject({ responsibility: false });
+  const row = region(page, "People you text")
+    .getByRole("listitem")
+    .filter({ hasText: "+1 ••• ••• 0188" });
+  await expect(row).toContainText("No consent yet");
+});
+
+test("a consent in writing is recorded beside the message that needs it", async ({ page }) => {
+  const { writes } = await open(page, "/#/calendar/view/walk/sms");
+  const compose = page.getByRole("dialog", { name: "Text a person" });
+  await compose.getByLabel("To", { exact: true }).selectOption("Lee Sample");
+  await compose.getByLabel("Your message").fill("Bring a hat");
+  await compose.getByRole("button", { name: "Review message" }).click();
+  const review = page.getByRole("dialog", { name: "Message to Lee Sample" });
+  await review.getByRole("button", { name: "Record their consent" }).click();
+  const consent = page.getByRole("dialog", { name: "Consent of Lee Sample" });
   const words = consent.getByRole("figure", { name: "Words to agree to" });
-  await expect(words.getByText(/^J’accepte que Studio Four/)).toHaveAttribute("lang", "fr-CA");
+  await expect(words.getByText(/^J’accepte que Dana Rivers/)).toHaveAttribute("lang", "fr-CA");
   await expect(consent.getByText("There is no record yet.")).toBeVisible();
   const save = consent.getByRole("button", { name: "Save record" });
   await expect(save).toBeDisabled();
@@ -105,13 +230,19 @@ test("a person is added and agrees in writing before anything goes to them", asy
   await consent.getByLabel("Where the record is").fill("Email of December 17");
   await consent.getByRole("checkbox", { name: /agreed to these words/ }).check();
   await save.click();
-  await expect(row.getByText("Agreed", { exact: true })).toBeVisible();
+  await expect(consent).toHaveCount(0);
   expect(writes.at(-1)?.body).toMatchObject({
     granted: true,
     method: "email",
     evidence: "Email of December 17",
-    noticeVersion: "2026-12-28",
+    noticeVersion: "2026-12-29",
   });
+  // Somebody who agreed reads about the appointment, and the user had to answer for nothing.
+  await expect(review.getByRole("button", { name: "Send now" })).toBeEnabled();
+  await expect(review.getByRole("blockquote")).toContainText(
+    "Dana Rivers: your appointment. Bring a hat.",
+  );
+  expect(writes.filter(({ path }) => path === "/api/sms/settings")).toEqual([]);
 });
 
 test("a look at the records ends no consent, and a spoken withdrawal counts", async ({ page }) => {
@@ -121,38 +252,66 @@ test("a look at the records ends no consent, and a spoken withdrawal counts", as
   await expect(consent.getByRole("button", { name: "Save record" })).toBeDisabled();
   await expect(consent.getByLabel("How")).toHaveCount(0);
   expect(writes).toEqual([]);
-  await consent.getByLabel("What happened").selectOption("They no longer agree");
+  await consent.getByLabel("What happened").selectOption("They want no more texts");
   await consent.getByLabel("How").selectOption("In person or on the phone");
   await consent.getByRole("button", { name: "Save record" }).click();
   const row = region(page, "People you text")
     .getByRole("listitem")
     .filter({ hasText: "Sam Guest" });
-  await expect(row).toContainText("No consent yet");
+  await expect(row).toContainText("Wants no texts");
+  await expect(row).toContainText("Ended in person or on the phone");
   expect(writes.at(-1)?.body).toMatchObject({ granted: false, method: "spoken" });
+
+  // Whoever said no is not texted on anybody's responsibility either.
+  await page.goto("/#/messages/view/" + question);
+  const write = region(page, "Write a message");
+  await expect(write).toContainText("Only their own new agreement in writing counts now.");
+  await expect(write.getByRole("checkbox")).toHaveCount(0);
+  await write.getByRole("button", { name: "Record their consent" }).click();
+  await expect(consent.getByRole("status")).toContainText("Only their own new agreement");
+});
+
+test("a person without a name gets one later and can leave the list", async ({ page }) => {
+  const { writes } = await open(page, "/#/calendar/view/walk/sms");
+  const compose = page.getByRole("dialog", { name: "Text a person" });
+  await compose.getByLabel("Mobile number").fill("(514) 555-0133");
+  await compose.getByLabel("Language of the messages").selectOption("fr");
+  await compose.getByLabel("Your message").fill("Bonjour");
+  await compose.getByRole("button", { name: "Review message" }).click();
+  await page.getByRole("button", { name: "Keep as draft" }).click();
+  await page.goto(settings);
+  const people = region(page, "People you text");
+  // Nobody is registered here.
+  await expect(people.getByRole("button", { name: /^Add/ })).toHaveCount(0);
+  const row = people.getByRole("listitem").filter({ hasText: "0133" });
+  await expect(row.getByRole("heading", { name: "+1 ••• ••• 0133" })).toBeVisible();
+  await expect(row).toContainText("French");
+  await row.getByRole("button", { name: "Edit +1 ••• ••• 0133" }).click();
+  const form = page.getByRole("dialog", { name: "Edit +1 ••• ••• 0133" });
+  await expect(form.getByLabel("Name (optional)")).toBeFocused();
+  await form.getByLabel("Name (optional)").fill("Kim Example");
+  await form.getByRole("button", { name: "Save" }).click();
+  expect(writes.at(-1)?.body).toMatchObject({ name: "Kim Example", language: "fr", number: null });
+  await expect(row).toContainText("Kim Example");
+  await expect(row).toContainText("+1 ••• ••• 0133 · French");
+  await row.getByRole("button", { name: "Remove Kim Example" }).click();
+  const remove = page.getByRole("dialog", { name: "Remove Kim Example" });
+  await expect(remove).toContainText("a STOP still holds");
+  await remove.getByRole("button", { name: "Remove person" }).click();
+  await expect(people.getByRole("listitem")).toHaveCount(2);
 });
 
 test("an invitation goes out only after its exact words are approved", async ({ page }) => {
   const { writes } = await open(page, "/#/calendar/view/walk");
   const texts = region(page, "Text messages");
   await texts.getByRole("button", { name: "Text a person" }).click();
-  await expect(page).toHaveURL(/#\/calendar\/view\/walk\/sms$/);
   const compose = page.getByRole("dialog", { name: "Text a person" });
-  // A person who did not agree gets nothing, whatever the writer does.
-  await compose.getByLabel("Person", { exact: true }).selectOption(lee);
-  await compose.getByRole("button", { name: "Review message" }).click();
-  const refused = page.getByRole("dialog", { name: "Message to Lee Sample" });
-  await expect(refused).toContainText("There is no written consent on record.");
-  await expect(refused.getByRole("button", { name: "Send now" })).toBeDisabled();
-  await refused.getByRole("button", { name: "Delete draft" }).click();
-  await expect(refused).toHaveCount(0);
-
-  await texts.getByRole("button", { name: "Text a person" }).click();
-  await compose.getByLabel("Person", { exact: true }).selectOption(sam);
+  await compose.getByLabel("To", { exact: true }).selectOption(sam);
   await compose.getByLabel("Your message").fill("Bring a hat");
   await compose.getByRole("button", { name: "Review message" }).click();
   const review = page.getByRole("dialog", { name: "Message to Sam Guest" });
   await expect(review.getByRole("blockquote")).toHaveText(
-    /^Studio Four via DayByDay: your appointment\. Bring a hat\. .* Reply STOP to opt out/,
+    "Dana Rivers: your appointment. Bring a hat. Reply CONFIRM, or write your question.",
   );
   await expect(review).toContainText("To +1 ••• ••• 0120");
   await expect(review).toContainText(/\d segments? · about US\$0\.0\d+/);
@@ -232,23 +391,23 @@ test("an answer that is no longer what the writer saw is not sent", async ({ pag
   const write = region(page, "Write a message");
   await write.getByLabel("Your message").fill("Yes, 3 pm works for me");
   await write.getByRole("button", { name: "Review message" }).click();
-  await expect(write.getByRole("blockquote")).toContainText("Studio Four: Yes, 3 pm works for me.");
+  await expect(write.getByRole("blockquote")).toHaveText("Dana Rivers: Yes, 3 pm works for me");
   // Another tab changes the name that starts every message.
   await page.evaluate(async () => {
     const { phone } = await (await fetch("/api/sms")).json();
     await fetch("/api/sms/settings", {
       method: "PUT",
-      body: JSON.stringify({ ...phone, senderName: "Another name" }),
+      body: JSON.stringify({ ...phone, senderName: "Another Name", responsibility: false }),
     });
   });
   await write.getByRole("button", { name: "Send now" }).click();
   await expect(write.getByRole("alert")).toContainText("Nothing was sent. Read it again");
   await expect(write.getByLabel("Your message")).toHaveValue("Yes, 3 pm works for me");
   await write.getByRole("button", { name: "Review message" }).click();
-  await expect(write.getByRole("blockquote")).toContainText("Another name: Yes, 3 pm works");
+  await expect(write.getByRole("blockquote")).toContainText("Another Name: Yes, 3 pm works");
   await write.getByRole("button", { name: "Send now" }).click();
   const messages = page.getByRole("list", { name: "Messages" });
-  await expect(messages.getByRole("listitem").last()).toContainText("Another name: Yes, 3 pm");
+  await expect(messages.getByRole("listitem").last()).toContainText("Another Name: Yes, 3 pm");
   await expect(messages.getByRole("listitem").last()).toContainText("Pending");
 });
 
@@ -272,14 +431,64 @@ test("the delivery tells each step and never that a message was read", async ({ 
   await expect(delivery.getByRole("listitem")).toHaveCount(2);
 });
 
-test("a message without a code waits for its owner and joins no conversation", async ({ page }) => {
+test("a message that belongs to no conversation waits for its owner", async ({ page }) => {
   await open(page, "/#/messages");
   const reviews = region(page, "Messages to review");
   await expect(reviews.getByRole("listitem")).toContainText("From Sam Guest");
-  await expect(reviews).toContainText("It had no code");
+  await expect(reviews).toContainText("The conversation is closed");
   await reviews.getByRole("button", { name: "Mark as reviewed" }).click();
   await expect(reviews).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Messages, 1 waiting for you" })).toBeVisible();
+});
+
+test("replies need no code, and OpenAI reads them only for whoever wants that", async ({
+  page,
+}) => {
+  const { writes } = await open(page, settings);
+  const simulation = region(page, "Simulation");
+  const write = async (text: string) => {
+    await simulation.getByLabel("Text message").fill(text);
+    await simulation.getByRole("button", { name: "Text the service number" }).click();
+    await expect(simulation.getByLabel("Text message")).toHaveValue("");
+  };
+  await write("Yes, 3 pm works");
+  await write("DONE");
+  await write("Buy milk");
+  await page.goto("/#/messages/view/" + question);
+  const messages = page.getByRole("list", { name: "Messages" }).getByRole("listitem");
+  const answer = messages.filter({ hasText: "From your phone to the service number" });
+  await expect(answer).toContainText("Yes, 3 pm works");
+  await expect(answer).toContainText("Understood by OpenAI");
+  await expect(messages.last()).toContainText("Dana Rivers: Yes, 3 pm works");
+  await expect(messages.last()).toContainText("From the service number to Sam Guest");
+  await page.goto("/#/messages");
+  await expect(region(page, "Plan the weekend")).toContainText("DONE");
+  // Nobody waits any more and it answers no reminder, so it goes nowhere.
+  const reviews = region(page, "Messages to review");
+  await expect(reviews.getByRole("listitem").first()).toContainText("From your phone");
+  await expect(reviews.getByRole("listitem").first()).toContainText("It is not certain");
+
+  await page.goto(settings);
+  const choices = region(page, "What you receive");
+  const reading = choices.getByRole("checkbox", { name: /^Let OpenAI read the replies/ });
+  await expect(reading).toBeChecked();
+  await expect(choices).toContainText("No phone number goes along.");
+  await expect(choices.getByText(/OpenAI is not set up/)).toHaveCount(0);
+  await reading.uncheck();
+  await choices.getByRole("button", { name: "Save choices" }).click();
+  await expect.poll(() => writes.at(-1)?.body).toMatchObject({ reading: false, commands: true });
+  await write("Is it raining?");
+  await page.goto("/#/messages");
+  await expect(reviews).toContainText("Is it raining?");
+
+  // Whoever turns it on where an admin did not set it up learns what works until then.
+  const missing = { ready: false, problem: "openai_model_required", model: null, effort: null };
+  await page.route("**/api/openai", (route) =>
+    route.fulfill({ json: { mail: missing, sms: missing } }),
+  );
+  await page.goto(settings);
+  await page.reload();
+  await expect(choices.getByText(/OpenAI is not set up for text messages/)).toBeVisible();
 });
 
 test("STOP ends messages to a person, and nobody else can undo it", async ({ page }) => {
@@ -358,17 +567,7 @@ for (const [width, scheme] of [
     await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ colorScheme: scheme });
     await open(page, settings);
-    for (const [name, address, heading] of [
-      ["settings", settings, "People you text"],
-      ["consent", `${settings}/people/${lee}/consent`, "Consent of Lee Sample"],
-      ["messages", "/#/messages", "Messages to review"],
-      ["conversation", "/#/messages/view/" + question, "Write to Sam Guest"],
-      ["record", "/#/calendar/view/sketch", "Text messages"],
-      ["compose", "/#/calendar/view/sketch/sms", "Text a person"],
-      ["admin", "/#/admin/sms", "Costs"],
-    ]) {
-      await page.goto(address);
-      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    async function fits(name: string) {
       expect(await overflow(page), name).toBeLessThanOrEqual(0);
       // Nothing that a finger has to hit is smaller than the app allows, apart from links inside a sentence.
       const small = await page
@@ -383,4 +582,24 @@ for (const [width, scheme] of [
       expect(small, name).toEqual([]);
       await page.screenshot({ path: info.outputPath(`${name}-${width}.png`), fullPage: true });
     }
+    for (const [name, address, heading] of [
+      ["settings", settings, "People you text"],
+      ["consent", `${settings}/people/${lee}/consent`, "Consent of Lee Sample"],
+      ["person", `${settings}/people/${lee}`, "Edit Lee Sample"],
+      ["messages", "/#/messages", "Messages to review"],
+      ["conversation", "/#/messages/view/" + question, "Write to Sam Guest"],
+      ["record", "/#/calendar/view/sketch", "Text messages"],
+      ["admin", "/#/admin/sms", "Costs"],
+      ["compose", "/#/calendar/view/sketch/sms", "Text a person"],
+    ]) {
+      await page.goto(address);
+      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+      await fits(name);
+    }
+    // The review with everything that a first message still needs.
+    await page.getByLabel("Mobile number").fill("604 555 0188");
+    await page.getByLabel("Your message").fill("Hello");
+    await page.getByRole("button", { name: "Review message" }).click();
+    await expect(page.getByRole("button", { name: "Save and continue" })).toBeVisible();
+    await fits("review");
   });

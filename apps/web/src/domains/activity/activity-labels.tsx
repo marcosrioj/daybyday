@@ -86,7 +86,7 @@ export const actions = new Map([
   ["sms_send", "Send text message"],
   ["sms_reply", "Reply by text message"],
   ["sms_confirm", "Confirm by text message"],
-  ["sms_ask", "Ask by text message"],
+  ["sms_answer", "Receive text message"],
   ["sms_snooze", "Snooze text message reminder"],
   ["sms_opt_out", "Opt out of text messages"],
   ["sms_opt_in", "Opt in to text messages"],

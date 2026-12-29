@@ -236,8 +236,8 @@ export function SmsPhonePanel({ status }: { status: SmsStatus }) {
         <>
           {phone && (
             <p>
-              Your present number keeps working until the new one is checked. Then its codes and
-              choices end, messages that wait are cancelled, and you choose again what you receive.
+              Your present number keeps working until the new one is checked. Then its choices end,
+              messages that wait are cancelled, and you choose again what you receive.
             </p>
           )}
           {pending ? (
@@ -271,8 +271,8 @@ export function SmsPhonePanel({ status }: { status: SmsStatus }) {
         <Dialog title="Disconnect your phone" close={close}>
           <p>
             DayByDay sends nothing more to {phone?.maskedNumber ?? earlierPhone}. Messages that
-            wait, also those to other people, are cancelled, and every code stops working. Your
-            tasks, events and conversations stay as they are.
+            wait, also those to other people, are cancelled. Your tasks, events and conversations
+            stay as they are.
           </p>
           <div className="actions mt-5">
             <button data-focus onClick={close}>
