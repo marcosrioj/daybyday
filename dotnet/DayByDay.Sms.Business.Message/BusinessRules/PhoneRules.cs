@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using DayByDay.Models.Sms.Constants;
 
 namespace DayByDay.Sms.Business.Message.BusinessRules;
 
@@ -90,7 +91,7 @@ internal static class PhoneRules
     public static string? Normalize(string? raw)
     {
         var text = raw?.Trim() ?? "";
-        if (text.Length is 0 or > 32)
+        if (text.Length is 0 or > SmsLimits.MaxNumber)
         {
             return null;
         }

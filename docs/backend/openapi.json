@@ -9523,100 +9523,6 @@
         ]
       }
     },
-    "/api/sms/participants": {
-      "post": {
-        "tags": [
-          "Sms"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SmsParticipantRequestDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SmsParticipantRequestDto"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/SmsParticipantRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid credentials or an expired session."
-          },
-          "403": {
-            "description": "Invalid origin, anti-forgery check or insufficient permissions."
-          },
-          "default": {
-            "description": "Application error with a stable code and correlation ID.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResult"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Session": [ ],
-            "Csrf": [ ]
-          }
-        ]
-      }
-    },
     "/api/sms/participants/{id}": {
       "put": {
         "tags": [
@@ -14865,7 +14771,6 @@
         "required": [
           "itemKind",
           "itemId",
-          "participantId",
           "text"
         ],
         "type": "object",
@@ -14876,12 +14781,33 @@
           "itemId": {
             "type": "string"
           },
-          "participantId": {
-            "type": "string",
-            "format": "uuid"
-          },
           "text": {
             "type": "string"
+          },
+          "participantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "includeTitle": {
             "type": "boolean",
@@ -14893,6 +14819,7 @@
         "required": [
           "id",
           "threadId",
+          "participantId",
           "version",
           "preview"
         ],
@@ -14903,6 +14830,10 @@
             "format": "uuid"
           },
           "threadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participantId": {
             "type": "string",
             "format": "uuid"
           },
@@ -15452,27 +15383,6 @@
               "string"
             ],
             "format": "int32"
-          }
-        }
-      },
-      "SmsParticipantRequestDto": {
-        "required": [
-          "number",
-          "language"
-        ],
-        "type": "object",
-        "properties": {
-          "number": {
-            "type": "string"
-          },
-          "language": {
-            "type": "string"
-          },
-          "name": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },

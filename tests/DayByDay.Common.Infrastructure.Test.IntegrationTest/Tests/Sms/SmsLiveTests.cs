@@ -573,7 +573,7 @@ public sealed class SmsLiveTests(PlanningDatabase database)
         var sam = await ana.Friend("Sam Guest", Sam);
         var visit = await ana.Event("Lunch", Tomorrow);
         var draft = await ana.Do(service =>
-            service.CreateDraft(new(ConversationEntry.Event, visit, sam, "Hello"), default)
+            service.CreateDraft(new(ConversationEntry.Event, visit, "Hello", sam), default)
         );
         Assert.Equal("not_enabled", draft.Preview.Problem);
         app.Settings[Variables.SmsLiveParticipants] = "1";

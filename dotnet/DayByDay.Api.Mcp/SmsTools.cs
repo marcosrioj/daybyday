@@ -133,13 +133,16 @@ internal sealed class SmsTools
         UseStructuredContent = true
     )]
     [Description(
-        "Draft a text message to a participant about one task or event, without sending it. "
-            + "The answer has the final text, its cost and the approval that sms_send needs."
+        "Draft a text message to one person about one task or event, without sending it. The answer has the "
+            + "final text, its cost, the problem that still keeps it back and the approval that sms_send needs."
     )]
     public static async Task<SmsDraftResultDto> CreateDraft(
         ISmsService service,
         McpInvocation call,
-        [Description("participantId comes from sms_status. itemKind is task or event.")]
+        [Description(
+            "itemKind is task or event. The person is participantId from sms_status, or number for somebody new: "
+                + "a Canadian mobile number that the user gave or confirmed, with name and language (en or fr) if known."
+        )]
             SmsDraftRequestDto draft,
         string detail,
         string idempotencyKey,

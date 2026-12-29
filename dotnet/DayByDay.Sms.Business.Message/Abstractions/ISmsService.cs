@@ -21,7 +21,6 @@ public interface ISmsService
     );
     Task<SmsPreviewResultDto> Preview(SmsPreviewRequestDto request, CancellationToken ct);
 
-    Task<Guid> CreateParticipant(SmsParticipantRequestDto request, CancellationToken ct);
     Task<bool> UpdateParticipant(Guid id, SmsParticipantUpdateRequestDto request, CancellationToken ct);
     Task<bool> RemoveParticipant(Guid id, CancellationToken ct);
     Task<SmsConsentDto[]> Consents(Guid participantId, CancellationToken ct);

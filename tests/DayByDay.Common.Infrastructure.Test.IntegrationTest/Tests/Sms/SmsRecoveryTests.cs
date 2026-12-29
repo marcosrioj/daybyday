@@ -191,7 +191,9 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
             using var copy = new MemoryStream();
             await content.CopyToAsync(copy);
             // The archive is one that can be read, so what is missing below really is missing.
-            Assert.Single(BackupArchive.Decode(copy.ToArray()).Planning.Events);
+            Assert.Contains(BackupArchive.Decode(copy.ToArray()).Planning.Events, row =>
+                row.Title == "Lunch"
+            );
             return Encoding.UTF8.GetString(copy.ToArray());
         });
         // The activity says that a message was sent, without the person or the text.

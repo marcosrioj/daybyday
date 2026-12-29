@@ -10,8 +10,8 @@ export const permissions = new Map([
   ["mail:send", "Send email from your connected mailbox, move email to Trash and delete drafts"],
   ["mail:write", "Write drafts and manage labels, stars, archive and read status"],
   ["sms:read", "Read your text messages and the names of the people you text"],
-  ["sms:write", "Write drafts of text messages. A draft is not sent"],
-  ["sms:send", "Send text messages to the people on your list, at your cost"],
+  ["sms:write", "Write drafts of text messages, also to new numbers. A draft is not sent"],
+  ["sms:send", "Send text messages to other people, in your name and at your cost"],
 ]);
 
 // Assistants ask for every permission there is. These act in the user's name or show what other people wrote on a phone,

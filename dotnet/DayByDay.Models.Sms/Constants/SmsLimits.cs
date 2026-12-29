@@ -10,6 +10,10 @@ public static class SmsLimits
     public const int MaxSegments = 6;
 
     public const int MaxName = 60;
+
+    // A phone number as somebody writes it, with spaces and signs.
+    public const int MaxNumber = 32;
+
     public const int MaxSender = 40;
     public const int MaxEvidence = 500;
     public const int MaxLabel = 60;

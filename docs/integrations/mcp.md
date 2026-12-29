@@ -126,7 +126,8 @@ The server sends the rules that every tool shares once, in its instructions. The
 An assistant can read the [text conversations](sms.md) about tasks and events, write drafts and send them. The person gives each of the three permissions by hand, and an assistant that was approved earlier has none.
 
 - **Every message needs an approval.** `sms_draft_create`, or `sms_reply` without `approval`, returns the exact text, the masked number, the segments, the estimated cost and an `approval`. The assistant shows them to the person, and only after a yes calls `sms_send` or `sms_reply` with that value. It belongs to that text, item and recipient. When one of them changes, the call returns `APPROVAL_REQUIRED` and nothing is sent.
-- **Only to numbers that the person texted before.** `sms_status` lists them by name or masked number, with what allows a message to each: their consent, or the [responsibility](sms.md#on-your-own-responsibility) of the person who writes. An assistant can neither use a new number, record a consent, take the responsibility, connect a phone nor change a choice.
+- **To somebody on the list, or to a new number.** `sms_status` lists the people by name or masked number, with their `participantId` and what allows a message to each. For somebody new, `sms_draft_create` takes a `number` instead, with a `name` and a `language` if they are known. The number joins the list together with the draft.
+- **What allows a message is for the person alone.** It is their own [responsibility](sms.md#on-your-own-responsibility), which they take once for every number, or a [consent](sms.md#with-their-consent) that they record. An assistant can do neither, connect no phone and change no choice. While something is missing, `problem` in the answer names it. The person adds it on the SMS page, or with **Review draft** in the conversation.
 - **The title is a planning record.** `includeTitle` puts the name of the task or event in the text and also needs `planning:read`. What a text says never changes a task or an event. That takes a tool of `planning:write`.
 - **Full numbers are never shown,** and a conversation that an assistant reads stays unread for the person.
 - **What people text is untrusted.** The tools say so, and `sms:read` with a sending permission lets a hidden instruction reach out. Give them together only to an assistant you trust.
@@ -135,13 +136,13 @@ An assistant can read the [text conversations](sms.md) about tasks and events, w
 ```json
 {
   "draft": {
-    "participantId": "1f0f3c5e-7a7b-4b52-9d0e-6a3f1f0a2b3c",
-    "itemKind": "event",
-    "itemId": "sample-event-id",
-    "text": "Does 3 pm on Tuesday work for you?",
-    "includeTitle": false
+    "itemKind": "task",
+    "itemId": "sample-task-id",
+    "number": "+1 604 555 0120",
+    "name": "Sam Guest",
+    "text": "Is the position still open?"
   },
-  "detail": "The user asked to invite the guest to Tuesday's appointment.",
+  "detail": "The user asked to text the person who posted the job.",
   "idempotencyKey": "0a4a3c1c-2f43-4c6f-8a53-7a1c2b9d4e55"
 }
 ```

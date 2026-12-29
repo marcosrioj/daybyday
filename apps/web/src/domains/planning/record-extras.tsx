@@ -1,11 +1,20 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, History as HistoryIcon, Paperclip, Plus, RotateCcw, Trash2 } from "lucide-react";
+import {
+  Download,
+  History as HistoryIcon,
+  ListTodo,
+  Paperclip,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import { message } from "../../platform/api";
 import type { Entry, Schema } from "../../shared/types/contracts";
 import { IconButton } from "../../shared/ui/controls";
+import { SectionTitle } from "../../shared/ui/section-title";
 
 const syncLabels: Record<string, readonly [string, string]> = {
   synced: ["Synced", "green"],
@@ -85,14 +94,17 @@ export function Checklist({ taskId, total }: { taskId: string; total: number }) 
   }
   return (
     <section className="stack" aria-labelledby={"items-" + taskId}>
-      <h3 id={"items-" + taskId}>
-        Checklist
-        {list
-          ? " · " + items.filter((item) => item.checked).length + " of " + items.length
-          : total
-            ? " · " + total
-            : ""}
-      </h3>
+      <SectionTitle
+        icon={ListTodo}
+        tone="green"
+        title="Checklist"
+        id={"items-" + taskId}
+        count={
+          items.length
+            ? items.filter((item) => item.checked).length + " of " + items.length
+            : !list && total
+        }
+      />
       {query.isError && <p role="alert">{message(query.error)}</p>}
       {!!items.length && (
         <ul className="record-children">
@@ -200,13 +212,19 @@ export function Attachments({ item }: { item: Entry }) {
   const rows = query.data ?? [];
   return (
     <section className="stack" aria-labelledby={"files-" + item.id}>
-      <h3 id={"files-" + item.id}>Attachments{rows.length ? " · " + rows.length : ""}</h3>
+      <SectionTitle
+        icon={Paperclip}
+        tone="amber"
+        title="Attachments"
+        id={"files-" + item.id}
+        count={rows.length}
+      />
       {!!rows.length && (
         <ul className="record-children">
           {rows.map((row) => (
             <li key={row.id}>
               <span>
-                <Paperclip aria-hidden /> {row.fileName} · {size(Number(row.sizeBytes))} ·{" "}
+                <strong>{row.fileName}</strong> · {size(Number(row.sizeBytes))} ·{" "}
                 {stamp(row.createdUtc)}
               </span>
               <span className="actions">
@@ -266,9 +284,7 @@ export function History({ item }: { item: Entry }) {
   };
   return (
     <section className="stack" aria-labelledby={"history-" + item.id}>
-      <h3 id={"history-" + item.id}>
-        <HistoryIcon aria-hidden /> History
-      </h3>
+      <SectionTitle icon={HistoryIcon} tone="violet" title="History" id={"history-" + item.id} />
       <ul className="record-children">
         {versions.slice(0, 8).map((step) => (
           <li key={step.id}>

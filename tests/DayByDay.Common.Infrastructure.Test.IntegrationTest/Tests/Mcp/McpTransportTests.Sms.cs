@@ -145,6 +145,31 @@ public sealed partial class McpTransportTests
         Assert.Equal("primary event=event1", activity.Last.Target);
         Assert.Equal($"Text message draft {Texts.Message:D} saved. Nothing was sent.", activity.Last.Outcome);
         Assert.Equal(Why, activity.Last.Detail);
+        Assert.Equal(new("event", "event1", "Bring your papers.", Texts.Guest), sms.Drafted);
+        // Somebody new is a number, and the activity keeps neither it nor the name.
+        await Tool(
+            "sms_draft_create",
+            new
+            {
+                draft = new
+                {
+                    itemKind = "task",
+                    itemId = "task1",
+                    number = "+1 514 555 0120",
+                    name = "Sam Recruiter",
+                    text = "Is the position open?",
+                },
+                detail = Why,
+                idempotencyKey = "draft-2",
+            }
+        );
+        Assert.Equal(
+            new("task", "task1", "Is the position open?", null, "+1 514 555 0120", "Sam Recruiter"),
+            sms.Drafted
+        );
+        Assert.Equal("task=task1", activity.Last.Target);
+        Assert.DoesNotContain("0120", JsonSerializer.Serialize(activity.Last with { Id = default }));
+        Assert.DoesNotContain("Recruiter", JsonSerializer.Serialize(activity.Last));
         await Tool(
             "sms_draft_update",
             new
@@ -379,6 +404,7 @@ public sealed partial class McpTransportTests
 
         public List<string> Calls { get; } = [];
         public SmsThreadQueryDto? Query { get; private set; }
+        public SmsDraftRequestDto? Drafted { get; private set; }
         public ApiErrorException? Failure { get; set; }
 
         public Task<SmsStatusDto> Status(CancellationToken ct) =>
@@ -416,7 +442,8 @@ public sealed partial class McpTransportTests
         public Task<SmsDraftResultDto> CreateDraft(SmsDraftRequestDto request, CancellationToken ct)
         {
             Calls.Add("draft");
-            return Task.FromResult(new SmsDraftResultDto(Message, Conversation, 1, Preview));
+            Drafted = request;
+            return Task.FromResult(new SmsDraftResultDto(Message, Conversation, Guest, 1, Preview));
         }
 
         public Task<SmsDraftResultDto> UpdateDraft(
@@ -426,7 +453,9 @@ public sealed partial class McpTransportTests
         )
         {
             Calls.Add("update");
-            return Task.FromResult(new SmsDraftResultDto(id, Conversation, request.Version + 1, Preview));
+            return Task.FromResult(
+                new SmsDraftResultDto(id, Conversation, Guest, request.Version + 1, Preview)
+            );
         }
 
         public Task<SmsSendResultDto> SendDraft(Guid id, SmsSendRequestDto request, CancellationToken ct)
@@ -486,9 +515,6 @@ public sealed partial class McpTransportTests
         ) => throw new NotSupportedException();
 
         Task<SmsPreviewResultDto> ISmsService.Preview(SmsPreviewRequestDto request, CancellationToken ct) =>
-            throw new NotSupportedException();
-
-        public Task<Guid> CreateParticipant(SmsParticipantRequestDto request, CancellationToken ct) =>
             throw new NotSupportedException();
 
         public Task<bool> UpdateParticipant(

@@ -5,9 +5,18 @@ import {
   useState,
   useRef,
   useSyncExternalStore,
+  type ComponentProps,
   type ReactNode,
 } from "react";
-import { Braces, ChevronRight, CodeXml, Text, Undo2 } from "lucide-react";
+import {
+  Braces,
+  ChevronRight,
+  CodeXml,
+  MessageSquareReply,
+  Text,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react";
 import type { MarkedToken, Token, Tokens } from "marked";
 import { delimitedFormat, delimitedRows } from "../lib/delimited-text";
 import { fieldRows, tableCheckbox } from "../lib/description-tokens";
@@ -33,6 +42,7 @@ import { tableLabel } from "../lib/reading-table";
 import { EditableBlock, ReadingRevision } from "./reading-editor";
 import { CopyButton } from "./copy-row";
 import { LinkedText, linkTarget, TextLink } from "./linked-text";
+import { SectionTitle } from "./section-title";
 
 function JsonBlock({ raw }: { raw: string }) {
   const lines = prettyJson(raw).split("\n");
@@ -449,6 +459,8 @@ type Revision = string | number;
 type FormattedTextProps = {
   text: string;
   title?: string;
+  icon?: LucideIcon;
+  tone?: ComponentProps<typeof SectionTitle>["tone"];
   busy?: boolean;
   revision?: Revision;
   maxLength?: number;
@@ -467,6 +479,8 @@ export function FormattedText(props: FormattedTextProps) {
 function Reader({
   text,
   title,
+  icon = MessageSquareReply,
+  tone = "green",
   busy = false,
   onSave,
   revision,
@@ -555,7 +569,7 @@ function Reader({
   if (!document && !canUndo)
     return (
       <div className={change ? "reading" : undefined}>
-        {title && <h3>{title}</h3>}
+        {title && <SectionTitle icon={icon} tone={tone} title={title} />}
         {validation && <p role="alert">{validation}</p>}
         <EditableBlock
           label={title?.toLowerCase() ?? "answer"}
@@ -579,8 +593,7 @@ function Reader({
   return (
     <ReadingChecks value={{ first: document?.first ?? new Map(), set: change && check, busy }}>
       <div className="reading" ref={root} aria-busy={locked}>
-        <div className="reading-tools">
-          <h3>{title ?? "Answer"}</h3>
+        <SectionTitle icon={icon} tone={tone} title={title ?? "Answer"}>
           {saving && <small role="status">Saving…</small>}
           {canUndo && (
             <button
@@ -602,7 +615,7 @@ function Reader({
             <span>{original ? "Show formatted" : "Show original"}</span>
           </button>
           <CopyButton label="original" value={text} showLabel onBlocked={() => showSource(true)} />
-        </div>
+        </SectionTitle>
         {validation && <p role="alert">{validation}</p>}
         {original ? (
           <pre tabIndex={0} aria-label="Original text">

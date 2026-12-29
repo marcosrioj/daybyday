@@ -78,7 +78,7 @@ An admin sets the key, the model and the level of reasoning, as described in [Op
 
 ## Text another person
 
-A number is enough. You register nobody first.
+A number is enough. You register nobody first. An [assistant](mcp.md#text-messages) that may write and send texts can do the same with a number that you give it or confirm.
 
 1. On a task or an event choose **Text a person**. Type a Canadian mobile number, or choose somebody you texted before. A name is optional, and the messages can be in French.
 2. Write your message and choose **Review message**. You see the exact text, the masked number, the number of segments and the estimated cost.
@@ -211,8 +211,10 @@ Checked on December 28, 2026. This is what the sources say and not legal advice.
 | `sms_disabled`, `sms_stopped`, `sms_not_ready`  | Text messages are off, stopped or not set up. An admin sees why under **Admin → SMS**                                                                                           |
 | `sms_number_required`                           | An admin has to assign a service number to this person                                                                                                                          |
 | `sms_key_required`                              | [Create the encryption key](../security/encryption.md) first                                                                                                                    |
-| `sms_phone_required`, `sms_participant_missing` | Connect a phone, or choose a person from the list                                                                                                                               |
+| `sms_phone_required`, `sms_participant_missing` | Connect a phone, or choose a person or type a number                                                                                                                            |
 | `sms_number_invalid`                            | Use a Canadian mobile number with its area code. In simulation use a fictional one                                                                                              |
+| `sms_own_number`                                | This is your own phone. Text somebody else                                                                                                                                      |
+| `sms_participant_limit`, `sms_draft_limit`      | The list or the drafts are full. Remove a person or send or delete a draft                                                                                                      |
 | `sms_limit`, `sms_budget`                       | Wait `details.retryAfterSeconds`, or for the next month or a higher budget                                                                                                      |
 | `sms_sign_in_again`                             | Sign in again, then replace the phone within 10 minutes                                                                                                                         |
 | `sms_blocked`, with `details.reason`            | Your full name, a consent or your responsibility is missing, the person said no or has not answered two messages, the conversation is closed, or an occurrence has to be chosen |

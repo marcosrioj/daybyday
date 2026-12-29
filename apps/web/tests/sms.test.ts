@@ -239,13 +239,23 @@ describe("the demo of text messages", () => {
 
   it("knows a number that was typed before and keeps the name that it has", async () => {
     const demo = createDemo("2026-12-17", { messages: true });
-    const add = async (number: string, name: string | null) =>
-      (
-        await demo(request("/participants", "POST", { number, name, language: "en" }))
-      ).json() as Promise<string>;
-    const id = await add("604 555 0188", null);
-    expect(await add("+16045550188", "Kim Example")).toBe(id);
-    expect(await add("(604) 555-0188", "Somebody")).toBe(id);
+    const draft = (person: object) =>
+      demo(
+        request("/drafts", "POST", {
+          itemKind: "event",
+          itemId: "sketch",
+          text: "Is it still on?",
+          ...person,
+        }),
+      );
+    const write = async (number: string, name: string | null) =>
+      (await (await draft({ number, name })).json()).participantId as string;
+    const id = await write("604 555 0188", null);
+    expect(await write("+16045550188", "Kim Example")).toBe(id);
+    expect(await write("(604) 555-0188", "Somebody")).toBe(id);
+    expect((await (await draft({ participantId: id })).json()).participantId).toBe(id);
+    expect((await draft({ number: "604 555 2368" })).status).toBe(422);
+    expect((await draft({})).status).toBe(404);
     const { participants } = await (await demo(request(""))).json();
     expect(participants).toHaveLength(3);
     expect(participants[2]).toMatchObject({ id, name: "Kim Example", responsible: false });

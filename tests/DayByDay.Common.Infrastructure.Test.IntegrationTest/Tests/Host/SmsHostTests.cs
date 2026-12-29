@@ -566,32 +566,6 @@ public sealed class SmsHostTests(PlanningDatabase database)
                 noticeVersion = notice,
             }
         );
-        var guest = await host.Json(
-            user,
-            "POST",
-            "/api/sms/participants",
-            new
-            {
-                name = "Samantha Quill",
-                number = "+1 514 555 0120",
-                language = "en",
-            },
-            201
-        );
-        await host.Json(
-            user,
-            "POST",
-            $"/api/sms/participants/{guest.GetString()}/consents",
-            new
-            {
-                granted = true,
-                method = "email",
-                obtainedUtc = DateTimeOffset.UtcNow.AddMinutes(-1),
-                evidence = "Synthetic email",
-                noticeVersion = notice,
-            },
-            201
-        );
         var start = DateTimeOffset.UtcNow.AddDays(2);
         var visit = await host.Json(
             user,
@@ -632,8 +606,9 @@ public sealed class SmsHostTests(PlanningDatabase database)
                 {
                     itemKind = "event",
                     itemId = visit.GetString(),
-                    participantId = guest.GetString(),
                     text = "Bring the zebra papers",
+                    number = "+1 514 555 0120",
+                    name = "Samantha Quill",
                 },
                 detail = "The user asked to write to the guest.",
                 idempotencyKey = "draft-1",
@@ -641,6 +616,22 @@ public sealed class SmsHostTests(PlanningDatabase database)
         );
         var preview = draft.GetProperty("preview");
         Assert.EndsWith("0120", preview.GetProperty("maskedRecipient").GetString());
+        // The person joined the list with the draft. What allows a message to them is still for the user alone.
+        Assert.Equal("no_consent", preview.GetProperty("problem").GetString());
+        await host.Json(
+            user,
+            "POST",
+            $"/api/sms/participants/{draft.GetProperty("participantId").GetString()}/consents",
+            new
+            {
+                granted = true,
+                method = "email",
+                obtainedUtc = DateTimeOffset.UtcNow.AddMinutes(-1),
+                evidence = "Synthetic email",
+                noticeVersion = notice,
+            },
+            201
+        );
         async Task<JsonElement> Send(string approval, string key) =>
             await Tool(
                 host,
@@ -658,13 +649,17 @@ public sealed class SmsHostTests(PlanningDatabase database)
             );
         var wrong = await Send(new string('b', 32), "send-0");
         Assert.Contains("APPROVAL_REQUIRED", wrong.GetRawText());
-        var sent = await Send(preview.GetProperty("approval").GetString()!, "send-1");
-        Assert.Contains("pending", sent.GetRawText());
+        // With their agreement the message is an invitation, which nobody approved yet. The answer holds it.
+        var changed = await Send(preview.GetProperty("approval").GetString()!, "send-1");
+        Assert.Contains("APPROVAL_REQUIRED", changed.GetRawText());
+        var invitation = JsonDocument
+            .Parse(changed.GetProperty("content")[1].GetProperty("text").GetString()!)
+            .RootElement.GetProperty("details");
+        Assert.Contains("Reply CONFIRM", invitation.GetProperty("text").GetString());
+        var approval = invitation.GetProperty("approval").GetString()!;
+        Assert.Contains("pending", (await Send(approval, "send-2")).GetRawText());
         // Another key for the same approved draft is the same message.
-        Assert.Contains(
-            "pending",
-            (await Send(preview.GetProperty("approval").GetString()!, "send-2")).GetRawText()
-        );
+        Assert.Contains("pending", (await Send(approval, "send-3")).GetRawText());
         await host.Json(user, "POST", "/api/sms/run");
 
         // Words of a search travel in a header, also those with accents, and one in the address finds nothing more.

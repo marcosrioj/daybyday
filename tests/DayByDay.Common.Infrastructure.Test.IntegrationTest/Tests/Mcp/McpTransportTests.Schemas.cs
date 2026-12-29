@@ -125,6 +125,16 @@ public sealed partial class McpTransportTests
         Assert.Equal(500, Input("mail_search", "query").GetProperty("maxLength").GetInt32());
         Assert.Equal(480, Input("sms_draft_create", "draft.text").GetProperty("maxLength").GetInt32());
         Assert.Equal(480, Input("sms_draft_update", "draft.text").GetProperty("maxLength").GetInt32());
+        Assert.Equal(32, Input("sms_draft_create", "draft.number").GetProperty("maxLength").GetInt32());
+        Assert.Equal(60, Input("sms_draft_create", "draft.name").GetProperty("maxLength").GetInt32());
+        // The person is a participant or a number, so neither of them is required.
+        Assert.Equal(
+            ["itemKind", "itemId", "text"],
+            Input("sms_draft_create", "draft")
+                .GetProperty("required")
+                .EnumerateArray()
+                .Select(item => item.GetString())
+        );
         Assert.Equal(480, Input("sms_reply", "reply.text").GetProperty("maxLength").GetInt32());
         Assert.Equal(32, Input("sms_send", "approval").GetProperty("minLength").GetInt32());
         Assert.Equal(100, Input("sms_search", "query").GetProperty("maxLength").GetInt32());

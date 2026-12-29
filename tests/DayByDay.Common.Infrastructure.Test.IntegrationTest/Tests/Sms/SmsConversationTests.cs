@@ -120,7 +120,7 @@ public sealed class SmsConversationTests(PlanningDatabase database)
         var guest = await ana.Friend("Sam Guest", Sam);
         var visit = await ana.Event("Lunch", Tomorrow);
         var draft = await ana.Do(service =>
-            service.CreateDraft(new(ConversationEntry.Event, visit, guest, "Hello"), default)
+            service.CreateDraft(new(ConversationEntry.Event, visit, "Hello", guest), default)
         );
         var thread = draft.ThreadId;
         var message = (await ana.Thread(thread)).Messages.Single().Id;
@@ -170,7 +170,7 @@ public sealed class SmsConversationTests(PlanningDatabase database)
         await SmsHarness.Refused("sms_verification_ended", 409, () => ben.Prove(proof));
         var own = await ben.Event("Own", Tomorrow);
         await SmsHarness.Refused("sms_participant_missing", 404, () =>
-            ben.Do(service => service.CreateDraft(new(ConversationEntry.Event, own, guest, "Hello"), default))
+            ben.Do(service => service.CreateDraft(new(ConversationEntry.Event, own, "Hello", guest), default))
         );
         Assert.Equal(0, (await ben.Threads()).Total);
         Assert.Empty((await ben.Status()).Participants);
@@ -371,7 +371,7 @@ public sealed class SmsConversationTests(PlanningDatabase database)
         var sam = await ana.Stranger(Sam);
         var task = await ana.Todo("Apply at Example", new(2026, 12, 28));
         var draft = await ana.Do(service =>
-            service.CreateDraft(new(ConversationEntry.Task, task, sam, "Is the position open?"), default)
+            service.CreateDraft(new(ConversationEntry.Task, task, "Is the position open?", sam), default)
         );
         await ana.Do(service => service.SendDraft(draft.Id, new(draft.Preview.Approval), default));
         await app.Settle();
@@ -395,7 +395,7 @@ public sealed class SmsConversationTests(PlanningDatabase database)
         // A new conversation about it is another matter.
         var lee = await ana.Stranger(Lee);
         var late = await ana.Do(service =>
-            service.CreateDraft(new(ConversationEntry.Task, task, lee, "Hello"), default)
+            service.CreateDraft(new(ConversationEntry.Task, task, "Hello", lee), default)
         );
         Assert.Equal("closed", late.Preview.Problem);
     }
@@ -485,7 +485,7 @@ public sealed class SmsConversationTests(PlanningDatabase database)
         var sam = await ana.Friend("Sam Guest", Sam);
         var visit = await ana.Event("Lunch", Tomorrow);
         var draft = await ana.Do(service =>
-            service.CreateDraft(new(ConversationEntry.Event, visit, sam, "Hello"), default)
+            service.CreateDraft(new(ConversationEntry.Event, visit, "Hello", sam), default)
         );
         Assert.Equal("+1 \u2022\u2022\u2022 \u2022\u2022\u2022 0120", draft.Preview.MaskedRecipient);
         Assert.Equal(
@@ -647,7 +647,7 @@ public sealed class SmsConversationTests(PlanningDatabase database)
         var sam = await ana.Friend("Sam Guest", Sam);
         var lunch = await ana.Event("Lunch", Tomorrow);
         Task<SmsDraftResultDto> Write(string text) =>
-            ana.Do(service => service.CreateDraft(new(ConversationEntry.Event, lunch, sam, text), default));
+            ana.Do(service => service.CreateDraft(new(ConversationEntry.Event, lunch, text, sam), default));
         var first = await Write("Hello");
         Assert.Single((await ana.Threads(new())).Items);
         await ana.Do(service => service.DeleteDraft(first.Id, default));
@@ -704,7 +704,7 @@ public sealed class SmsConversationTests(PlanningDatabase database)
         // Being in the list is not consent, and the user did not take the responsibility.
         var visit = await ana.Event("Lunch", Tomorrow);
         var draft = await ana.Do(service =>
-            service.CreateDraft(new(ConversationEntry.Event, visit, sam, "Hello"), default)
+            service.CreateDraft(new(ConversationEntry.Event, visit, "Hello", sam), default)
         );
         Assert.Equal("no_consent", draft.Preview.Problem);
         var blocked = await Assert.ThrowsAsync<ApiErrorException>(() =>

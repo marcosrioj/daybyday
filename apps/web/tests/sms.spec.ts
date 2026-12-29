@@ -121,10 +121,14 @@ test("a number is enough to text someone, and the user answers for it once", asy
   expect(writes).toMatchObject([
     {
       method: "POST",
-      path: "/api/sms/participants",
-      body: { number: "604 555 0188", language: "en", name: null },
+      path: "/api/sms/drafts",
+      body: {
+        number: "604 555 0188",
+        language: "en",
+        name: null,
+        text: "Is the walk open to everyone?",
+      },
     },
-    { method: "POST", path: "/api/sms/drafts", body: { text: "Is the walk open to everyone?" } },
     {
       method: "PUT",
       path: "/api/sms/settings",

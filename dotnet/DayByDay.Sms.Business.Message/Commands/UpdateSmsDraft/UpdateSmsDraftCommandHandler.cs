@@ -44,6 +44,12 @@ internal sealed class UpdateSmsDraftCommandHandler(
             "Draft for a participant",
             "Draft changed"
         );
-        return new(draft.Id, draft.ConversationId!.Value, draft.Version, composer.Preview(letter));
+        return new(
+            draft.Id,
+            draft.ConversationId!.Value,
+            letter.Participant.Id,
+            draft.Version,
+            composer.Preview(letter)
+        );
     }
 }

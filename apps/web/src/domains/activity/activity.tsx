@@ -3,10 +3,10 @@ import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shar
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Activity as ActivityIcon,
   CalendarDays,
   ChevronRight,
   Diff,
-  History,
   ListChecks,
   MessagesSquare,
   Plus,
@@ -29,6 +29,7 @@ import {
   statuses,
 } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
+import { SectionTitle } from "../../shared/ui/section-title";
 import { activityRecord, recordDestination } from "../planning/record-route";
 import { ActionIcon } from "../../shared/ui/action-icon";
 import { knowledgeActivity } from "../questions/knowledge-route";
@@ -407,8 +408,7 @@ export function RecordActivity({
       tabIndex={-1}
       ref={results.target}
     >
-      <div className="between">
-        <h2>Activity</h2>
+      <SectionTitle icon={ActivityIcon} title="Activity" level="h2">
         <IconButton
           label="Refresh activity"
           onClick={() => void query.refetch()}
@@ -416,7 +416,7 @@ export function RecordActivity({
         >
           <RefreshCw />
         </IconButton>
-      </div>
+      </SectionTitle>
       <State pending={query.isPending} error={query.isError} retry={query.refetch}>
         {!entries.length ? (
           <p role="status">No activity recorded for this item yet.</p>
@@ -469,7 +469,7 @@ export function ActivityJump() {
         panel?.scrollIntoView({ block: "start" });
       }}
     >
-      <History aria-hidden />
+      <ActivityIcon aria-hidden />
     </ActionIcon>
   );
 }

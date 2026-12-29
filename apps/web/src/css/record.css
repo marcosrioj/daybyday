@@ -183,6 +183,9 @@
   color: var(--ink);
   font-weight: 520;
 }
+.record-overview > :has(> .section-title) {
+  margin-top: 12px;
+}
 .record-fields {
   padding-block: 18px;
   border-block: 1px solid var(--line);
@@ -208,6 +211,11 @@
   flex: none;
   align-self: center;
 }
+.record-children li > .actions {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 0;
+}
 .record-children .check {
   flex: 1;
   min-width: 0;
@@ -220,14 +228,10 @@
   scroll-margin-top: 16px;
   padding-top: calc(var(--panel-pad) - 8px);
 }
-.record-history > .between {
-  gap: 8px;
-}
-.record-history > .record-timeline {
-  margin-top: 6px;
-}
 .record-timeline li {
   margin: 0;
+}
+.record-timeline li + li {
   border-top: 1px solid var(--line);
 }
 .record-timeline button {

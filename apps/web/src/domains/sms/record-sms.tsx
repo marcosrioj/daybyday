@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BellOff, BellRing, MessageSquarePlus, Smartphone } from "lucide-react";
+import { BellOff, BellRing, MessageSquarePlus, MessageSquareText } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
@@ -8,6 +8,7 @@ import type { Entry, SmsItem, SmsStatus } from "../../shared/types/contracts";
 import { Dialog, State } from "../../shared/ui/controls";
 import { Field } from "../../shared/ui/form-fields";
 import { RouteLink } from "../../shared/ui/route-link";
+import { SectionTitle } from "../../shared/ui/section-title";
 import { recordRoute } from "../planning/record-route";
 import { leadChoices, leadText } from "./lead";
 import { ThreadRow } from "./messages";
@@ -34,21 +35,19 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
   function review(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    // The same number brings the same person, so another try after a failure adds nobody twice.
+    const to = known
+      ? { participantId: known.id }
+      : { number, language, name: name.trim() || null };
     void write(
-      async () => {
-        // The same number brings the same person, so another try after a failure adds nobody twice.
-        const to =
-          known?.id ??
-          (await api.createSmsParticipant({ number, language, name: name.trim() || null }));
-        const { id } = await api.createSmsDraft({
+      () =>
+        api.createSmsDraft({
           itemKind: item.itemKind,
           itemId: item.itemId,
-          participantId: to,
           text,
           includeTitle,
-        });
-        return { id, participantId: to };
-      },
+          ...to,
+        }),
       setDraft,
       false,
     );
@@ -246,10 +245,8 @@ function Section({ record, status }: { record: Entry; status: SmsStatus }) {
   const item = query.data;
   const writes = !!status.phone && (status.features.participants || status.participants.length > 0);
   return (
-    <section className="stack sms-record" aria-label="Text messages">
-      <h3>
-        <Smartphone aria-hidden /> Text messages
-      </h3>
+    <section className="stack" aria-label="Text messages">
+      <SectionTitle icon={MessageSquareText} tone="cyan" title="Text messages" />
       <State pending={query.isPending} error={query.isError} retry={query.refetch}>
         {item && (
           <>

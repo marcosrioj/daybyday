@@ -151,12 +151,12 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     # Nobody wrote to this person, and DayByDay does not guess what else the words can mean.
     assert reason("What is next?") == "unclear"
 
-    # Another person, who agreed in writing.
-    guest = change(
-        "sms/participants", {"name": "Sam Guest", "number": GUEST, "language": "en"}, status=201
-    )
-    draft = {"itemKind": "event", "itemId": visit, "participantId": guest, "text": "See you there"}
-    assert change("sms/preview", {**draft})["problem"] == "no_consent"
+    # Another person. Nobody is registered first: the number joins the list with the first draft to it.
+    draft = {"itemKind": "event", "itemId": visit, "text": "See you there"}
+    saved = change("sms/drafts", {**draft, "number": GUEST, "name": "Sam Guest"})
+    guest, thread = saved["participantId"], saved["threadId"]
+    assert saved["preview"]["problem"] == "no_consent"
+    # They agree in writing, which turns the message into an invitation to the appointment.
     consent = {
         "granted": True,
         "method": "form",
@@ -165,8 +165,7 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
         "noticeVersion": status["noticeVersion"],
     }
     change(f"sms/participants/{guest}/consents", consent, status=201)
-    saved = change("sms/drafts", draft)
-    preview, thread = saved["preview"], saved["threadId"]
+    preview = request(f"sms/drafts/{saved['id']}")["preview"]
     assert preview["problem"] is None and "Private appointment" not in preview["text"]
     assert preview["text"].startswith("Pat Sample: ") and "DayByDay" not in preview["text"]
     send = f"sms/drafts/{saved['id']}/send"
@@ -205,12 +204,20 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     found = request("sms/threads", **{"DayByDay-Search": "3%20pm%20works"})
     assert [item["id"] for item in found["items"]] == [thread]
 
-    # A number that the person typed, and nothing more. The person answers for texting it, once and for every number.
-    typed = {"number": STRANGER, "language": "en"}
-    stranger = change("sms/participants", typed, status=201)
-    assert change("sms/participants", typed, status=201) == stranger
+    # A number and nothing more, which an assistant found for the person. It writes the draft, and only the person can
+    # answer for texting it: once, on their own page and for every number.
+    draft = {"itemKind": "event", "itemId": visit, "text": "Is the job still open?"}
+    call = {
+        "draft": {**draft, "number": STRANGER},
+        "detail": "The user asked about the job.",
+        "idempotencyKey": "job-1",
+    }
+    assistant("sms:write")
+    asking = invoke("sms_draft_create", call)["structuredContent"]
+    disconnect()
+    assert STRANGER[2:] not in json.dumps(asking) and asking["preview"]["problem"] == "no_consent"
+    stranger, asked = asking["participantId"], asking["threadId"]
     draft["participantId"] = stranger
-    assert change("sms/preview", draft)["problem"] == "no_consent"
     accepted = {**settings, "responsibility": True, "version": request("sms")["phone"]["version"]}
     change("sms/settings", {**accepted, "noticeVersion": "2026-01-01"}, status=409, method="PUT")
     change("sms/settings", accepted, method="PUT")
@@ -221,15 +228,24 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     assert request(f"sms/participants/{stranger}/consents") == []
     assert int(sql("SELECT count(*) FROM sms.consents WHERE purpose = 'responsibility'")) == 1
     assert change("sms/preview", {**draft, "text": ""})["problem"] == "no_text"
-    for words, stop in (
-        ("Is the job still open?", " Reply STOP to opt out."),
-        ("Just asking again.", ""),
-    ):
-        saved = change("sms/drafts", {**draft, "text": words})
-        asked, preview = saved["threadId"], saved["preview"]
-        assert preview["text"] == f"Pat Sample: {words}{stop}"
-        change(f"sms/drafts/{saved['id']}/send", {"approval": preview["approval"]})
-        text("participant", words, asked)
+    # What the person was shown before goes out as it was. The assistant that sends it needs another permission.
+    call = {"draftId": asking["id"], "detail": "The user agreed.", "idempotencyKey": "job-2"}
+    assistant("sms:send")
+    refused = invoke("sms_send", {**call, "approval": "0" * 32})
+    assert refused["isError"] and "APPROVAL_REQUIRED" in json.dumps(refused)
+    call["idempotencyKey"] = "job-3"
+    sent = invoke("sms_send", {**call, "approval": asking["preview"]["approval"]})
+    disconnect()
+    assert sent["structuredContent"]["threadId"] == asked
+    first = text("participant", "Is the job still open?", asked)
+    assert first == "Pat Sample: Is the job still open? Reply STOP to opt out."
+    # The same number is the same person, also when the person types it on the page.
+    typed = {"itemKind": "event", "itemId": visit, "number": STRANGER, "text": "Just asking again."}
+    saved = change("sms/drafts", typed)
+    assert (saved["participantId"], saved["threadId"]) == (stranger, asked)
+    assert saved["preview"]["text"] == "Pat Sample: Just asking again."
+    change(f"sms/drafts/{saved['id']}/send", {"approval": saved["preview"]["approval"]})
+    text("participant", "Just asking again.", asked)
     # Two messages without an answer are enough. The answer opens the conversation again.
     more = {"threadId": asked, "text": "One more thing"}
     assert change("sms/preview", more)["problem"] == "unanswered"
@@ -266,8 +282,9 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
             STRANGER[2:],
         ):
             assert private not in rows, (table, "holds readable text")
-    activity = json.dumps(request("activity?source=sms&limit=100"), ensure_ascii=False)
-    assert "sms_reply" in activity
+    recorded = [request(f"activity?source={name}&limit=100") for name in ("sms", "mcp")]
+    activity = json.dumps(recorded, ensure_ascii=False)
+    assert "sms_reply" in activity and "sms_draft_create" in activity
     for private in (
         "3 pm",
         "See you there",

@@ -848,9 +848,6 @@ export function client(
       ),
     // Shows a message as it would be sent. It saves and sends nothing.
     previewSms: (draft: SmsPreviewRequest) => send<SmsPreview>("sms/preview", draft),
-    // Answers with the person who has this number, and keeps the number when it is new.
-    createSmsParticipant: (draft: Schema["SmsParticipantRequestDto"]) =>
-      send<string>("sms/participants", draft),
     updateSmsParticipant: (id: string, draft: Schema["SmsParticipantUpdateRequestDto"]) =>
       send<boolean>("sms/participants/" + encodeURIComponent(id), draft, "PUT"),
     removeSmsParticipant: (id: string) =>

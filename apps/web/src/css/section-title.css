@@ -1,0 +1,47 @@
+/* Each section of a details page starts with its icon in its own colour, its name and its tools over one line. */
+.section-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 45px;
+  border-bottom: 1px solid var(--line);
+}
+.section-title .icon-block {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  margin-inline-end: 6px;
+}
+.section-title .icon-block .lucide {
+  width: 17px;
+  height: 17px;
+}
+.section-title :is(h2, h3) {
+  font-size: 1.0625rem;
+  margin-inline-end: auto;
+}
+.section-title small {
+  font: 600 0.84rem/1.4 var(--body);
+  letter-spacing: normal;
+}
+.section-title[data-tone="green"] .icon-block {
+  background: var(--task-wash);
+  color: var(--task-ink);
+}
+.section-title[data-tone="cyan"] .icon-block {
+  background: var(--question-wash);
+  color: var(--question-ink);
+}
+.section-title[data-tone="amber"] .icon-block {
+  background: var(--unanswered-wash);
+  color: var(--unanswered-ink);
+}
+.section-title[data-tone="violet"] .icon-block {
+  background: var(--new-wash);
+  color: var(--new-ink);
+}
+.section-title[data-tone="pink"] .icon-block {
+  background: var(--tag-wash);
+  color: var(--tag-ink);
+}

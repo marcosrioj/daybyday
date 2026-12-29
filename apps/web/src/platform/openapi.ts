@@ -8537,90 +8537,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/sms/participants": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["SmsParticipantRequestDto"];
-          "text/json": components["schemas"]["SmsParticipantRequestDto"];
-          "application/*+json": components["schemas"]["SmsParticipantRequestDto"];
-        };
-      };
-      responses: {
-        /** @description Created */
-        201: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "text/plain": string;
-            "application/json": string;
-            "text/json": string;
-          };
-        };
-        /** @description Missing or invalid credentials or an expired session. */
-        401: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
-        403: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description Conflict */
-        409: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ApiErrorResult"];
-          };
-        };
-        /** @description Unprocessable Entity */
-        422: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ApiErrorResult"];
-          };
-        };
-        /** @description Application error with a stable code and correlation ID. */
-        default: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ApiErrorResult"];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/sms/participants/{id}": {
     parameters: {
       query?: never;
@@ -10958,9 +10874,12 @@ export interface components {
     SmsDraftRequestDto: {
       itemKind: string;
       itemId: string;
-      /** Format: uuid */
-      participantId: string;
       text: string;
+      /** Format: uuid */
+      participantId?: null | string;
+      number?: null | string;
+      name?: null | string;
+      language?: null | string;
       /** @default false */
       includeTitle: boolean;
     };
@@ -10969,6 +10888,8 @@ export interface components {
       id: string;
       /** Format: uuid */
       threadId: string;
+      /** Format: uuid */
+      participantId: string;
       /** Format: int32 */
       version: number | string;
       preview: components["schemas"]["SmsPreviewResultDto"];
@@ -11098,11 +11019,6 @@ export interface components {
       consent: null | components["schemas"]["SmsConsentDto"];
       /** Format: int32 */
       version: number | string;
-    };
-    SmsParticipantRequestDto: {
-      number: string;
-      language: string;
-      name?: null | string;
     };
     SmsParticipantUpdateRequestDto: {
       /** Format: int32 */

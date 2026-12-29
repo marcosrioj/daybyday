@@ -4,18 +4,10 @@
   white-space: normal;
   container-type: inline-size;
 }
-.reading-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--line);
+.reading > .section-title {
+  margin-bottom: var(--section-gap);
 }
-.reading-tools h3 {
-  margin-inline-end: auto;
-}
-.reading-tools button {
+.reading > .section-title button {
   font-size: 0.8125rem;
   background: transparent;
   border-color: transparent;
@@ -23,14 +15,10 @@
   padding: 6px 9px;
   gap: 6px;
 }
-.reading-tools .lucide,
+.reading > .section-title button .lucide,
 .reading-json .lucide {
   width: 16px;
   height: 16px;
-}
-.reading-tools [role="alert"] {
-  flex-basis: 100%;
-  padding-bottom: 8px;
 }
 .reading-body {
   font-size: 0.9375rem;
@@ -215,16 +203,22 @@
 }
 /* Keep the tools on one line, so that "Saving…" and undo never move a check away from the finger. */
 @container (max-width: 32rem) {
-  .reading-tools button {
+  .reading > .section-title button {
     width: 44px;
     padding: 0;
   }
-  .reading-tools button > span {
+  .reading > .section-title button > span {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+/* The narrowest phones have room for the name and the tools. */
+@container (max-width: 18rem) {
+  .reading > .section-title .icon-block {
+    display: none;
   }
 }
 @container (max-width: 22rem) {

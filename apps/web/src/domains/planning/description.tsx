@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { TextAlignStart } from "lucide-react";
 import { ApiFailure, type Api } from "../../platform/api";
 import { useLocale } from "../../providers/preferences";
 import { autoCompleteChecklist } from "../../shared/lib/checklist-preference";
@@ -160,6 +161,8 @@ export function useDescription(
         <FormattedText
           key={targetOf(item)}
           title="Description"
+          icon={TextAlignStart}
+          tone="blue"
           text={text}
           revision={item.etag}
           busy={blocked}

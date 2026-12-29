@@ -280,6 +280,8 @@ internal static class McpSchemas
         Number("sms_search", "offset", 0, null);
         Number("sms_search", "limit", 1, SmsLimits.MaxPage);
         Text("sms_draft_create", "draft.text", null, SmsLimits.MaxText);
+        Text("sms_draft_create", "draft.number", 1, SmsLimits.MaxNumber);
+        Text("sms_draft_create", "draft.name", null, SmsLimits.MaxName);
         Text("sms_draft_update", "draft.text", null, SmsLimits.MaxText);
         Text("sms_send", "approval", 32, 32);
         Text("sms_reply", "reply.text", 1, SmsLimits.MaxText);

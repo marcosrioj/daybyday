@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Models.Sms.Constants;
@@ -48,7 +49,7 @@ public sealed class SmsResponsibilityTests(PlanningDatabase database)
         bool title = false
     ) =>
         ana.Do(service =>
-            service.CreateDraft(new(ConversationEntry.Task, task, guest, text, title), default)
+            service.CreateDraft(new(ConversationEntry.Task, task, text, guest, IncludeTitle: title), default)
         );
 
     private static async Task<bool> Responsible(SmsOwner ana, Guid guest) =>
@@ -183,6 +184,96 @@ public sealed class SmsResponsibilityTests(PlanningDatabase database)
             );
         }
         Assert.EndsWith("0121", (await ana.Person(lee)).MaskedNumber);
+    }
+
+    // An assistant needs no list either. The number comes with the message, and the user keeps every decision.
+    [PlanningFact]
+    public async Task AnAssistantWritesToANewNumberAndTheUserDecides()
+    {
+        const string agent = "Sample assistant";
+        await using var app = await SmsHarness.Start(database);
+        var ana = await app.Owner(Ana);
+        var task = await Job(ana, "Apply at Example");
+        Task<SmsDraftResultDto> Save(SmsDraftRequestDto request) =>
+            ana.Do(service => service.CreateDraft(request, default), agent);
+        Task<SmsSendResultDto> Send(SmsDraftResultDto draft) =>
+            ana.Do(service => service.SendDraft(draft.Id, new(draft.Preview.Approval), default), agent);
+
+        var draft = await Save(
+            new(
+                ConversationEntry.Task,
+                task,
+                "Is the position open?",
+                Number: "(514) 555-0120",
+                Name: "Sam Recruiter"
+            )
+        );
+        var sam = Assert.Single((await ana.Status()).Participants);
+        Assert.Equal((draft.ParticipantId, "Sam Recruiter", "en"), (sam.Id, sam.Name, sam.Language));
+        // The user did not take the responsibility, and nobody can do it for them.
+        Assert.Equal("no_consent", draft.Preview.Problem);
+        await SmsHarness.Refused("sms_blocked", 409, () => Send(draft));
+        Assert.Empty(await ana.Letters());
+
+        await ana.Answers();
+        await Send(draft);
+        await app.Settle();
+        Assert.Equal("Ana Sample: Is the position open?" + Ending, (await ana.Last(Sam)).Text);
+
+        // The same number is the same person, and the first answer already names them for the next message.
+        var second = await Save(new(ConversationEntry.Task, task, "I can start in May.", Number: Sam));
+        var third = await Save(
+            new(ConversationEntry.Task, task, "I live close by.", ParticipantId: draft.ParticipantId)
+        );
+        Assert.All([second, third], other =>
+        {
+            Assert.Equal((draft.ParticipantId, draft.ThreadId), (other.ParticipantId, other.ThreadId));
+            Assert.Null(other.Preview.Problem);
+        });
+        Assert.Equal(sam.Id, Assert.Single((await ana.Status()).Participants).Id);
+
+        // The activity says that somebody joined the list, and neither who nor which number.
+        var activity = JsonSerializer.Serialize(await app.Activity(ana.Id));
+        Assert.Contains("sms_participant_create", activity);
+        Assert.DoesNotContain("Recruiter", activity);
+        Assert.DoesNotContain(Sam[2..], activity);
+    }
+
+    // Somebody joins the list with a saved message or not at all.
+    [PlanningFact]
+    public async Task ARefusedDraftAddsNobodyToTheList()
+    {
+        await using var app = await SmsHarness.Start(database);
+        var ana = await Writer(app, Ana);
+        var sam = await ana.Stranger(Sam);
+        var task = await Job(ana, "Apply at Example");
+        var weekly = await ana.Event("Standup", SmsHarness.Morning.AddDays(1), recurrence: "weekly");
+        var good = new SmsDraftRequestDto(ConversationEntry.Task, task, "Hello", Number: Lee);
+
+        await Refused("invalid_sms", 422, good with { ParticipantId = sam });
+        await Refused("sms_participant_missing", 404, good with { Number = null });
+        await Refused("sms_item_missing", 404, good with { ItemId = "unknown" });
+        await Refused(
+            "sms_occurrence_required",
+            409,
+            good with
+            {
+                ItemKind = ConversationEntry.Event,
+                ItemId = weekly,
+            }
+        );
+        await Refused("invalid_sms", 422, good with { Name = "Two\nlines" });
+        await Refused("invalid_sms", 422, good with { Language = "pt" });
+        await Refused("invalid_sms", 422, good with { Text = new string('x', SmsLimits.MaxText + 1) });
+        // What fails last takes the person back with it.
+        await using var db = app.Db(ana.Id);
+        var line = await db.Lines.Select(row => row.Id).SingleAsync();
+        await app.Admin(service => service.EndAssignment(line, default));
+        await Refused("sms_number_required", 409, good);
+        Assert.Equal(sam, Assert.Single((await ana.Status()).Participants).Id);
+
+        Task Refused(string code, int status, SmsDraftRequestDto request) =>
+            SmsHarness.Refused(code, status, () => ana.Do(service => service.CreateDraft(request, default)));
     }
 
     [PlanningFact]

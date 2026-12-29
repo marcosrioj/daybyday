@@ -213,9 +213,11 @@ public sealed partial class McpTransportTests
         Assert.Equal("FORBIDDEN", Code("event_read_only"));
         Assert.Equal("PROVIDER_ERROR", Code("provider_denied"));
         Assert.Equal("NOT_FOUND", Code("nothing_to_undo", 404));
-        Assert.All(["task_limit", "event_limit", "question_limit"], code =>
+        Assert.All(["task_limit", "event_limit", "question_limit", "sms_participant_limit"], code =>
             Assert.Equal("LIMIT_REACHED", Code(code, 409))
         );
+        // The user's own number is a mistake in the request, and no record that changed.
+        Assert.Equal("VALIDATION_ERROR", Code("sms_own_number", 409));
         Assert.Equal("INTERNAL_ERROR", Code("unexpected", 500));
         Assert.Equal(
             "INTERNAL_ERROR",

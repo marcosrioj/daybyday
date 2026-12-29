@@ -11,6 +11,7 @@ import { Skeleton, State } from "../../shared/ui/controls";
 import { FormattedText } from "../../shared/ui/formatted-text";
 import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { RouteLink } from "../../shared/ui/route-link";
+import { SectionTitle } from "../../shared/ui/section-title";
 import { RecordActivity } from "../activity/activity";
 import { QuestionEditor, TagEditor } from "./editor";
 import { KnowledgeActions, questionCount } from "./knowledge-actions";
@@ -24,8 +25,8 @@ function QuestionFacts({ item, route }: { item: Question; route: KnowledgeRoute 
   return (
     <>
       {!!item.tags.length && (
-        <div>
-          <h3>Tags</h3>
+        <div className="stack">
+          <SectionTitle icon={Tags} tone="pink" title="Tags" />
           <div className="question-tags">
             {item.tags.map((tag, index) => {
               const id = item.tagIds?.[index];
@@ -92,7 +93,7 @@ function LinkedQuestions({ tag, route }: { tag: TagDetails; route: KnowledgeRout
     setIndex(lastPage(total, preference.size));
   return (
     <div ref={results.target} tabIndex={-1} className="stack">
-      <h3>Linked questions</h3>
+      <SectionTitle icon={MessagesSquare} tone="cyan" title="Linked questions" count={total} />
       <State pending={query.isPending} error={query.isError} retry={query.refetch}>
         {items.length ? (
           <ul className="record-children">

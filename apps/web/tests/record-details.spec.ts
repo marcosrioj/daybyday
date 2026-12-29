@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { demoCalendar } from "../dev/calendar";
 import { newEvent } from "../src/domains/planning/calendar";
 import { createItem } from "../src/domains/planning/items";
+import { demoServer } from "./demo-server";
 import { fixtures, lists, pageOf } from "./fixtures";
 
 const today = "2026-12-17";
@@ -177,6 +178,38 @@ test("a formatted task keeps the original description for reading and editing", 
   await record.getByRole("link", { name: "Edit task", exact: true }).click();
   await expect(page.getByLabel("Description", { exact: true })).toHaveValue(description);
   expect(writes).toHaveLength(0);
+});
+
+test("every section of a record starts with an icon of its own over a line", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(today + "T19:00:00Z"));
+  await demoServer(page, today, { messages: true });
+  const shared = ["Text messages", "Attachments", "Activity"];
+  for (const [address, names] of [
+    ["task/view/demo/weekend", ["Checklist", "Subtasks · 1", ...shared]],
+    ["task/view/demo/route", ["Description", "Parent task", ...shared]],
+    ["view/sketch", shared],
+  ] as const) {
+    await page.goto("/#/calendar/" + address);
+    const looks = [];
+    for (const name of names) {
+      const title = page.locator(".record-layout .section-title", {
+        has: page.getByRole("heading", { name, exact: true }),
+      });
+      await expect(title.locator("svg").first()).toBeVisible();
+      looks.push(
+        await title.evaluate((row) => ({
+          icon: row.querySelector("svg")!.innerHTML,
+          look: [
+            getComputedStyle(row.querySelector("h2, h3")!).fontSize,
+            getComputedStyle(row).borderBottomWidth,
+            row.getBoundingClientRect().height,
+          ].join(" "),
+        })),
+      );
+    }
+    expect(new Set(looks.map(({ icon }) => icon)).size).toBe(names.length);
+    expect(new Set(looks.map(({ look }) => look)).size).toBe(1);
+  }
 });
 
 test("an event with a table and long code fits a narrow screen", async ({

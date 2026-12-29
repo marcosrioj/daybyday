@@ -5,7 +5,6 @@ using DayByDay.Sms.Business.Message.Commands.ChangeSmsThread;
 using DayByDay.Sms.Business.Message.Commands.CheckSmsVerification;
 using DayByDay.Sms.Business.Message.Commands.ConfigureSmsPhone;
 using DayByDay.Sms.Business.Message.Commands.CreateSmsDraft;
-using DayByDay.Sms.Business.Message.Commands.CreateSmsParticipant;
 using DayByDay.Sms.Business.Message.Commands.DeleteSmsDraft;
 using DayByDay.Sms.Business.Message.Commands.DisconnectSmsPhone;
 using DayByDay.Sms.Business.Message.Commands.RecordSmsConsent;
@@ -101,13 +100,6 @@ public sealed class SmsService(ISender sender) : ISmsService
         ArgumentNullException.ThrowIfNull(request);
         using var activity = FeatureTelemetry.Start("Sms.Preview");
         return await sender.Send(new GetSmsPreviewQuery(request), ct);
-    }
-
-    public async Task<Guid> CreateParticipant(SmsParticipantRequestDto request, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        using var activity = FeatureTelemetry.Start("Sms.CreateParticipant");
-        return await sender.Send(new CreateSmsParticipantCommand(request), ct);
     }
 
     public async Task<bool> UpdateParticipant(

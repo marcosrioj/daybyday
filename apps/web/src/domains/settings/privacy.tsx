@@ -104,11 +104,12 @@ export function PrivacyStatement() {
         </li>
         <li>
           A message to another person is yours. It starts with your first and last name. You approve
-          it on the page, or answer from your own phone, where what you write goes to the person who
-          waits for it. The person agreed to your messages in writing. Where this installation
-          allows it, you can take the responsibility for texting people who did not agree, and
-          DayByDay records when you did. A STOP from any phone ends the messages to it at once, and
-          nobody but the owner of that phone can undo it.
+          it on the page or through an assistant that you allowed to send texts, or answer from your
+          own phone, where what you write goes to the person who waits for it. The person agreed to
+          your messages in writing. Where this installation allows it, you can take the
+          responsibility for texting people who did not agree, and DayByDay records when you did. A
+          STOP from any phone ends the messages to it at once, and nobody but the owner of that
+          phone can undo it.
         </li>
         <li>
           Text messages are not encrypted on their way. Never text a password, a payment card or a

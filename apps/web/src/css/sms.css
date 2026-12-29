@@ -142,16 +142,6 @@ ul.sms-list {
 .sms-steps small {
   display: block;
 }
-.sms-record > h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.sms-record > h3 .lucide {
-  width: 18px;
-  height: 18px;
-  color: var(--accent);
-}
 
 .failure-list.sms-people li > div:first-child {
   flex: 1 1 16rem;

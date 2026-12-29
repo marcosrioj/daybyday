@@ -7,7 +7,15 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronRight, ListChecks, RefreshCw, Repeat2 } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronRight,
+  CornerLeftUp,
+  ListChecks,
+  ListTree,
+  RefreshCw,
+  Repeat2,
+} from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession } from "../../providers/session";
 import { ApiFailure, message } from "../../platform/api";
@@ -16,6 +24,7 @@ import { dayOf, when, shift } from "../../shared/lib/time";
 import type { Entry, Item, CalendarEvent } from "../../shared/types/contracts";
 import { Skeleton } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
+import { SectionTitle } from "../../shared/ui/section-title";
 import { ActivityJump, RecordActivity } from "../activity/activity";
 import { RecordSms } from "../sms/record-sms";
 import { isOverdue, taskItems } from "./items";
@@ -138,16 +147,16 @@ function TaskFacts({
       {description}
       {!item.parentId && <Checklist taskId={item.id} total={Number(item.itemsTotal)} />}
       {parent && (
-        <div>
-          <h3>Parent task</h3>
+        <div className="stack">
+          <SectionTitle icon={CornerLeftUp} tone="green" title="Parent task" />
           <RouteLink className="record-link" {...recordDestination(page, path, parent)}>
             {parent.title || "Untitled task"} <ChevronRight aria-hidden />
           </RouteLink>
         </div>
       )}
       {!!children.length && (
-        <div>
-          <h3>Subtasks · {children.length}</h3>
+        <div className="stack">
+          <SectionTitle icon={ListTree} tone="green" title="Subtasks" count={children.length} />
           <ul className="record-children">
             {children.map((t) => (
               <li key={t.id}>

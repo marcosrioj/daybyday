@@ -91,16 +91,6 @@ public sealed class SmsController(ISmsService service) : ControllerBase
 
     // ---- participants and what allows a message to them ----
 
-    // Answers with the participant who has this number, and adds them when they are new.
-    [HttpPost("participants")]
-    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
-    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
-    [ProducesResponseType<Guid>(StatusCodes.Status201Created)]
-    public async Task<ActionResult<Guid>> CreateParticipant(
-        [FromBody] SmsParticipantRequestDto request,
-        CancellationToken ct
-    ) => StatusCode(StatusCodes.Status201Created, await service.CreateParticipant(request, ct));
-
     [HttpPut("participants/{id:guid}")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]

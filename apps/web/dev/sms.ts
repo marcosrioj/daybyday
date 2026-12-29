@@ -561,27 +561,32 @@ export function demoSms(
     return Response.json(true);
   }
 
+  // The person a draft is for: somebody from the list, or the one who has this number. A new number joins the list.
+  function recipient(draft: Schema["SmsDraftRequestDto"]) {
+    if (!draft.number)
+      return (
+        participants.find((row) => row.id === draft.participantId) ??
+        refuse("sms_participant_missing", 404)
+      );
+    const digits = draft.number.replace(/\D/g, "").slice(-10);
+    if (!/^\d{3}55501\d\d$/.test(digits)) return refuse("sms_number_invalid", 422);
+    const maskedNumber = "+1 ••• ••• " + digits.slice(-4);
+    if (maskedNumber === phone?.maskedNumber) return refuse("sms_own_number");
+    const known = participants.find((row) => row.maskedNumber === maskedNumber);
+    if (known) {
+      known.name ||= draft.name ?? "";
+      return known;
+    }
+    const id = crypto.randomUUID();
+    const language = draft.language ?? "en";
+    participants.push({ id, name: draft.name ?? "", maskedNumber, language, ...nothing });
+    consents.set(id, []);
+    refresh();
+    return participants.at(-1)!;
+  }
+
   async function people(request: Request, [id, part]: string[]) {
     const { method } = request;
-    if (!id) {
-      const draft: Schema["SmsParticipantRequestDto"] = await request.json();
-      const digits = draft.number.replace(/\D/g, "").slice(-10);
-      if (!/^\d{3}55501\d\d$/.test(digits)) return refuse("sms_number_invalid", 422);
-      const maskedNumber = "+1 ••• ••• " + digits.slice(-4);
-      if (maskedNumber === phone?.maskedNumber) return refuse("sms_own_number");
-      // The same number is the same person.
-      const known = participants.find((row) => row.maskedNumber === maskedNumber);
-      if (known) {
-        known.name ||= draft.name ?? "";
-        return Response.json(known.id, { status: 201 });
-      }
-      const added = crypto.randomUUID();
-      const { language } = draft;
-      participants.push({ id: added, name: draft.name ?? "", maskedNumber, language, ...nothing });
-      consents.set(added, []);
-      refresh();
-      return Response.json(added, { status: 201 });
-    }
     const person = participants.find((row) => row.id === id);
     if (!person) return refuse("sms_participant_missing", 404);
     if (part) {
@@ -725,10 +730,13 @@ export function demoSms(
       const draft: Schema["SmsDraftRequestDto"] = await request.json();
       const item = await find(draft.itemKind, draft.itemId);
       if (!item) return refuse("sms_item_missing", 404);
+      const person = recipient(draft);
+      if (person instanceof Response) return person;
+      const participantId = person.id;
       let row = conversations.find(
         (known) =>
           known.itemId === draft.itemId &&
-          known.participantId === draft.participantId &&
+          known.participantId === participantId &&
           known.state === "open",
       );
       if (!row) {
@@ -739,7 +747,7 @@ export function demoSms(
           itemId: draft.itemId,
           title: item.title,
           startUtc: item.startUtc ?? null,
-          participantId: draft.participantId,
+          participantId,
           state: "open",
           confirmedUtc: null,
           needsReview: false,
@@ -761,7 +769,13 @@ export function demoSms(
       const kept = { text: draft.text ?? "", includeTitle: draft.includeTitle ?? false };
       drafts.set(saved.id, kept);
       return Response.json(
-        { id: saved.id, threadId: row.id, version: 1, preview: letter(row, kept) },
+        {
+          id: saved.id,
+          threadId: row.id,
+          participantId,
+          version: 1,
+          preview: letter(row, kept),
+        } satisfies Schema["SmsDraftResultDto"],
         { status: 201 },
       );
     }

@@ -52,45 +52,48 @@ function hold() {
   return { held, release };
 }
 
-test("quick taps around the boxes are all kept, in place, on a slow connection", async ({
-  context,
-  page,
-}) => {
-  await fixtures(context);
-  const source = "## Packing\n\n- [ ] Tent\n- [ ] Rope\n  - [ ] Hook\n\n\t- [ ] Peg\n- [x] Lamp";
-  const { held, release } = hold();
-  const { task, puts } = await openTask(page, source, () => held);
-  const top = async (name: string) => (await check(page, name).boundingBox())!.y;
-  await check(page, "Lamp").scrollIntoViewIfNeeded();
-  const place = await top("Lamp");
-  for (const [name, x, y] of [
-    ["Tent", -8, 6],
-    ["Rope", 14, -9],
-    ["Hook", 10, 10],
-    ["Peg", 0, 0],
-    ["Lamp", -9, -9],
-  ] as const) {
-    const box = (await check(page, name).boundingBox())!;
-    const checked = await check(page, name).isChecked();
-    await page.touchscreen.tap(box.x + box.width / 2 + x, box.y + box.height / 2 + y);
-    await expect(check(page, name)).toBeChecked({ checked: !checked });
+for (const width of [320, 390]) {
+  test(`quick taps around the boxes are all kept, in place, on a slow phone of ${width} px`, async ({
+    context,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await fixtures(context);
+    const source = "## Packing\n\n- [ ] Tent\n- [ ] Rope\n  - [ ] Hook\n\n\t- [ ] Peg\n- [x] Lamp";
+    const { held, release } = hold();
+    const { task, puts } = await openTask(page, source, () => held);
+    const top = async (name: string) => (await check(page, name).boundingBox())!.y;
+    await check(page, "Lamp").scrollIntoViewIfNeeded();
+    const place = await top("Lamp");
+    for (const [name, x, y] of [
+      ["Tent", -8, 6],
+      ["Rope", 14, -9],
+      ["Hook", 10, 10],
+      ["Peg", 0, 0],
+      ["Lamp", -9, -9],
+    ] as const) {
+      const box = (await check(page, name).boundingBox())!;
+      const checked = await check(page, name).isChecked();
+      await page.touchscreen.tap(box.x + box.width / 2 + x, box.y + box.height / 2 + y);
+      await expect(check(page, name)).toBeChecked({ checked: !checked });
+      expect(await top("Lamp")).toBe(place);
+    }
+    // The server has not answered yet.
+    await expect(article(page).getByText("Saving…")).toBeVisible();
+    expect(puts).toHaveLength(1);
+    release();
+    await expect(article(page).getByRole("button", { name: "Undo text change" })).toBeVisible();
     expect(await top("Lamp")).toBe(place);
-  }
-  // The server has not answered yet.
-  await expect(article(page).getByText("Saving…")).toBeVisible();
-  expect(puts).toHaveLength(1);
-  release();
-  await expect(article(page).getByRole("button", { name: "Undo text change" })).toBeVisible();
-  expect(await top("Lamp")).toBe(place);
-  const done = source.replaceAll("[ ]", "[x]").replace("[x] Lamp", "[ ] Lamp");
-  expect(task.description).toBe(done);
-  expect(puts).toEqual([source.replace("[ ]", "[x]"), done]);
+    const done = source.replaceAll("[ ]", "[x]").replace("[x] Lamp", "[ ] Lamp");
+    expect(task.description).toBe(done);
+    expect(puts).toEqual([source.replace("[ ]", "[x]"), done]);
 
-  await article(page).getByRole("button", { name: "Undo text change" }).tap();
-  await expect(check(page, "Lamp")).toBeChecked();
-  await expect(check(page, "Peg")).toBeChecked();
-  await expect.poll(() => task.description).toBe(done.replace("[ ] Lamp", "[x] Lamp"));
-});
+    await article(page).getByRole("button", { name: "Undo text change" }).tap();
+    await expect(check(page, "Lamp")).toBeChecked();
+    await expect(check(page, "Peg")).toBeChecked();
+    await expect.poll(() => task.description).toBe(done.replace("[ ] Lamp", "[x] Lamp"));
+  });
+}
 
 test("a tap that waits is saved after the page is left, and never completes the task", async ({
   context,

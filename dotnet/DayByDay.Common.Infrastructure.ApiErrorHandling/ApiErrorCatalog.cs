@@ -177,6 +177,16 @@ public static class ApiErrorCatalog
                 "The user holds as many text message drafts as the limit allows. They can send or delete some.",
                 api.Details
             ),
+            "sms_participant_limit" => new(
+                LimitReached,
+                "The user keeps as many phone numbers as the limit allows. They can remove some in DayByDay.",
+                api.Details
+            ),
+            "sms_own_number" => new(
+                ValidationError,
+                "This is the number of the user's own phone. A message goes to somebody else.",
+                With(api, ("field", "number"))
+            ),
             "sms_item_missing" => new(
                 NotFound,
                 "The planner has no such task or event. Read it again and send its ID.",
@@ -184,7 +194,7 @@ public static class ApiErrorCatalog
             ),
             "sms_participant_missing" => new(
                 NotFound,
-                "The user has no such participant. Read their IDs with sms_status. Only the user can text a new number, in DayByDay.",
+                "The user has no such participant. Read their IDs with sms_status, or send number for somebody new.",
                 api.Details
             ),
             "sms_conversation_missing" => new(NotFound, "Text conversation not found.", api.Details),

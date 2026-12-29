@@ -13,6 +13,9 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Sms;
 // An account holder and what they do, in the words of a test.
 internal sealed class SmsOwner(SmsHarness app, Guid id)
 {
+    // What the messages that only add somebody to the list are about.
+    private string? first;
+
     public Guid Id => id;
 
     public Task<T> Do<T>(Func<ISmsService, Task<T>> act, string? agent = null) => app.As(id, act, agent);
@@ -137,12 +140,22 @@ internal sealed class SmsOwner(SmsHarness app, Guid id)
 
     // ---- the people they text ----
 
-    public Task<Guid> Guest(string name, string number, string language = "en") =>
-        Do(service => service.CreateParticipant(new(number, language, name), default));
+    // Somebody joins the list with a message to them. This one goes again, because the tests write their own.
+    public async Task<Guid> Guest(string? name, string number, string? language = null)
+    {
+        first ??= await Event("First contact", app.Clock.Now.AddDays(1));
+        var draft = await Do(service =>
+            service.CreateDraft(
+                new(ConversationEntry.Event, first, "", Number: number, Name: name, Language: language),
+                default
+            )
+        );
+        await Do(service => service.DeleteDraft(draft.Id, default));
+        return draft.ParticipantId;
+    }
 
     // Somebody whose number the user found, such as in a job posting. A name is not needed.
-    public Task<Guid> Stranger(string number, string language = "en") =>
-        Do(service => service.CreateParticipant(new(number, language), default));
+    public Task<Guid> Stranger(string number, string? language = null) => Guest(null, number, language);
 
     public async Task<SmsParticipantDto> Person(Guid guest) =>
         (await Status()).Participants.Single(item => item.Id == guest);
@@ -179,7 +192,10 @@ internal sealed class SmsOwner(SmsHarness app, Guid id)
     )
     {
         var draft = await Do(service =>
-            service.CreateDraft(new(ConversationEntry.Event, eventId, guest, text, title), default)
+            service.CreateDraft(
+                new(ConversationEntry.Event, eventId, text, guest, IncludeTitle: title),
+                default
+            )
         );
         return await Do(service => service.SendDraft(draft.Id, new(draft.Preview.Approval), default));
     }
