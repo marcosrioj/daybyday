@@ -95,6 +95,61 @@ internal sealed class EventStore(
         return new(row, row.RecurrenceRule != null ? row : null, null, null);
     }
 
+    // The events, series and occurrences that have these IDs now, read together. One that does not exist is left out.
+    public async Task<List<EventInstance>> Find(PlanningDbContext db, string[] ids, CancellationToken ct)
+    {
+        var singles = new HashSet<Guid>();
+        var dates = new HashSet<(Guid Series, DateTimeOffset? KeyUtc, DateOnly? KeyDate)>();
+        foreach (var id in ids)
+        {
+            if (EventRules.TryOccurrence(id, out var series, out var keyUtc, out var keyDate))
+            {
+                dates.Add((series, keyUtc, keyDate));
+            }
+            else if (Guid.TryParse(id, out var single))
+            {
+                singles.Add(single);
+            }
+        }
+        var parents = dates.Select(date => date.Series).ToHashSet();
+        var heads = singles.Union(parents).ToArray();
+        var rows = await Mine(db)
+            .Where(row =>
+                (row.SeriesId == null && heads.Contains(row.Id))
+                || (row.SeriesId != null && parents.Contains(row.SeriesId.Value))
+            )
+            .ToArrayAsync(ct);
+        var stored = rows.Where(row => row.SeriesId == null).ToDictionary(row => row.Id);
+        var exceptions = rows.ToLookup(row => row.SeriesId);
+        var targets = new List<Target>();
+        foreach (var id in singles)
+        {
+            if (stored.GetValueOrDefault(id) is { } row)
+            {
+                targets.Add(new(row, row.RecurrenceRule != null ? row : null, null, null));
+            }
+        }
+        foreach (var (id, keyUtc, keyDate) in dates)
+        {
+            if (stored.GetValueOrDefault(id) is not { RecurrenceRule: not null } series)
+            {
+                continue;
+            }
+            var exception = exceptions[id]
+                .FirstOrDefault(row =>
+                    keyUtc != null ? row.OriginalStartUtc == keyUtc : row.OriginalStartDate == keyDate
+                );
+            if (
+                exception is { Cancelled: false }
+                || (exception == null && IsOccurrence(series, keyUtc, keyDate))
+            )
+            {
+                targets.Add(new(exception, series, keyUtc, keyDate));
+            }
+        }
+        return [.. targets.Select(Instance)];
+    }
+
     // True when the series really produces an occurrence with this original start.
     private static bool IsOccurrence(EventEntry series, DateTimeOffset? keyUtc, DateOnly? keyDate)
     {

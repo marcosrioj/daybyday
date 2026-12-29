@@ -1,110 +1,21 @@
 import { Activity as PreservedView, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  CalendarDays,
-  CheckCheck,
-  ListChecks,
-  MailQuestion,
-  RefreshCw,
-  Settings2,
-  Smartphone,
-  UserRound,
-} from "lucide-react";
+import { CheckCheck, MailQuestion, RefreshCw, Settings2 } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import { ListLayout } from "../../shared/layout/page-layouts";
 import { useRoute } from "../../shared/lib/route";
 import { useSearchTerm } from "../../shared/lib/search-term";
-import type { SmsStatus, SmsThreadSummary } from "../../shared/types/contracts";
+import type { SmsStatus } from "../../shared/types/contracts";
 import { ContextHint, IconButton, SearchField, State } from "../../shared/ui/controls";
 import { ListFilterField, ListFilters } from "../../shared/ui/list-controls";
 import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { RouteLink } from "../../shared/ui/route-link";
-import { itemRef, recordDestination } from "../planning/record-route";
 import { EncryptionNote } from "../settings/encryption-notice";
 import { Conversation } from "./conversation";
-import { outcomeOf, personName, reasonText } from "./sms-text";
-import { smsOn, smsSettingsPath, threadPath, useSms } from "./use-sms";
-
-// The conversations of a page by the task or event that they are about, in the order of their newest message.
-export function byItem(threads: SmsThreadSummary[]) {
-  const groups = new Map<string, SmsThreadSummary[]>();
-  for (const thread of threads) {
-    const key = thread.itemKind + ":" + thread.itemId;
-    const group = groups.get(key);
-    if (group) group.push(thread);
-    else groups.set(key, [thread]);
-  }
-  return [...groups.values()];
-}
-
-export function ThreadRow({ thread }: { thread: SmsThreadSummary }) {
-  const { stamp } = useLocale();
-  const guest = thread.kind === "guest";
-  const Icon = guest ? UserRound : Smartphone;
-  const unread = Number(thread.unread);
-  const outcome = thread.lastState ? outcomeOf(thread.lastState) : undefined;
-  return (
-    <li>
-      <RouteLink
-        page="messages"
-        path={threadPath(thread.id)}
-        className="sms-row"
-        data-unread={unread > 0 || undefined}
-      >
-        <span className="icon-block">
-          <Icon aria-hidden />
-        </span>
-        <span className="sms-row-text">
-          <strong>{guest ? thread.participant || "Removed person" : "Your phone"}</strong>
-          <span className="sms-last">{thread.lastText || "No messages"}</span>
-          <span className="meta">
-            <time dateTime={thread.updatedUtc}>{stamp(thread.updatedUtc)}</time>
-            {thread.confirmedUtc && <span>Confirmed</span>}
-            {thread.state === "closed" && <span>Closed</span>}
-          </span>
-        </span>
-        <span className="sms-row-state">
-          {unread > 0 && <span className="badge blue">{unread} new</span>}
-          {thread.needsReview && <span className="badge amber">Needs review</span>}
-          {outcome && (
-            <span className={("badge " + outcome.tone).trim()} title={outcome.detail}>
-              {outcome.label}
-            </span>
-          )}
-        </span>
-      </RouteLink>
-    </li>
-  );
-}
-
-function ItemGroup({ threads }: { threads: SmsThreadSummary[] }) {
-  const { path } = useRoute();
-  const { stamp } = useLocale();
-  const [{ itemKind, itemId, title, startUtc }] = threads;
-  const task = itemKind === "task";
-  const Icon = task ? ListChecks : CalendarDays;
-  const name = title || (task ? "Untitled task" : "Untitled event");
-  return (
-    <section className="sms-item" aria-label={name}>
-      <h3>
-        <RouteLink
-          {...recordDestination("messages", path, itemRef(itemKind, itemId))}
-          className="record-link"
-        >
-          <Icon aria-hidden />
-          {name}
-        </RouteLink>
-        {startUtc && <time dateTime={startUtc}>{stamp(startUtc)}</time>}
-      </h3>
-      <ul>
-        {threads.map((thread) => (
-          <ThreadRow key={thread.id} thread={thread} />
-        ))}
-      </ul>
-    </section>
-  );
-}
+import { personName, reasonText } from "./sms-text";
+import { ThreadRow } from "./thread-row";
+import { smsOn, smsSettingsPath, useSms } from "./use-sms";
 
 // Messages that belong to no conversation for certain. DayByDay did nothing with them and never guesses.
 function Reviews() {
@@ -293,11 +204,11 @@ function Inbox({ status }: { status: SmsStatus }) {
         </div>
         <State pending={query.isPending} error={query.isError} retry={query.refetch}>
           {threads.length ? (
-            <div className="sms-list">
-              {byItem(threads).map((group) => (
-                <ItemGroup key={group[0].itemKind + group[0].itemId} threads={group} />
+            <ul className="sms-list" aria-label="Conversations">
+              {threads.map((thread) => (
+                <ThreadRow key={thread.id} thread={thread} />
               ))}
-            </div>
+            </ul>
           ) : (
             <p role="status">
               {count || typed
@@ -315,15 +226,15 @@ function Inbox({ status }: { status: SmsStatus }) {
           />
         </State>
         <ContextHint>
-          Each conversation is about one task or event with one person. A reply never changes a date
-          or a time.
+          Each conversation is with one person, and it can be about several tasks and events. A
+          reply never changes a date or a time.
         </ContextHint>
       </section>
     </ListLayout>
   );
 }
 
-// Text messages, by task or event and by person. The list keeps its filters while a conversation is open.
+// Text messages, the last changed conversation first. The list keeps its filters while a conversation is open.
 export function MessagesPage() {
   const { path } = useRoute();
   const sms = useSms();

@@ -12,4 +12,7 @@ public static class PlanningLimits
 
     // A description holds 200,000 characters of up to six bytes each in escaped JSON. A batch shares this bound.
     public const int MaxRecordRequestBytes = 2 * 1024 * 1024;
+
+    // The tasks and events that one read by ID returns.
+    public const int MaxRecords = 1_000;
 }

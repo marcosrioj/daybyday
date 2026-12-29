@@ -307,7 +307,8 @@ export function createDemo(today: string, { messages = false } = {}) {
     }
     if (path === "/api/overview/search") {
       const zone = url.searchParams.get("zone")!;
-      const range = new URLSearchParams({ from: today, to: shift(today, 62), zone });
+      const from = url.searchParams.get("from") ?? today;
+      const range = new URLSearchParams({ from, to: shift(from, 62), zone });
       const read = async (address: string) =>
         (await handle(new Request(new URL("/api/" + address, url)))).json();
       const { events } = await read("planning/calendar?" + range);

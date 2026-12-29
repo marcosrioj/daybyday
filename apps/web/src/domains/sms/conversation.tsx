@@ -3,9 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Archive,
   ArrowLeft,
-  CalendarDays,
   CheckCheck,
-  ListChecks,
+  Link2,
   MailOpen,
   PencilLine,
   Send,
@@ -17,12 +16,13 @@ import { parseRoute, useRoute } from "../../shared/lib/route";
 import type { SmsMessage, SmsPreview, SmsThread } from "../../shared/types/contracts";
 import { Dialog, State } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
-import { itemRef, recordDestination } from "../planning/record-route";
 import { SmsDelivery } from "./sms-delivery";
 import { announce, MessageField, SmsDraftReview } from "./sms-draft";
+import { LinkItems } from "./sms-linking";
 import { SmsMissing } from "./sms-others";
 import { SmsPreviewCard } from "./sms-preview";
 import { kindText, outcomeOf, reasonText } from "./sms-text";
+import { ItemChips, itemsOf, itemTitle, personOf } from "./thread-row";
 import { after, threadPath, useMoney } from "./use-sms";
 
 // Which phone a message came from or went to. The notice about what somebody wrote is a message of its own.
@@ -186,7 +186,6 @@ function Thread({ thread }: { thread: SmsThread }) {
   const guest = about.kind === "guest";
   const person = about.participant || (guest ? "a removed person" : "your phone");
   const chosen = messages.find((message) => message.id === target);
-  const task = about.itemKind === "task";
   function end() {
     const now = parseRoute(location.hash);
     if (busy || now.page !== "messages" || after(root, now.path)[0] !== "close") return;
@@ -197,13 +196,7 @@ function Thread({ thread }: { thread: SmsThread }) {
     <>
       <section className="panel stack" aria-label="Conversation">
         <div className="between">
-          <div>
-            <h2>{guest ? about.participant || "Removed person" : "Your phone"}</h2>
-            <p>
-              {about.title || (task ? "Untitled task" : "Untitled event")}
-              {about.startUtc && ` · ${stamp(about.startUtc)}`}
-            </p>
-          </div>
+          <h2>{personOf(about)}</h2>
           <div className="actions">
             {about.confirmedUtc && (
               <span className="badge green">Confirmed {stamp(about.confirmedUtc)}</span>
@@ -215,14 +208,15 @@ function Thread({ thread }: { thread: SmsThread }) {
             {about.state === "closed" && <span className="badge">Closed</span>}
           </div>
         </div>
+        <ItemChips items={itemsOf(about)} all>
+          {guest && (
+            <button className="sms-add" onClick={() => navigate([...root, "link"])}>
+              <Link2 aria-hidden />
+              Link a task or event
+            </button>
+          )}
+        </ItemChips>
         <div className="actions">
-          <RouteLink
-            {...recordDestination("messages", path, itemRef(about.itemKind, about.itemId))}
-            className="record-link"
-          >
-            {task ? <ListChecks aria-hidden /> : <CalendarDays aria-hidden />}
-            Open the {task ? "task" : "event"}
-          </RouteLink>
           {Number(about.unread) > 0 && (
             <button
               disabled={busy}
@@ -250,8 +244,8 @@ function Thread({ thread }: { thread: SmsThread }) {
         </div>
         {about.confirmedUtc && (
           <p>
-            {person} confirmed the time that the message had. If you change the time, ask them to
-            confirm again.
+            {person} confirmed {about.links.length ? `“${itemTitle(about)}” at ` : ""}the time that
+            the message had. If you change the time, ask them to confirm again.
           </p>
         )}
         {error && <p role="alert">{error}</p>}
@@ -282,6 +276,7 @@ function Thread({ thread }: { thread: SmsThread }) {
         ) : (
           <ReplyForm thread={thread} person={person} />
         ))}
+      {step === "link" && guest && <LinkItems thread={about} person={person} close={close} />}
       {step === "delivery" && chosen?.direction === "out" && (
         <SmsDelivery key={chosen.id} message={chosen} close={close} />
       )}
@@ -315,7 +310,8 @@ function Thread({ thread }: { thread: SmsThread }) {
   );
 }
 
-// The messages about one task or event with one person. Opening it changes nothing: its owner says what is read.
+// The messages with one person, and the tasks and events that they are about. Opening it changes nothing: its owner says
+// what is read.
 export function Conversation({ id }: { id: string }) {
   const { api } = useSession();
   const query = useQuery({

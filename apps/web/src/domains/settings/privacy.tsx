@@ -158,10 +158,11 @@ export function PrivacyStatement() {
           characters of text of each new inbox message that it sorts, to decide whether it becomes a
           task or an event. Automatic mail, such as calendar notices and newsletters, is never sent.
           For text messages, it sends what you and the people you text write to the service number,
-          with the titles, times and names of what it can be about and the last messages, to find
-          out what each one answers. It adds no phone number, and never sends a STOP. DayByDay uses
-          the one OpenAI key of this installation, asks OpenAI not to store the answer and does not
-          allow the text to be used to train models.
+          with the titles, times and names of what it can be about, the titles of the tasks and
+          events that you linked to a conversation, and the last messages, to find out what each one
+          answers. It adds no phone number, and never sends a STOP. DayByDay uses the one OpenAI key
+          of this installation, asks OpenAI not to store the answer and does not allow the text to
+          be used to train models.
         </li>
         <li>
           <strong>Twilio,</strong> only if this installation uses it for text messages. It receives

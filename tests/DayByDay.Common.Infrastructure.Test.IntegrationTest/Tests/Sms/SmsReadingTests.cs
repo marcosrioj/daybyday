@@ -422,6 +422,54 @@ public sealed class SmsReadingTests(PlanningDatabase database)
             message.Direction == MessageEntry.In;
     }
 
+    // The other tasks and events of a conversation help to find it. What a text does is about the first one, as it is without
+    // them.
+    [PlanningFact]
+    public async Task LinkedRecordsHelpToFindTheConversationAndChangeNothingElse()
+    {
+        await using var app = await SmsHarness.Start(database);
+        var ana = await Reader(app, Ana);
+        var (first, second) = await Questions(app, ana);
+        var cheese = await ana.Todo("Buy cheese", new(2026, 12, 30));
+        var talk = await ana.Event("Talk", Tomorrow.AddHours(6));
+        await ana.Link(first, ConversationEntry.Task, cheese);
+        await ana.Link(first, ConversationEntry.Event, talk);
+
+        Owner(app, "answer", 2, words: "brie please");
+        await ana.Says("About the cheese: brie please");
+        Assert.Equal("Ana Sample: brie please", (await ana.Last(Sam)).Text);
+        Assert.StartsWith("Ana Sample: your appointment", (await ana.Last(Lee)).Text);
+        await app.Settle();
+        var guest = (await ana.Thread(first)).Thread.ParticipantId!.Value;
+        Person(app, "message", 1);
+        await ana.Says("Two hundred grams?", guest);
+        Assert.Equal("Two hundred grams?", (await ana.Thread(first)).Thread.LastText);
+        Person(app, "confirm", 1);
+        await ana.Says("Good, see you tomorrow", guest);
+
+        // The lunch is confirmed. The task is not done, and nothing about the other records changed.
+        Assert.NotNull((await ana.Thread(first)).Thread.ConfirmedUtc);
+        Assert.Null((await ana.Thread(second)).Thread.ConfirmedUtc);
+        Assert.False((await ana.Todo(cheese)).Completed);
+        Assert.False((await ana.Event(talk)).Completed);
+        Assert.Equal(3, app.OpenAi.Prompts.Count);
+        Assert.All(app.OpenAi.Prompts, prompt =>
+        {
+            Assert.Contains(
+                "Conversation with \"Sam Guest\" about the event \"Lunch\", Tue, Dec 29, 2:00 pm."
+                    + " Also linked: task \"Buy cheese\", event \"Talk\". Last sent: ",
+                prompt.Input
+            );
+            Assert.DoesNotContain(cheese, prompt.Input);
+            Assert.DoesNotContain(talk, prompt.Input);
+        });
+        // The conversation with Lee has no link, so its entry is what it was.
+        Assert.Contains(
+            "1. Conversation with \"Lee Guest\" about the event \"Walk\", Tue, Dec 29, 5:00 pm. Last sent: ",
+            app.OpenAi.Prompts[0].Input
+        );
+    }
+
     // ---- who decides that OpenAI reads ----
 
     [PlanningFact]

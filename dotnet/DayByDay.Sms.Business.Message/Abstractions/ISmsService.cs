@@ -29,6 +29,13 @@ public interface ISmsService
     Task<SmsThreadPageDto> Threads(SmsThreadQueryDto query, CancellationToken ct);
     Task<SmsThreadDto> Thread(Guid id, CancellationToken ct);
     Task<bool> ChangeThread(Guid id, SmsThreadChangeRequestDto request, CancellationToken ct);
+    Task<bool> LinkThread(
+        Guid id,
+        string itemKind,
+        string itemId,
+        SmsLinkRequestDto request,
+        CancellationToken ct
+    );
     Task<SmsSendResultDto> Reply(Guid id, SmsReplyRequestDto request, CancellationToken ct);
     Task<SmsReviewPageDto> Reviews(int offset, int limit, CancellationToken ct);
     Task<bool> ReviewMessage(Guid id, CancellationToken ct);

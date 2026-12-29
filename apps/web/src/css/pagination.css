@@ -200,6 +200,12 @@
   }
 }
 
+@container pager (max-width: 17.5rem) {
+  .page-now {
+    font-size: 0.82rem;
+  }
+}
+
 @media (min-width: 640px) {
   .pager {
     position: sticky;

@@ -3,7 +3,6 @@ using DayByDay.Models.Sms.Constants;
 using DayByDay.Models.Sms.Dtos.Sms;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Sms.Business.Message.Compose;
-using DayByDay.Sms.Business.Message.Items;
 using DayByDay.Sms.Business.Message.Persistence;
 using DayByDay.Sms.Business.Message.Projections;
 using DayByDay.Sms.Common.Persistence.DbContext;
@@ -16,7 +15,7 @@ namespace DayByDay.Sms.Business.Message.Queries.GetSmsThread;
 // The newest messages of one conversation. Reading it does not mark it as read: the page and the assistant say so.
 internal sealed class GetSmsThreadQueryHandler(
     SmsStore store,
-    SmsItems items,
+    SmsThreads threads,
     SmsComposer composer,
     SmsViews views
 ) : IRequestHandler<GetSmsThreadQuery, SmsThreadDto>
@@ -60,7 +59,7 @@ internal sealed class GetSmsThreadQueryHandler(
         {
             return "closed";
         }
-        if (await items.Find(thread.ItemKind, thread.ItemId, ct) is not { } item)
+        if (await threads.About(db, thread, ct) is not { } item)
         {
             return "item_removed";
         }

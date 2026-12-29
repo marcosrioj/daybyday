@@ -7,6 +7,7 @@ using DayByDay.Sms.Business.Message.Commands.ConfigureSmsPhone;
 using DayByDay.Sms.Business.Message.Commands.CreateSmsDraft;
 using DayByDay.Sms.Business.Message.Commands.DeleteSmsDraft;
 using DayByDay.Sms.Business.Message.Commands.DisconnectSmsPhone;
+using DayByDay.Sms.Business.Message.Commands.LinkSmsThread;
 using DayByDay.Sms.Business.Message.Commands.RecordSmsConsent;
 using DayByDay.Sms.Business.Message.Commands.RemoveSmsParticipant;
 using DayByDay.Sms.Business.Message.Commands.ReplySmsThread;
@@ -154,6 +155,19 @@ public sealed class SmsService(ISender sender) : ISmsService
         ArgumentNullException.ThrowIfNull(request);
         using var activity = FeatureTelemetry.Start("Sms.ChangeThread");
         return await sender.Send(new ChangeSmsThreadCommand(id, request), ct);
+    }
+
+    public async Task<bool> LinkThread(
+        Guid id,
+        string itemKind,
+        string itemId,
+        SmsLinkRequestDto request,
+        CancellationToken ct
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var activity = FeatureTelemetry.Start("Sms.LinkThread");
+        return await sender.Send(new LinkSmsThreadCommand(id, itemKind, itemId, request.Linked), ct);
     }
 
     public async Task<SmsSendResultDto> Reply(Guid id, SmsReplyRequestDto request, CancellationToken ct)

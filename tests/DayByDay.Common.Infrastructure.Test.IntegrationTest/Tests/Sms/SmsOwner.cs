@@ -216,6 +216,10 @@ internal sealed class SmsOwner(SmsHarness app, Guid id)
     public Task<SmsThreadPageDto> Threads(SmsThreadQueryDto? query = null) =>
         Do(service => service.Threads(query ?? new(), default));
 
+    // Links a conversation to one more task or event, or takes the link away.
+    public Task<bool> Link(Guid thread, string kind, string itemId, bool linked = true) =>
+        Do(service => service.LinkThread(thread, kind, itemId, new(linked), default));
+
     public async Task<SmsMessageDto[]> Reviews() =>
         (await Do(service => service.Reviews(0, 50, default))).Items;
 

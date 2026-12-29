@@ -2,7 +2,6 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Models.Sms.Constants;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Sms.Business.Message.Items;
-using DayByDay.Sms.Business.Message.Persistence;
 using DayByDay.Sms.Common.Persistence.DbContext;
 using DayByDay.Sms.Common.Persistence.Encryption;
 using DayByDay.Sms.Common.Persistence.Entities;
@@ -11,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DayByDay.Sms.Business.Message.Compose;
 
 // Opens a letter from what is saved, for a preview, a change and a send, so that all of them see the same.
-internal sealed class SmsDrafts(SmsItems items, SmsComposer composer)
+internal sealed class SmsDrafts(SmsThreads threads, SmsComposer composer)
 {
     public static async Task<ParticipantEntry> Participant(SmsDbContext db, Guid? id, CancellationToken ct) =>
         await db.Participants.SingleOrDefaultAsync(row => row.Id == id && row.RemovedUtc == null, ct)
@@ -41,7 +40,7 @@ internal sealed class SmsDrafts(SmsItems items, SmsComposer composer)
         return await composer.Open(
             db,
             key,
-            await items.Get(thread.ItemKind, thread.ItemId, ct),
+            await About(db, thread, ct),
             await Participant(db, draft.ParticipantId, ct),
             thread,
             key.OpenBody(draft.Id, draft.Body),
@@ -76,7 +75,7 @@ internal sealed class SmsDrafts(SmsItems items, SmsComposer composer)
         return await composer.Open(
             db,
             key,
-            await items.Get(thread.ItemKind, thread.ItemId, ct),
+            await About(db, thread, ct),
             await Participant(db, thread.ParticipantId, ct),
             thread,
             text,
@@ -85,4 +84,7 @@ internal sealed class SmsDrafts(SmsItems items, SmsComposer composer)
             ct
         );
     }
+
+    private async Task<SmsItem> About(SmsDbContext db, ConversationEntry thread, CancellationToken ct) =>
+        await threads.About(db, thread, ct) ?? throw new ApiErrorException("sms_item_missing", 404);
 }

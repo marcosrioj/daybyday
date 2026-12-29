@@ -34,6 +34,7 @@ public sealed class SmsDbContext(DbContextOptions<SmsDbContext> options)
     public DbSet<ParticipantEntry> Participants => Set<ParticipantEntry>();
     public DbSet<ConsentEntry> Consents => Set<ConsentEntry>();
     public DbSet<ConversationEntry> Conversations => Set<ConversationEntry>();
+    public DbSet<LinkEntry> Links => Set<LinkEntry>();
     public DbSet<MessageEntry> Messages => Set<MessageEntry>();
     public DbSet<DispatchEntry> Dispatches => Set<DispatchEntry>();
     public DbSet<AttemptEntry> Attempts => Set<AttemptEntry>();
@@ -51,6 +52,7 @@ public sealed class SmsDbContext(DbContextOptions<SmsDbContext> options)
         modelBuilder.Entity<ParticipantEntry>().HasQueryFilter(row => row.UserId == UserScope);
         modelBuilder.Entity<ConsentEntry>().HasQueryFilter(row => row.UserId == UserScope);
         modelBuilder.Entity<ConversationEntry>().HasQueryFilter(row => row.UserId == UserScope);
+        modelBuilder.Entity<LinkEntry>().HasQueryFilter(row => row.UserId == UserScope);
         modelBuilder.Entity<MessageEntry>().HasQueryFilter(row => row.UserId == UserScope);
         modelBuilder.Entity<DispatchEntry>().HasQueryFilter(row => row.UserId == UserScope);
         modelBuilder.Entity<AttemptEntry>().HasQueryFilter(row => row.UserId == UserScope);

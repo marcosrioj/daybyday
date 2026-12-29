@@ -4,6 +4,7 @@ using DayByDay.Models.Sms.Constants;
 using DayByDay.Models.Sms.Dtos.Sms;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Sms.Business.Message.BusinessRules;
+using DayByDay.Sms.Business.Message.Items;
 using DayByDay.Sms.Business.Message.Persistence;
 using DayByDay.Sms.Business.Message.Provider;
 using DayByDay.Sms.Common.Persistence.DbContext;
@@ -18,6 +19,7 @@ namespace DayByDay.Sms.Business.Message.Compose;
 internal sealed class SmsOutbox(
     SmsStore store,
     SmsPolicy policy,
+    SmsItems items,
     ICurrentUser user,
     ILookupDigest digest,
     TimeProvider clock
@@ -26,7 +28,7 @@ internal sealed class SmsOutbox(
     private const string Prefix = "approval:";
     private const int ApprovalLength = 32;
 
-    // Who a message goes to, what allows it and what it is about.
+    // Who a message goes to, what allows it and what it is about. Facts is null for what the conversation began with.
     public sealed record Order(
         string Key,
         string Kind,
@@ -35,7 +37,8 @@ internal sealed class SmsOutbox(
         string Purpose,
         string Use,
         DateTimeOffset NotBeforeUtc,
-        DateTimeOffset ExpiresUtc
+        DateTimeOffset ExpiresUtc,
+        string? Facts = null
     );
 
     // Draft is the saved draft that becomes this message, or null for a new one.
@@ -89,7 +92,7 @@ internal sealed class SmsOutbox(
                 AssignmentId = route.Assignment.Id,
                 Recipient = key.SealRecipient(message.Id, order.Recipient),
                 Destination = store.Digest(order.Recipient),
-                Facts = order.Use == SmsPolicy.Control ? "" : thread?.Facts ?? "",
+                Facts = order.Use == SmsPolicy.Control ? "" : order.Facts ?? thread?.Facts ?? "",
                 State = DispatchEntry.Queued,
                 NotBeforeUtc = order.NotBeforeUtc,
                 ExpiresUtc = order.ExpiresUtc,
@@ -183,7 +186,8 @@ internal sealed class SmsOutbox(
                 SmsPurposes.Appointments,
                 letter.Use,
                 now,
-                SmsComposer.Useful(letter, now)
+                SmsComposer.Useful(letter, now),
+                items.Facts(letter.Item)
             ),
             SmsComposer.Render(letter),
             draft

@@ -15,6 +15,7 @@ public static class SmsRows
         await sms.Dispatches.ExecuteDeleteAsync(ct);
         await sms.Reminders.ExecuteDeleteAsync(ct);
         await sms.Messages.ExecuteDeleteAsync(ct);
+        await sms.Links.ExecuteDeleteAsync(ct);
         await sms.Conversations.ExecuteDeleteAsync(ct);
         await sms.Consents.ExecuteDeleteAsync(ct);
         await sms.Participants.ExecuteDeleteAsync(ct);

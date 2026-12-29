@@ -138,10 +138,21 @@ public sealed class SmsController(ISmsService service) : ControllerBase
         [FromQuery] string? itemId = null,
         [FromQuery] int offset = 0,
         [FromQuery] int limit = 20,
+        [FromQuery] string? kind = null,
         [FromHeader(Name = SmsHeader.Search)] string? search = null
     ) =>
         service.Threads(
-            new(SmsHeader.Read(search), unread, needsReview, participantId, itemKind, itemId, offset, limit),
+            new(
+                SmsHeader.Read(search),
+                unread,
+                needsReview,
+                participantId,
+                itemKind,
+                itemId,
+                offset,
+                limit,
+                kind
+            ),
             ct
         );
 
@@ -159,6 +170,19 @@ public sealed class SmsController(ISmsService service) : ControllerBase
         [FromBody] SmsThreadChangeRequestDto request,
         CancellationToken ct
     ) => service.ChangeThread(id, request, ct);
+
+    // Links one more task or event to a conversation with a person, or takes the link away. Nothing is sent.
+    [HttpPut("threads/{id:guid}/items/{itemKind}/{itemId}")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public Task<bool> LinkThread(
+        Guid id,
+        string itemKind,
+        string itemId,
+        [FromBody] SmsLinkRequestDto request,
+        CancellationToken ct
+    ) => service.LinkThread(id, itemKind, itemId, request, ct);
 
     // Sends only with the approval of exactly this message.
     [HttpPost("threads/{id:guid}/reply")]

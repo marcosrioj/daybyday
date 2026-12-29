@@ -45,13 +45,30 @@ internal sealed class SmsMatters(SmsStore store, SmsItems items, TimeProvider cl
             .Conversations.AsNoTracking()
             .Where(row => ids.Contains(row.Id))
             .ToArrayAsync(ct);
+        var newest = threads
+            .OrderByDescending(row => sent[row.Id])
+            .ThenBy(row => row.Id)
+            .Take(Most)
+            .ToArray();
+        var linked = await items.Linked(db, [.. newest.Select(row => row.Id)], ct);
         var matters = new List<MatterRules.Matter>();
-        foreach (
-            var thread in threads.OrderByDescending(row => sent[row.Id]).ThenBy(row => row.Id).Take(Most)
-        )
+        foreach (var thread in newest)
         {
             var closed = thread.State != ConversationEntry.Open || thread.ExpiresUtc <= now;
-            matters.Add(await Open(db, letter, thread, user, sent[thread.Id].Utc, closed, zone, ct));
+            var matter = await Open(db, letter, thread, user, sent[thread.Id].Utc, closed, zone, ct);
+            matters.Add(
+                matter with
+                {
+                    Linked =
+                    [
+                        .. linked[thread.Id]
+                            .Select(row => new MatterRules.Link(
+                                row.Kind == ConversationEntry.Task,
+                                row.Title
+                            )),
+                    ],
+                }
+            );
         }
         return new(user, phone?.Commands ?? false, phone?.Reading ?? false, zone, matters);
     }

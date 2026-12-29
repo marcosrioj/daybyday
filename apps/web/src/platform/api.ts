@@ -300,6 +300,10 @@ export function message(error: unknown) {
         return "This conversation is no longer available. Refresh the list.";
       case "sms_own_conversation":
         return "These are reminders to your own phone. Nobody else is in this conversation.";
+      case "sms_first_item":
+        return "The conversation began with this task or event, so it stays with it.";
+      case "sms_link_limit":
+        return "This conversation has 20 more tasks and events already. Unlink one of them first.";
       case "sms_blocked":
         return "This message cannot be sent now. Look at the reason beside it.";
       case "sms_approval_required":
@@ -462,7 +466,8 @@ export function client(
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
       if (key === "changesOnly" && !value) continue;
-      if (value !== undefined && value !== "") params.set(key, String(value));
+      if (value === undefined || value === "") continue;
+      for (const one of Array.isArray(value) ? value : [value]) params.append(key, String(one));
     }
     return transfer(
       path + "?" + params,
@@ -637,11 +642,17 @@ export function client(
         undefined,
         "DELETE",
       ),
-    // Finds a word in tasks, events and questions at once.
-    search: (query: string, zone: string, signal: AbortSignal) =>
+    // Finds a word in tasks, events and questions at once, or only in some of them. Events are those of 62 days, which
+    // start today or on another date.
+    search: (
+      query: string,
+      zone: string,
+      signal: AbortSignal,
+      only: { types?: readonly ("tasks" | "events" | "questions")[]; from?: string } = {},
+    ) =>
       filtered<Schema["SearchEverythingDto"]>(
         "overview/search",
-        { query, zone, limit: searchLimit },
+        { query, zone, limit: searchLimit, ...only },
         signal,
       ),
     activity: ({ target, search, ...filters }: ActivityFilters, signal: AbortSignal) =>
@@ -879,6 +890,13 @@ export function client(
       ),
     changeSmsThread: (id: string, change: Schema["SmsThreadChangeRequestDto"]) =>
       send<boolean>("sms/threads/" + encodeURIComponent(id), change, "PATCH"),
+    // Puts one more task or event next to the one with which the conversation began, or takes it away. Nothing is sent.
+    linkSmsThread: (id: string, kind: string, itemId: string, linked: boolean) =>
+      send<boolean>(
+        `sms/threads/${encodeURIComponent(id)}/items/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}`,
+        { linked } satisfies Schema["SmsLinkRequestDto"],
+        "PUT",
+      ),
     replySmsThread: (id: string, text: string, approval: string) =>
       send<Schema["SmsSendResultDto"]>("sms/threads/" + encodeURIComponent(id) + "/reply", {
         text,

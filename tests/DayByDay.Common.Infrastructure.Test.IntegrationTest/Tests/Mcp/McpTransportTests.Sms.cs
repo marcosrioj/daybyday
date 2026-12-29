@@ -11,7 +11,7 @@ public sealed partial class McpTransportTests
 {
     private const string Why = "The user asked to write to the guest.";
     private static readonly string[] SmsReadTools = ["sms_get", "sms_search", "sms_status", "sms_threads"];
-    private static readonly string[] SmsWriteTools = ["sms_draft_create", "sms_draft_update"];
+    private static readonly string[] SmsWriteTools = ["sms_draft_create", "sms_draft_update", "sms_link"];
     private static readonly string[] SmsSendTools = ["sms_reply", "sms_send"];
 
     private static object Draft(string text = "Bring your papers.", bool title = false) =>
@@ -58,6 +58,7 @@ public sealed partial class McpTransportTests
         Configure(McpScopes.SmsSend);
         await Tool("sms_get", new { threadId = Texts.Conversation }, 403);
         await Tool("sms_draft_create", new { }, 403);
+        await Tool("sms_link", new { }, 403);
         Assert.Empty(sms.Calls);
     }
 
@@ -181,6 +182,65 @@ public sealed partial class McpTransportTests
         );
         Assert.Equal($"sms draft={Texts.Message:D}", activity.Last.Target);
         Assert.DoesNotContain("card", JsonSerializer.Serialize(activity.Last));
+    }
+
+    [Fact]
+    public async Task AnAssistantLinksOneMoreTaskOrEventAndTakesTheLinkAway()
+    {
+        Configure(McpScopes.SmsWrite);
+        object Link(string kind, string id, bool linked, string? detail = Why) =>
+            new
+            {
+                threadId = Texts.Conversation,
+                itemKind = kind,
+                itemId = id,
+                linked,
+                detail,
+            };
+        await Refused("sms_link", Link("task", "task1", true, null), "detail");
+        await Refused(
+            "sms_link",
+            new
+            {
+                threadId = Texts.Conversation,
+                itemKind = "task",
+                itemId = "task1",
+                detail = Why,
+            },
+            "linked"
+        );
+        Assert.Empty(sms.Calls);
+
+        await Tool("sms_link", Link("task", "task1", true));
+        // The activity of the task shows it, and nothing of the conversation is in there.
+        Assert.Equal("task=task1", activity.Last.Target);
+        Assert.Equal("Linked to the text conversation. Nothing was sent.", activity.Last.Outcome);
+        await Tool("sms_link", Link("event", "event1_20261228", false));
+        Assert.Equal("primary event=event1_20261228", activity.Last.Target);
+        Assert.Equal(
+            [
+                $"link task task1 {Texts.Conversation:D}",
+                $"unlink event event1_20261228 {Texts.Conversation:D}",
+            ],
+            sms.Calls
+        );
+
+        foreach (
+            var (failure, code, part) in new[]
+            {
+                (new ApiErrorException("sms_item_missing", 404), "NOT_FOUND", "no such task or event"),
+                (new ApiErrorException("sms_link_limit", 409), "LIMIT_REACHED", "Take a link away first"),
+                (new ApiErrorException("sms_first_item", 409), "VALIDATION_ERROR", "the link stays"),
+                (new ApiErrorException("sms_occurrence_required", 409), "MESSAGE_BLOCKED", "one occurrence"),
+                (new ApiErrorException("sms_own_conversation", 409), "MESSAGE_BLOCKED", "no participant"),
+            }
+        )
+        {
+            sms.Failure = failure;
+            var result = await Failed("sms_link", Link("task", "task1", true));
+            Assert.Equal(code, result.Code);
+            Assert.Contains(part, result.Message);
+        }
     }
 
     [Fact]
@@ -390,10 +450,14 @@ public sealed partial class McpTransportTests
             "event",
             "event1",
             "Private title",
+            false,
             Now,
+            null,
+            [new("task", "task1", "Private task", null, null)],
             Guest,
             "Sam Guest",
             "open",
+            Now,
             null,
             false,
             1,
@@ -534,6 +598,22 @@ public sealed partial class McpTransportTests
             SmsConsentRequestDto request,
             CancellationToken ct
         ) => throw new NotSupportedException();
+
+        public Task<bool> LinkThread(
+            Guid id,
+            string itemKind,
+            string itemId,
+            SmsLinkRequestDto request,
+            CancellationToken ct
+        )
+        {
+            if (Failure != null)
+            {
+                throw Failure;
+            }
+            Calls.Add($"{(request.Linked ? "link" : "unlink")} {itemKind} {itemId} {id:D}");
+            return Task.FromResult(true);
+        }
 
         public Task<bool> ChangeThread(Guid id, SmsThreadChangeRequestDto request, CancellationToken ct) =>
             throw new NotSupportedException();

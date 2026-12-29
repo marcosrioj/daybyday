@@ -16,7 +16,7 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229135427_OwnWords";
+    public override string LastMigrationId => "20261229183333_ConversationLinks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -744,6 +744,42 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("lines_registration", "registration IN ('unverified', 'pending', 'approved', 'not_required', 'rejected')");
 
                         t.HasCheckConstraint("lines_status", "status IN ('active', 'suspended', 'retired')");
+                    });
+            });
+
+        modelBuilder.Entity("DayByDay.Sms.Common.Persistence.Entities.LinkEntry", b =>
+            {
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("conversation_id");
+
+                b.Property<string>("ItemKind")
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("item_kind");
+
+                b.Property<string>("ItemId")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("item_id");
+
+                b.Property<DateTimeOffset>("CreatedUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_utc");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("ConversationId", "ItemKind", "ItemId")
+                    .HasName("links_pkey");
+
+                b.HasIndex("UserId", "ItemKind", "ItemId")
+                    .HasDatabaseName("links_item");
+
+                b.ToTable("links", "sms", t =>
+                    {
+                        t.HasCheckConstraint("links_item_kind", "item_kind IN ('task', 'event')");
                     });
             });
 
@@ -1552,6 +1588,16 @@ partial class SmsDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("dispatches_message_fkey");
+            });
+
+        modelBuilder.Entity("DayByDay.Sms.Common.Persistence.Entities.LinkEntry", b =>
+            {
+                b.HasOne("DayByDay.Sms.Common.Persistence.Entities.ConversationEntry", null)
+                    .WithMany()
+                    .HasForeignKey("ConversationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("links_conversation_fkey");
             });
 
         modelBuilder.Entity("DayByDay.Sms.Common.Persistence.Entities.MessageEntry", b =>

@@ -25,6 +25,9 @@ public static class SmsLimits
     public const int MaxReminders = 500;
     public const int MaxDrafts = 50;
 
+    // How many tasks and events a conversation can have besides the one with which it began.
+    public const int MaxLinks = 20;
+
     // How many messages a person who never agreed can get before they answer.
     public const int MaxUnanswered = 2;
 

@@ -493,6 +493,46 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         await host.Json(user, "GET", changes + "?cursor=unknown", expected: 422);
     }
 
+    // A request names any number of tasks and events, also none of one kind or none at all.
+    [PlanningFact]
+    public async Task TheTitlesOfSeveralRecordsAreReadAtOnce()
+    {
+        await using var host = await BrowserHost.Start(database);
+        var user = await host.SignIn("planner");
+        var other = await host.SignIn("neighbour");
+        const string records = "/api/planning/records";
+        var task = (
+            await host.Json(user, "POST", "/api/planning/tasks", Draft("Renew the passport", "2026-12-23"))
+        ).GetString();
+        var visit = (
+            await host.Json(
+                user,
+                "POST",
+                "/api/planning/calendar",
+                new
+                {
+                    id = Guid.NewGuid().ToString("N"),
+                    title = "Passport office",
+                    description = "",
+                    zone = "UTC",
+                    dueDate = "2026-12-24",
+                }
+            )
+        ).GetString();
+        Assert.Empty((await host.Json(user, "GET", records)).EnumerateArray());
+        Assert.Equal(["Renew the passport"], await Titles(user, $"?task={task}"));
+        Assert.Equal(["Passport office"], await Titles(user, $"?event={visit}&event=gone"));
+        Assert.Equal(
+            ["Renew the passport", "Passport office"],
+            await Titles(user, $"?task={task}&task={Guid.NewGuid()}&event={visit}")
+        );
+        Assert.Empty(await Titles(other, $"?task={task}&event={visit}"));
+        await host.Json(null, "GET", records, expected: 401);
+
+        async Task<string[]> Titles(BrowserHost.Browser browser, string query) =>
+            Texts(await host.Json(browser, "GET", records + query), "title");
+    }
+
     [PlanningFact]
     public async Task ARouteNeedsASessionAndAWriteNeedsItsToken()
     {

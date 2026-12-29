@@ -8,13 +8,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Compose;
 
-// Finds or starts the one open conversation of a person and an item. The caller saves.
+// Finds, starts and continues the open conversation of a person and an item. The caller saves.
 internal sealed class SmsThreads(SmsItems items, TimeProvider clock)
 {
-    // People go on writing after an appointment, and some answer late. A conversation lasts this long after its appointment
-    // and after its last message.
+    // People go on writing after an appointment, and some answer late. A conversation lasts this long after the last of its
+    // appointments and after its last message.
     private static readonly TimeSpan After = TimeSpan.FromDays(30);
 
+    // Some people give what they will do some day the last date of the calendar.
+    private static readonly DateTimeOffset Last = DateTimeOffset.MaxValue - After;
+
+    // The open conversation that began with this item.
     public static Task<ConversationEntry?> Find(
         SmsDbContext db,
         SmsItem item,
@@ -30,7 +34,63 @@ internal sealed class SmsThreads(SmsItems items, TimeProvider clock)
             ct
         );
 
-    // An open conversation follows its record: the title and the time are those that the next message is about.
+    // The conversation in which the next message to this person about this item goes on, or null when it starts a new one:
+    // the one that began with the item, else the last one that the user linked to it. Another conversation about the same
+    // thing would only make it harder to tell what an answer means.
+    public Task<ConversationEntry?> Current(
+        SmsDbContext db,
+        SmsStore.Route route,
+        SmsItem item,
+        Guid? participant,
+        CancellationToken ct
+    )
+    {
+        var now = clock.GetUtcNow();
+        return db
+            .Conversations.Where(row =>
+                row.State == ConversationEntry.Open
+                && row.ParticipantId == participant
+                && row.AssignmentId == route.Assignment.Id
+                && row.ExpiresUtc > now
+                && (
+                    (row.ItemKind == item.Kind && row.ItemId == item.Id)
+                    || (
+                        row.IntroducedUtc != null
+                        && db.Links.Any(link =>
+                            link.ConversationId == row.Id
+                            && link.ItemKind == item.Kind
+                            && link.ItemId == item.Id
+                        )
+                    )
+                )
+            )
+            .OrderByDescending(row => row.ItemKind == item.Kind && row.ItemId == item.Id)
+            .ThenByDescending(row => row.UpdatedUtc)
+            .ThenBy(row => row.Id)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    // What the next message of a conversation is about: the item with which it began. A conversation that goes on after the
+    // user deleted that one is about the first of its other items. Null when none is left.
+    public async Task<SmsItem?> About(SmsDbContext db, ConversationEntry thread, CancellationToken ct)
+    {
+        if (await items.Find(thread.ItemKind, thread.ItemId, ct) is { } first)
+        {
+            return first;
+        }
+        if (thread.IntroducedUtc != null)
+        {
+            foreach (var link in (await items.Linked(db, [thread.Id], ct))[thread.Id])
+            {
+                if (await items.Find(link.Kind, link.Id, ct) is { Series: false } item)
+                {
+                    return item;
+                }
+            }
+        }
+        return null;
+    }
+
     public async Task<ConversationEntry> Open(
         SmsDbContext db,
         UserKey key,
@@ -40,66 +100,126 @@ internal sealed class SmsThreads(SmsItems items, TimeProvider clock)
         CancellationToken ct
     )
     {
+        if (await Current(db, route, item, participant?.Id, ct) is { } thread)
+        {
+            await Follow(
+                db,
+                key,
+                thread,
+                Began(thread, item) ? item : await items.Find(thread.ItemKind, thread.ItemId, ct),
+                ct
+            );
+            return thread;
+        }
         var now = clock.GetUtcNow();
-        var facts = items.Facts(item);
-        var thread = await Find(db, item, participant?.Id, ct);
-        if (thread != null && (thread.AssignmentId != route.Assignment.Id || thread.ExpiresUtc <= now))
+        if (await Find(db, item, participant?.Id, ct) is { } earlier)
         {
             // It belongs to an earlier number, or its time is over.
-            thread.State = ConversationEntry.Closed;
-            thread.UpdatedUtc = now;
+            earlier.State = ConversationEntry.Closed;
+            earlier.UpdatedUtc = now;
             await db.SaveChangesAsync(ct);
-            thread = null;
         }
-        if (thread == null)
+        var id = Guid.NewGuid();
+        thread = new()
         {
-            var id = Guid.NewGuid();
-            thread = new()
-            {
-                Id = id,
-                UserId = db.UserScope,
-                Kind = participant == null ? ConversationEntry.Personal : ConversationEntry.Guest,
-                ParticipantId = participant?.Id,
-                AssignmentId = route.Assignment.Id,
-                ItemKind = item.Kind,
-                ItemId = item.Id,
-                Title = key.SealTitle(id, item.Title),
-                Facts = facts,
-                State = ConversationEntry.Open,
-                Version = 1,
-                CreatedUtc = now,
-            };
-            db.Conversations.Add(thread);
-        }
-        else if (thread.Facts != facts)
-        {
-            // A confirmation was about the earlier time.
-            thread.Title = key.SealTitle(thread.Id, item.Title);
-            thread.ConfirmedUtc = null;
-        }
-        thread.Facts = facts;
-        thread.StartUtc = item.StartUtc;
-        thread.ItemDate = item.Date;
-        thread.ExpiresUtc = (End(item) is { } end && end > now ? end : now) + After;
-        thread.UpdatedUtc = now;
+            Id = id,
+            UserId = db.UserScope,
+            Kind = participant == null ? ConversationEntry.Personal : ConversationEntry.Guest,
+            ParticipantId = participant?.Id,
+            AssignmentId = route.Assignment.Id,
+            ItemKind = item.Kind,
+            ItemId = item.Id,
+            Title = key.SealTitle(id, item.Title),
+            StartUtc = item.StartUtc,
+            ItemDate = item.Date,
+            Facts = items.Facts(item),
+            State = ConversationEntry.Open,
+            Version = 1,
+            ExpiresUtc = now + After,
+            CreatedUtc = now,
+            UpdatedUtc = now,
+        };
+        Extend(thread, End(item.EndUtc, item.StartUtc, item.Date));
+        db.Conversations.Add(thread);
         return thread;
     }
 
-    // A message of the other person gives the conversation the same time as one of the user.
-    public static void Extend(ConversationEntry thread, DateTimeOffset now)
+    // The next message goes into this conversation or nowhere. Item is what it is about.
+    public async Task Continue(
+        SmsDbContext db,
+        UserKey key,
+        SmsStore.Route route,
+        ConversationEntry thread,
+        SmsItem item,
+        CancellationToken ct
+    )
     {
-        if (thread.ExpiresUtc < now + After)
+        if (
+            thread.State != ConversationEntry.Open
+            || thread.AssignmentId != route.Assignment.Id
+            || thread.ExpiresUtc <= clock.GetUtcNow()
+        )
         {
-            thread.ExpiresUtc = now + After;
+            throw SmsComposer.Blocked("closed");
+        }
+        await Follow(db, key, thread, Began(thread, item) ? item : null, ct);
+    }
+
+    // A conversation lasts for some time after a message of the other person too, and after an appointment that the user
+    // links to it.
+    public static void Extend(ConversationEntry thread, DateTimeOffset? moment)
+    {
+        if (moment is { } time && thread.ExpiresUtc - After < time)
+        {
+            thread.ExpiresUtc = (time < Last ? time : Last) + After;
         }
     }
 
-    private static DateTimeOffset? End(SmsItem item) =>
-        item.EndUtc
-        ?? item.StartUtc
+    // When an item is over. A task or event without a date never is.
+    public static DateTimeOffset? End(DateTimeOffset? end, DateTimeOffset? start, DateOnly? date) =>
+        end
+        ?? start
         ?? (
-            item.Date is { } date
-                ? new DateTimeOffset(date.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)
+            date is { } day
+                ? new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)
+                    + (day < DateOnly.MaxValue ? TimeSpan.FromDays(1) : TimeSpan.Zero)
                 : null
         );
+
+    private static bool Began(ConversationEntry thread, SmsItem item) =>
+        thread.ItemKind == item.Kind && thread.ItemId == item.Id;
+
+    // An open conversation follows the record with which it began: the title and the time are those that the next message is
+    // about. First is null when that record is gone. The conversation then keeps what its messages said.
+    private async Task Follow(
+        SmsDbContext db,
+        UserKey key,
+        ConversationEntry thread,
+        SmsItem? first,
+        CancellationToken ct
+    )
+    {
+        var now = clock.GetUtcNow();
+        thread.UpdatedUtc = now;
+        thread.ExpiresUtc = now + After;
+        foreach (var link in (await items.Linked(db, [thread.Id], ct))[thread.Id])
+        {
+            Extend(thread, End(link.EndUtc, link.StartUtc, link.Date));
+        }
+        if (first == null)
+        {
+            return;
+        }
+        var facts = items.Facts(first);
+        if (thread.Facts != facts)
+        {
+            // A confirmation was about the earlier time.
+            thread.Title = key.SealTitle(thread.Id, first.Title);
+            thread.ConfirmedUtc = null;
+        }
+        thread.Facts = facts;
+        thread.StartUtc = first.StartUtc;
+        thread.ItemDate = first.Date;
+        Extend(thread, End(first.EndUtc, first.StartUtc, first.Date));
+    }
 }

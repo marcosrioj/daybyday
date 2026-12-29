@@ -29,7 +29,7 @@ export function SmsPrivacy({ status }: { status: SmsStatus }) {
     {
       title: "What OpenAI reads",
       detail:
-        "Nothing, unless you turn that on above. Then it gets the texts that you and the people you text send to the service number, to say what each one answers. It writes no message and decides nothing by itself. A STOP is never sent to it.",
+        "Nothing, unless you turn that on above. Then it gets the texts that you and the people you text send to the service number, with the names, titles and last messages of what they can be about, to say what each one answers. It writes no message and decides nothing by itself. A STOP is never sent to it.",
       icon: Bot,
     },
     {

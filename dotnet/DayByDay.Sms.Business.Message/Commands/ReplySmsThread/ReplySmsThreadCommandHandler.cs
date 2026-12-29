@@ -37,11 +37,7 @@ internal sealed class ReplySmsThreadCommandHandler(
         var letter = await drafts.Answer(db, key, thread, text, ct);
         var preview = composer.Preview(letter);
         SmsComposer.Check(preview, approval);
-        var current = await threads.Open(db, key, letter.Route!, letter.Item, letter.Participant, ct);
-        if (current.Id != thread.Id)
-        {
-            throw SmsComposer.Blocked("closed");
-        }
+        await threads.Continue(db, key, letter.Route!, thread, letter.Item, ct);
         var message = outbox.Send(db, key, letter.Route!, thread, letter, once);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

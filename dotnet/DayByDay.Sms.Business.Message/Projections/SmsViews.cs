@@ -3,6 +3,7 @@ using DayByDay.Models.Sms.Dtos.Sms;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Sms.Business.Message.BusinessRules;
 using DayByDay.Sms.Business.Message.Compose;
+using DayByDay.Sms.Business.Message.Items;
 using DayByDay.Sms.Business.Message.Persistence;
 using DayByDay.Sms.Business.Message.Provider;
 using DayByDay.Sms.Common.Persistence.DbContext;
@@ -13,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DayByDay.Sms.Business.Message.Projections;
 
 // Opens rows with the key of their user and gives them the form that a page and an assistant see, with the phones masked.
-internal sealed class SmsViews(SmsStore store, SmsPolicy policy)
+internal sealed class SmsViews(SmsStore store, SmsPolicy policy, SmsItems items)
 {
     private const int MaxLastText = 160;
 
@@ -74,22 +75,38 @@ internal sealed class SmsViews(SmsStore store, SmsPolicy policy)
             )
             .ToArrayAsync(ct);
         var names = await Names(db, key, [.. rows.Select(row => row.ParticipantId)], ct);
+        var titles = await items.Titles(rows.Select(row => (row.ItemKind, row.ItemId)), ct);
+        var linked = await items.Linked(db, ids, ct);
         var newest = last.ToDictionary(row => row.ConversationId!.Value);
         return
         [
             .. rows.Select(row =>
             {
                 var found = newest.TryGetValue(row.Id, out var message);
+                var item = titles.GetValueOrDefault((row.ItemKind, row.ItemId));
                 return new SmsThreadSummaryDto(
                     row.Id,
                     row.Kind,
                     row.ItemKind,
                     row.ItemId,
-                    key.OpenTitle(row.Id, row.Title),
-                    row.StartUtc,
+                    item?.Title ?? key.OpenTitle(row.Id, row.Title),
+                    item == null,
+                    item == null ? row.StartUtc : item.StartUtc,
+                    item?.Date,
+                    [
+                        .. linked[row.Id]
+                            .Select(link => new SmsLinkDto(
+                                link.Kind,
+                                link.Id,
+                                link.Title,
+                                link.StartUtc,
+                                link.Date
+                            )),
+                    ],
                     row.ParticipantId,
                     Name(names, row.ParticipantId),
                     row.State,
+                    row.IntroducedUtc,
                     row.ConfirmedUtc,
                     row.NeedsReview,
                     row.Unread,

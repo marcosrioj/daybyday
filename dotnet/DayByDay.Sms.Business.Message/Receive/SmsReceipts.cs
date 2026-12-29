@@ -17,6 +17,7 @@ namespace DayByDay.Sms.Business.Message.Receive;
 internal sealed class SmsReceipts(
     SmsStore store,
     SmsItems items,
+    SmsThreads threads,
     SmsPolicy policy,
     SmsNotices notices,
     IFileVault vault,
@@ -97,7 +98,7 @@ internal sealed class SmsReceipts(
         {
             return (null, "closed");
         }
-        return await items.Find(thread.ItemKind, thread.ItemId, ct) is { } item
+        return await threads.About(db, thread, ct) is { } item
             ? (new(thread, item, items.Facts(item) == thread.Facts, phone, route), null)
             : (null, "item_removed");
     }

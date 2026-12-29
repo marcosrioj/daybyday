@@ -20,6 +20,7 @@ internal sealed class GetSmsPreviewQueryHandler(
     SmsStore store,
     SmsPolicy policy,
     SmsItems items,
+    SmsThreads threads,
     SmsComposer composer,
     SmsDrafts drafts,
     TimeProvider clock
@@ -51,12 +52,13 @@ internal sealed class GetSmsPreviewQueryHandler(
             );
         }
         var participant = await SmsDrafts.Participant(db, request.ParticipantId, ct);
+        var route = await store.Current(db, ct);
         var letter = await composer.Open(
             db,
             key,
             item,
             participant,
-            await SmsThreads.Find(db, item, participant.Id, ct),
+            route == null ? null : await threads.Current(db, route, item, participant.Id, ct),
             text,
             request.IncludeTitle,
             "",

@@ -29,7 +29,13 @@ function excerpt(text: string, term: string) {
 }
 
 // What GET /api/overview/search finds in sample records. Open tasks come first.
-export function demoSearch(url: URL, { tasks, events, questions }: Records) {
+export function demoSearch(url: URL, records: Records) {
+  const types = url.searchParams.getAll("types");
+  const wanted = <T>(type: keyof Records, rows: T[]) =>
+    !types.length || types.includes(type) ? rows : [];
+  const tasks = wanted("tasks", records.tasks);
+  const events = wanted("events", records.events);
+  const questions = wanted("questions", records.questions);
   const query = url.searchParams.get("query")!.trim();
   const limit = Number(url.searchParams.get("limit") ?? 10);
   const matches = (text?: string | null) => !!text && fold(text).includes(fold(query));

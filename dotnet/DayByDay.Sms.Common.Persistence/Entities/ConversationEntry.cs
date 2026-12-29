@@ -1,7 +1,8 @@
 namespace DayByDay.Sms.Common.Persistence.Entities;
 
-// One user, at most one participant, one number and exactly one task, event or occurrence. The title and the time are a copy
-// of what the messages were about. Facts is a digest of the time and the title, which tells whether they changed since.
+// One user, at most one participant, one number and the task, event or occurrence with which it began. The title and the time
+// are a copy of what the messages were about. Facts is a digest of the time and the title, which tells whether they changed
+// since. The user can link more of them to a conversation with a participant, as a LinkEntry each.
 public sealed class ConversationEntry
 {
     public const string Personal = "personal";

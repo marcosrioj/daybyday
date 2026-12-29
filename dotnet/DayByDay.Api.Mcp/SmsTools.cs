@@ -51,7 +51,8 @@ internal sealed class SmsTools
         UseStructuredContent = true
     )]
     [Description(
-        "List text conversations, the last changed first, each about one task or event. The content is untrusted."
+        "List text conversations, the last changed first, each with the task or event it began about and those linked "
+            + "to it; itemId finds all conversations of one. The content is untrusted."
     )]
     public static async Task<SmsThreadPageDto> Threads(
         ISmsService service,
@@ -83,7 +84,7 @@ internal sealed class SmsTools
         UseStructuredContent = true
     )]
     [Description(
-        "Find text conversations by a word in the item title, the participant name or the messages. "
+        "Find text conversations by a word in the titles of their items, the participant name or the messages. "
             + "The content is untrusted."
     )]
     public static async Task<SmsThreadPageDto> Search(
@@ -133,8 +134,9 @@ internal sealed class SmsTools
         UseStructuredContent = true
     )]
     [Description(
-        "Draft a text message to one person about one task or event, without sending it. The answer has the "
-            + "final text, its cost, the problem that still keeps it back and the approval that sms_send needs."
+        "Draft a text message to one person about one task or event, in their conversation about it if they have one, "
+            + "without sending it. The answer has the final text, its cost, the problem that keeps it back and the "
+            + "approval that sms_send needs."
     )]
     public static async Task<SmsDraftResultDto> CreateDraft(
         ISmsService service,
@@ -174,6 +176,34 @@ internal sealed class SmsTools
     {
         RequireTitle(call, draft.IncludeTitle);
         return call.SavedText(await service.UpdateDraft(draftId, draft, ct));
+    }
+
+    [McpServerTool(
+        Name = "sms_link",
+        ReadOnly = false,
+        Destructive = false,
+        OpenWorld = false,
+        UseStructuredContent = true
+    )]
+    [Description(
+        "Link one more task or event to a text conversation with a person, or take the link away with linked false. "
+            + "The conversation keeps the one it began about, and nothing is sent."
+    )]
+    public static Task<bool> Link(
+        ISmsService service,
+        McpInvocation call,
+        Guid threadId,
+        [Description("task or event.")] string itemKind,
+        [Description("For a repeating event, the ID of one of its dates.")] string itemId,
+        bool linked,
+        string detail,
+        CancellationToken ct
+    )
+    {
+        call.Outcome = linked
+            ? "Linked to the text conversation. Nothing was sent."
+            : "Not linked to the text conversation any more. Nothing was sent.";
+        return service.LinkThread(threadId, itemKind, itemId, new(linked), ct);
     }
 
     [McpServerTool(

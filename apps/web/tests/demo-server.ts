@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { createDemo } from "../dev/demo";
-import type { CalendarRecord, TaskRecord } from "../src/shared/types/contracts";
+import type { CalendarRecord, SmsStatus, TaskRecord } from "../src/shared/types/contracts";
 
 // Answers a page from the sample records of the demo, which follow the rules of the server. The test can read and change
 // them behind the page, as another tab or an assistant would.
@@ -47,6 +47,21 @@ export async function demoServer(page: Page, today: string, options?: { messages
       const task = (await this.tasks()).find((row) => row.id === id)!;
       const saved = await send("planning/tasks/" + id, "PUT", { ...task, title });
       if (!saved.ok) throw new Error("The sample task was not renamed.");
+    },
+    async deleteEvent(id: string) {
+      const { etag }: CalendarRecord = await (await send("planning/calendar/" + id)).json();
+      const gone = await send("planning/calendar/" + id, "DELETE", undefined, { "If-Match": etag });
+      if (!gone.ok) throw new Error("The sample event was not deleted.");
+    },
+    // Starts a conversation of its own about a record with each of these people.
+    async text(itemKind: string, itemId: string, people: string[]) {
+      const { participants }: SmsStatus = await (await send("sms")).json();
+      for (const [index, name] of people.entries()) {
+        const number = `604 555 01${30 + participants.length + index}`;
+        const draft = { itemKind, itemId, number, name, text: "Do you come?" };
+        const saved = await send("sms/drafts", "POST", draft);
+        if (!saved.ok) throw new Error("The sample message was not saved.");
+      }
     },
   };
 }

@@ -69,6 +69,8 @@ GRANT SELECT, INSERT, DELETE, UPDATE (name, number, digest, language, removed_ut
 GRANT SELECT, INSERT, DELETE, UPDATE (evidence) ON sms.consents TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (title, start_utc, item_date, facts, state, confirmed_utc, introduced_utc,
     needs_review, unread, expires_utc, version, updated_utc) ON sms.conversations TO dayapp;
+-- A task or event is linked to a conversation or not. A link never changes.
+GRANT SELECT, INSERT, DELETE ON sms.links TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (kind, body, include_title, state, reason, segments, currency, estimate_micros,
     price_micros, needs_review, version, updated_utc, accepted_utc, delivered_utc) ON sms.messages TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (lead_minutes, state, reason, round, due_utc, announced_utc, snoozed_utc,

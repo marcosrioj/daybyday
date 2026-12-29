@@ -38,6 +38,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ChecklistWrites>();
         services.AddScoped<AttachmentStore>();
         services.AddScoped<ITaskChecklistService, TaskChecklistService>();
+        services.AddScoped<IRecordsService, RecordsService>();
         services.AddScoped<IRecordHistoryService, RecordHistoryService>();
         services.AddScoped<IAttachmentService, AttachmentService>();
         services.TryAddSingleton(provider => new SyncOptions(provider.GetRequiredService<IVariables>()));

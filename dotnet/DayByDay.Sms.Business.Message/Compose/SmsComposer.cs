@@ -286,5 +286,5 @@ internal sealed class SmsComposer(SmsStore store, SmsPolicy policy, ILookupDiges
         || (item.EndUtc ?? item.StartUtc) is { } end && end < now
         || item.Date is { } date
             && item.StartUtc == null
-            && date.AddDays(2) < DateOnly.FromDateTime(now.UtcDateTime);
+            && date < DateOnly.FromDateTime(now.UtcDateTime).AddDays(-2);
 }

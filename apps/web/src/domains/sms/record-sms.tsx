@@ -1,23 +1,45 @@
 import { useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { BellOff, BellRing, MessageSquarePlus, MessageSquareText } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { BellOff, BellRing, Link2, MessageSquarePlus, MessageSquareText } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
 import type { Entry, SmsItem, SmsStatus } from "../../shared/types/contracts";
 import { Dialog, State } from "../../shared/ui/controls";
 import { Field } from "../../shared/ui/form-fields";
+import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { RouteLink } from "../../shared/ui/route-link";
 import { SectionTitle } from "../../shared/ui/section-title";
 import { recordRoute } from "../planning/record-route";
 import { leadChoices, leadText } from "./lead";
-import { ThreadRow } from "./messages";
 import { MessageField, SmsDraftReview } from "./sms-draft";
+import { LinkConversations } from "./sms-linking";
 import { LanguageField } from "./sms-people";
 import { personName, reasonText, reminderReason } from "./sms-text";
+import { itemKey, itemsOf, itemTitle, ThreadRow } from "./thread-row";
 import { smsOn, smsSettingsPath, useSms } from "./use-sms";
 
 const step = "sms";
+
+// Where a message to this person about this record goes. The server goes on in the open conversation that began with the
+// record, else in one that the user linked to it. The others that have begun are what the user can choose instead of a new
+// conversation.
+function useConversations(item: SmsItem, participantId: string) {
+  const { api } = useSession();
+  const params = { participantId, kind: "guest", offset: 0, limit: 50 } as const;
+  const { data } = useQuery({
+    queryKey: ["sms", "threads", params],
+    queryFn: ({ signal }) => api.smsThreads(params, signal),
+    enabled: !!participantId,
+  });
+  const open = (participantId ? (data?.items ?? []) : []).filter(({ state }) => state === "open");
+  const begun = open.filter(({ introducedUtc }) => introducedUtc);
+  const key = itemKey(item);
+  const here =
+    open.find((thread) => itemKey(thread) === key) ??
+    begun.find((thread) => itemsOf(thread).some((known) => itemKey(known) === key));
+  return { here: here?.introducedUtc ? here : undefined, others: here ? [] : begun };
+}
 
 // Writes to any person about this record. The number is typed here and nobody has to be registered first: DayByDay keeps it
 // with the message. It is saved as a draft, so that what the writer approves is exactly what goes out.
@@ -29,9 +51,13 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
   const [language, setLanguage] = useState("en");
   const [text, setText] = useState("");
   const [includeTitle, setIncludeTitle] = useState(false);
+  const [threadId, setThreadId] = useState("");
   const [draft, setDraft] = useState<{ id: string; participantId: string }>();
   const { participants } = status;
   const known = participants.find(({ id }) => id === participantId);
+  const { here, others } = useConversations(item, known?.id ?? "");
+  const chosen = others.find(({ id }) => id === threadId);
+  const goesOn = !!(here ?? chosen);
   function review(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -40,14 +66,17 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
       ? { participantId: known.id }
       : { number, language, name: name.trim() || null };
     void write(
-      () =>
-        api.createSmsDraft({
+      async () => {
+        // Once the record is linked, the server goes on in that conversation.
+        if (chosen) await api.linkSmsThread(chosen.id, item.itemKind, item.itemId, true);
+        return api.createSmsDraft({
           itemKind: item.itemKind,
           itemId: item.itemId,
           text,
-          includeTitle,
+          includeTitle: includeTitle && !goesOn,
           ...to,
-        }),
+        });
+      },
       setDraft,
       false,
     );
@@ -72,7 +101,10 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
             <select
               value={known ? participantId : ""}
               disabled={busy}
-              onChange={(event) => setParticipantId(event.target.value)}
+              onChange={(event) => {
+                setParticipantId(event.target.value);
+                setThreadId("");
+              }}
             >
               <option value="">A new number</option>
               {participants.map((person) => (
@@ -118,33 +150,68 @@ function Compose({ item, status, close }: { item: SmsItem; status: SmsStatus; cl
             <LanguageField value={language} change={setLanguage} disabled={busy} />
           </>
         )}
+        {known && others.length > 0 && (
+          <Field
+            label="Conversation"
+            description={`A new one tells the person what it is about. Another one goes on where you stopped, and this ${item.itemKind} is linked to it.`}
+          >
+            <select
+              value={chosen ? threadId : ""}
+              disabled={busy}
+              onChange={(event) => setThreadId(event.target.value)}
+            >
+              <option value="">A new one, about this {item.itemKind}</option>
+              {others.map((thread) => (
+                <option key={thread.id} value={thread.id}>
+                  Go on: {itemTitle(thread)}
+                  {thread.links.length > 0 && ` and ${thread.links.length} more`}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {chosen && (
+          <p role="status">
+            The message is about both, so this {item.itemKind} is linked to that conversation.
+          </p>
+        )}
+        {known && here && (
+          <p role="status">
+            You already text {personName(known)} about this {item.itemKind}. Your message goes on in
+            that conversation.
+          </p>
+        )}
         <MessageField
           label="Your message"
           description={
-            known?.consented
-              ? "Your name, the date and time and how to confirm are added. The first message can go without words of your own."
-              : "Say why you write. Your first and last name are added, and in the first message to a number also how to stop."
+            goesOn
+              ? "Your first and last name are put in front. A message never changes a date or a time."
+              : known?.consented
+                ? "Your name, the date and time and how to confirm are added. The first message can go without words of your own."
+                : "Say why you write. Your first and last name are added, and in the first message to a number also how to stop."
           }
           value={text}
           change={setText}
           disabled={busy}
-          required={!known?.consented}
+          required={goesOn || !known?.consented}
         />
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={includeTitle}
-            disabled={busy}
-            onChange={(event) => setIncludeTitle(event.target.checked)}
-          />
-          <span>
-            Show the title in the first message
-            <small>
-              “{item.title}”. The person and their carrier can read it. Later messages never repeat
-              it.
-            </small>
-          </span>
-        </label>
+        {!goesOn && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={includeTitle}
+              disabled={busy}
+              onChange={(event) => setIncludeTitle(event.target.checked)}
+            />
+            <span>
+              Show the title in the first message
+              <small>
+                “{item.title}”. The person and their carrier can read it. Later messages never
+                repeat it.
+              </small>
+            </span>
+          </label>
+        )}
         {error && <p role="alert">{error}</p>}
         <div className="actions">
           <button className="primary" type="submit" disabled={busy}>
@@ -236,28 +303,70 @@ function Section({ record, status }: { record: Entry; status: SmsStatus }) {
   const { api } = useSession();
   const { page, path, navigate } = useRoute();
   const route = recordRoute(page, path);
-  const composing = route?.tail[0] === step;
+  const [open, action] = route?.tail ?? [];
+  const [offset, setOffset] = useState(0);
+  const preference = usePageSize("texts");
+  const results = usePageTarget((next) => setOffset(next - 1));
   const query = useQuery({
     queryKey: ["sms", "item", record.kind, record.id],
     queryFn: ({ signal }) => api.smsItem(record.kind, record.id!, signal),
     refetchInterval: 30_000,
   });
+  // Those that began with this record and those that the user linked to it.
+  const params = {
+    itemKind: record.kind,
+    itemId: record.id!,
+    offset: offset * preference.size,
+    limit: preference.size,
+  };
+  const list = useQuery({
+    queryKey: ["sms", "threads", params],
+    queryFn: ({ signal }) => api.smsThreads(params, signal),
+    refetchInterval: 30_000,
+    placeholderData: keepPreviousData,
+  });
   const item = query.data;
+  const threads = list.data?.items ?? [];
+  const total = Number(list.data?.total ?? 0);
+  if (list.isSuccess && offset > lastPage(total, preference.size))
+    setOffset(lastPage(total, preference.size));
   const writes = !!status.phone && (status.features.participants || status.participants.length > 0);
+  const close = () => route && navigate(route.root, true);
   return (
-    <section className="stack" aria-label="Text messages">
-      <SectionTitle icon={MessageSquareText} tone="cyan" title="Text messages" />
-      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+    <section
+      className="stack sms-texts"
+      aria-label="Text messages"
+      ref={results.target}
+      tabIndex={-1}
+    >
+      <SectionTitle icon={MessageSquareText} tone="cyan" title="Text messages" count={total} />
+      <State
+        pending={query.isPending || list.isPending}
+        error={query.isError || list.isError}
+        retry={() => Promise.all([query.refetch(), list.refetch()])}
+      >
         {item && (
           <>
             <Reminder item={item} ownTimes={record.kind === "task" && !!record.reminders?.length} />
-            {item.threads.length > 0 && (
-              <ul className="sms-list" aria-label="Conversations">
-                {item.threads.map((thread) => (
-                  <ThreadRow key={thread.id} thread={thread} />
+            {threads.length > 0 && (
+              <ul
+                className="sms-list"
+                aria-label="Conversations"
+                aria-busy={list.isPlaceholderData}
+              >
+                {threads.map((thread) => (
+                  <ThreadRow key={thread.id} thread={thread} here={itemKey(item)} />
                 ))}
               </ul>
             )}
+            <ListPagination
+              label="Conversation pages"
+              page={offset + 1}
+              count={threads.length}
+              total={total}
+              preference={preference}
+              change={results.navigate}
+            />
             <div className="actions">
               {writes && route && (
                 <button onClick={() => navigate([...route.root, step])}>
@@ -265,13 +374,20 @@ function Section({ record, status }: { record: Entry; status: SmsStatus }) {
                   Text a person
                 </button>
               )}
+              {status.participants.length > 0 && route && (
+                <button onClick={() => navigate([...route.root, step, "link"])}>
+                  <Link2 aria-hidden />
+                  Link a conversation
+                </button>
+              )}
               <RouteLink page="settings" path={smsSettingsPath} className="record-link">
                 {status.phone ? "SMS settings" : "Connect your phone"}
               </RouteLink>
             </div>
-            {composing && writes && route && (
-              <Compose item={item} status={status} close={() => navigate(route.root, true)} />
+            {open === step && !action && writes && (
+              <Compose item={item} status={status} close={close} />
             )}
+            {open === step && action === "link" && <LinkConversations item={item} close={close} />}
           </>
         )}
       </State>

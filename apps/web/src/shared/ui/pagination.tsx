@@ -13,10 +13,14 @@ const defaults = {
   record: 5,
   backups: 10,
   messages: 25,
+  texts: 5,
   reviews: 5,
   people: 10,
 };
 export type ListName = keyof typeof defaults;
+
+// The server gives at most 50 rows of these lists at a time.
+const short: ListName[] = ["messages", "texts", "reviews"];
 
 // Only persist a numeric preference under a fixed key. Never store the search or record IDs.
 export function usePageSize(name: ListName) {
@@ -24,7 +28,7 @@ export function usePageSize(name: ListName) {
   const options =
     name === "schedules"
       ? [5, 10, 20, 25, 50, 100]
-      : name === "messages" || name === "reviews"
+      : short.includes(name)
         ? [5, 10, 25, 50]
         : [5, 10, 25, 50, 100];
   const [size, setSize] = useState(() => {

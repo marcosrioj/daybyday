@@ -25,7 +25,7 @@ The questions, answers and text messages of each person are encrypted in the dat
 | A text that arrived, for the seconds until it is read                                                                                                              | Encrypted with the installation key                               |
 | Which phone a text, a consent or an opt-out belongs to                                                                                                             | A keyed digest of the number, made with the installation key      |
 | Tags, dates, sources, the names of assistants, the target and result of an activity entry, and the size of a text                                                  | Plain                                                             |
-| When a text message was sent, its state, cost and kind, the ID of its task or event, and the service numbers                                                       | Plain                                                             |
+| When a text message was sent, its state, cost and kind, the IDs of its tasks and events, and the service numbers                                                   | Plain                                                             |
 | Tasks, events, checklists and their history, attachments, mail settings and the rules for assistants                                                               | Plain                                                             |
 
 A backup that a person downloads is plain, so that it can be restored anywhere. Creating a key also does not reach older copies. Delete the exports and downloads from before that you no longer need. PostgreSQL keeps the earlier text in its own files until it uses that space again.

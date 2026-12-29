@@ -83,6 +83,7 @@ export const actions = new Map([
   ["sms_draft_create", "Create text message draft"],
   ["sms_draft_update", "Update text message draft"],
   ["sms_draft_delete", "Delete text message draft"],
+  ["sms_link", "Link text conversation"],
   ["sms_send", "Send text message"],
   ["sms_reply", "Reply by text message"],
   ["sms_confirm", "Confirm by text message"],

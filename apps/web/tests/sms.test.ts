@@ -6,7 +6,6 @@ import { visiblePages } from "../src/app/navigation";
 import { activityRecord, itemRef, targetOf } from "../src/domains/planning/record-route";
 import { listed, manual, permissions } from "../src/domains/settings/permissions";
 import { leadChoices, leadText } from "../src/domains/sms/lead";
-import { byItem } from "../src/domains/sms/messages";
 import {
   noticeVersion,
   participantNotice,
@@ -21,6 +20,7 @@ import {
   reasonText,
   reminderReason,
 } from "../src/domains/sms/sms-text";
+import { itemKey, itemsOf, itemTitle, personOf } from "../src/domains/sms/thread-row";
 import { ApiFailure, client, message } from "../src/platform/api";
 import type { SmsThreadSummary } from "../src/shared/types/contracts";
 
@@ -135,16 +135,22 @@ describe("where text messages show", () => {
     expect(visiblePages(false, true)).not.toContain("admin");
   });
 
-  it("groups conversations by their task or event in the order of the server", () => {
-    const thread = (id: string, itemKind: string, itemId: string) =>
-      ({ id, itemKind, itemId }) as SmsThreadSummary;
-    const rows = [
-      thread("1", "event", "lunch"),
-      thread("2", "task", "lunch"),
-      thread("3", "event", "lunch"),
-    ];
-    expect(byItem(rows).map((group) => group.map(({ id }) => id))).toEqual([["1", "3"], ["2"]]);
-    expect(byItem([])).toEqual([]);
+  it("names everything that a conversation is about, the task or event with which it began first", () => {
+    const link = (itemKind: string, title: string) => ({
+      ...{ itemKind, itemId: "lunch", title, startUtc: null, date: null },
+    });
+    const thread = {
+      ...link("event", "Lunch"),
+      kind: "guest",
+      participant: "Sam Guest",
+      links: [link("task", "")],
+    } as SmsThreadSummary;
+    // A task and an event can have the same ID, and they are two.
+    expect(itemsOf(thread).map(itemKey)).toEqual(["event:lunch", "task:lunch"]);
+    expect(itemsOf(thread).map(itemTitle)).toEqual(["Lunch", "Untitled task"]);
+    expect(personOf(thread)).toBe("Sam Guest");
+    expect(personOf({ ...thread, participant: null })).toBe("Removed person");
+    expect(personOf({ ...thread, kind: "personal", participant: null })).toBe("Your phone");
   });
 
   it("links a conversation and its activity to the exact task or event", () => {
@@ -201,6 +207,27 @@ describe("requests about text messages", () => {
       expect.objectContaining({ body: JSON.stringify({ approval: "approval-2" }) }),
     );
   });
+
+  it("names the conversation, the kind and the record in the address of a link", async () => {
+    const fetch = vi.fn(async () => Response.json(true));
+    vi.stubGlobal("fetch", fetch);
+    const api = client(session, () => {});
+    await api.linkSmsThread("a/b", "task", "c/d", false);
+    expect(fetch).toHaveBeenLastCalledWith(
+      "/api/sms/threads/a%2Fb/items/task/c%2Fd",
+      expect.objectContaining({ method: "PUT", body: JSON.stringify({ linked: false }) }),
+    );
+    // What can be linked is searched in tasks and events alone, and the server wants each type on its own.
+    const { signal } = new AbortController();
+    const only = { types: ["tasks", "events"], from: "2026-10-16" } as const;
+    await api.search("walk", "UTC", signal, only);
+    expect(fetch).toHaveBeenLastCalledWith(
+      "/api/overview/search?query=walk&zone=UTC&limit=25&types=tasks&types=events&from=2026-10-16",
+      expect.objectContaining({ method: "GET" }),
+    );
+    expect(message(new ApiFailure(409, "sms_link_limit"))).toContain("20 more tasks and events");
+    expect(message(new ApiFailure(409, "sms_first_item"))).toContain("began with this");
+  });
 });
 
 describe("the demo of text messages", () => {
@@ -235,6 +262,31 @@ describe("the demo of text messages", () => {
       demo(request(`/threads/${thread.id}/reply`, "POST", { text, approval: shown.approval }));
     expect((await reply("Yes, and bring the money")).status).toBe(409);
     expect((await reply("Yes")).ok).toBe(true);
+  });
+
+  it("links a conversation as often as somebody asks and sends nothing", async () => {
+    const demo = createDemo("2026-12-17", { messages: true });
+    const [first, own] = (await (await demo(request("/threads"))).json()).items;
+    const link = (id: string, item: string, linked: boolean) =>
+      demo(request(`/threads/${id}/items/${item}`, "PUT", { linked }));
+    const about = async (item: string) => {
+      const [itemKind, itemId] = item.split("/");
+      const filter = new URLSearchParams({ itemKind, itemId });
+      return (await (await demo(request("/threads?" + filter))).json()).total;
+    };
+    for (const linked of [true, true])
+      expect((await link(first.id, "event/walk", linked)).ok).toBe(true);
+    expect(await about("event/walk")).toBe(1);
+    expect(await about("task/walk")).toBe(0);
+    for (const linked of [false, false]) await link(first.id, "event/walk", linked);
+    expect(await about("event/walk")).toBe(0);
+    // The record with which it began stays, and nobody else is in the reminders to the user's own phone.
+    expect((await link(first.id, "event/sketch", true)).ok).toBe(true);
+    expect((await link(first.id, "event/sketch", false)).status).toBe(409);
+    expect((await link(own.id, "event/walk", true)).status).toBe(409);
+    expect((await link(first.id, "event/nothing", true)).status).toBe(404);
+    const { items } = await (await demo(request("/threads"))).json();
+    expect(items[0].lastText).toBe(first.lastText);
   });
 
   it("knows a number that was typed before and keeps the name that it has", async () => {

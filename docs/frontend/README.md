@@ -38,7 +38,7 @@ The [router](../../apps/web/src/shared/lib/route.ts) uses the address fragment, 
 | Today     | `#/today`, `#/today/task/new`, `#/today/task/view/{listId}/{taskId}`                                            |
 | Calendar  | `#/calendar/week/2026-12-18`, `#/calendar/tasks/overdue`, `#/calendar/day/2026-12-18/view/{eventId}`            |
 | Knowledge | `#/questions/new`, `#/questions/view/{id}`, `#/questions/tag/view/{tagId}`                                      |
-| Messages  | `#/messages`, `#/messages/view/{conversationId}`, and `/sms` after the address of a task or an event            |
+| Messages  | `#/messages`, `#/messages/view/{conversationId}/link`, and `/sms` or `/sms/link` after a task or an event       |
 | Activity  | `#/activity/view/{interactionId}`                                                                               |
 | Settings  | `#/settings/integrations`, `integrations/sms`, `mail`, `mcp`, `encryption`, `backups`, `privacy`, `preferences` |
 | Admin     | `#/admin/overview`, `variables`, `people`, `storage`, `openai`, `sms`                                           |

@@ -3404,6 +3404,78 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/planning/records": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          task?: string[];
+          event?: string[];
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["RecordSummaryDto"][];
+            "application/json": components["schemas"]["RecordSummaryDto"][];
+            "text/json": components["schemas"]["RecordSummaryDto"][];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/planning/sync/status": {
     parameters: {
       query?: never;
@@ -8854,6 +8926,7 @@ export interface paths {
           itemId?: string;
           offset?: number | string;
           limit?: number | string;
+          kind?: string;
         };
         header?: {
           "DayByDay-Search"?: string;
@@ -9055,6 +9128,94 @@ export interface paths {
         };
       };
     };
+    trace?: never;
+  };
+  "/api/sms/threads/{id}/items/{itemKind}/{itemId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+          itemKind: string;
+          itemId: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["SmsLinkRequestDto"];
+          "text/json": components["schemas"]["SmsLinkRequestDto"];
+          "application/*+json": components["schemas"]["SmsLinkRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/sms/threads/{id}/reply": {
@@ -10721,6 +10882,17 @@ export interface components {
       /** Format: int32 */
       version: number | string;
     };
+    RecordSummaryDto: {
+      kind: string;
+      id: string;
+      title: string;
+      /** Format: date-time */
+      startUtc: null | string;
+      /** Format: date-time */
+      endUtc: null | string;
+      /** Format: date */
+      date: null | string;
+    };
     RecordVersionDto: {
       id: string;
       kind: string;
@@ -10931,7 +11103,6 @@ export interface components {
       date: null | string;
       problem: null | string;
       reminder: null | components["schemas"]["SmsReminderDto"];
-      threads: components["schemas"]["SmsThreadSummaryDto"][];
     };
     SmsLineDto: {
       /** Format: uuid */
@@ -10974,6 +11145,18 @@ export interface components {
       registration: string;
       registrationReference: string;
       optOutReady: boolean;
+    };
+    SmsLinkDto: {
+      itemKind: string;
+      itemId: string;
+      title: string;
+      /** Format: date-time */
+      startUtc: null | string;
+      /** Format: date */
+      date: null | string;
+    };
+    SmsLinkRequestDto: {
+      linked: boolean;
     };
     SmsMessageDto: {
       /** Format: uuid */
@@ -11205,12 +11388,18 @@ export interface components {
       itemKind: string;
       itemId: string;
       title: string;
+      itemRemoved: boolean;
       /** Format: date-time */
       startUtc: null | string;
+      /** Format: date */
+      date: null | string;
+      links: components["schemas"]["SmsLinkDto"][];
       /** Format: uuid */
       participantId: null | string;
       participant: null | string;
       state: string;
+      /** Format: date-time */
+      introducedUtc: null | string;
       /** Format: date-time */
       confirmedUtc: null | string;
       needsReview: boolean;

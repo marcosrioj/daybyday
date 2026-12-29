@@ -30,6 +30,10 @@ internal static class PageRules
         {
             throw Rejected("itemKind", "Use task or event.");
         }
+        if (query.Kind is not (null or ConversationEntry.Guest or ConversationEntry.Personal))
+        {
+            throw Rejected("kind", "Use guest or personal.");
+        }
         if ((query.ItemKind == null) != (query.ItemId == null))
         {
             throw Rejected("itemId", "Use itemKind and itemId together.");

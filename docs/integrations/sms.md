@@ -11,7 +11,7 @@ Messages go out from a **service number** that the installation rents at a provi
 | Let an assistant read or write a text | [MCP](mcp.md#text-messages)                             |
 | See what leaves and what is kept      | [Privacy](../security/privacy.md), in **Text messages** |
 
-Every message belongs to exactly one task or event. There is no personal chat, no forwarding of other messages, no marketing, no group and no picture, and a text never carries a link. DayByDay cannot see the contacts, calls or other messages of a phone.
+Every conversation begins with a task or an event of yours, and [more of them](#the-tasks-and-events-of-a-conversation) can be linked to it. There is no personal chat, no forwarding of other messages, no marketing, no group and no picture, and a text never carries a link. DayByDay cannot see the contacts, calls or other messages of a phone.
 
 ## Connect your phone
 
@@ -69,7 +69,7 @@ Just reply. No message carries a code.
 
 With **Let OpenAI read the replies** you can write "paid it", "again in two hours" or "tell Sam that 3 pm works", also when several people wait. The people you text can confirm in their own words, and an answer finds the right one of several conversations.
 
-- OpenAI gets the text, the time, and the reminders and conversations that it can be about: at most ten, with their titles, times, names and last four messages. DayByDay adds no phone number. A `STOP`, a file and a word of the table that is certain are never sent.
+- OpenAI gets the text, the time, and the reminders and conversations that it can be about: at most ten, with their titles, times, names and last four messages. The last five titles that you linked to a conversation help to tell it from another one, and change nothing else. DayByDay adds no phone number. A `STOP`, a file and a word of the table that is certain are never sent.
 - **OpenAI only points.** It names one entry of that list and one action, and DayByDay checks both as if you had written the word. A person gets only words that stand in your text, never words that the model wrote.
 - When it chose between several things, your phone gets one line that says which one.
 - **When it is not sure, or does not answer, nothing is done with your text.** What another person wrote still waits in the conversation. A request that failed is not made again, and OpenAI reads at most 200 texts of one person in a day.
@@ -87,13 +87,27 @@ A number is enough. You register nobody first. An [assistant](mcp.md#text-messag
 
 **These messages are yours. Each one starts with your first and last name, and none names DayByDay.** Only the texts to your own phone say DayByDay. When Twilio answers a `STOP` or `HELP` itself, the words are those that an admin [wrote there](../setup.md#in-the-twilio-console).
 
-**Messages** then shows the conversations by record and person, with search, unread marks, the state of each message and what to review. What the person writes also comes to your phone when you chose that, and you can answer it there. The two phones never mix: your number is not shown to the person, and theirs is not shown to you in full.
+**Messages** then shows the conversations, the last changed first, with the person, their tasks and events, search, unread marks, the state of each message and what to review. What the person writes also comes to your phone when you chose that, and you can answer it there. The two phones never mix: your number is not shown to the person, and theirs is not shown to you in full.
 
 One approval sends one message with exactly the approved words. If the record, the person or the text changes first, you review it again. An answer from your own phone is its own approval. Between 9 pm and 8 am in your time zone nothing goes to other people, except as an answer within an hour of their own message.
 
-A conversation ends 30 days after its appointment or its last message, whichever is later. You can close it earlier. What the person writes afterwards waits under **Messages to review**.
+A conversation ends 30 days after the last of its appointments or its last message, whichever is later. You can close it earlier. What the person writes afterwards waits under **Messages to review**.
 
 **People you text** on the SMS page fills itself with the numbers you used, so that an answer finds its conversation and a no is respected. There you can add a name, change the number or the language, record a consent and remove somebody. A number leaves the list with its last conversation, unless that person agreed to your messages.
+
+### The tasks and events of a conversation
+
+One conversation can be about several tasks and events: the one with which it began and up to 20 more. You link them from either side. Each check is saved at once, and nothing is sent to the person.
+
+- **In a conversation** choose **Link a task or event**. DayByDay offers the tasks that changed last and the next events, and a search finds open and completed tasks and the events of 62 days before and after today.
+- **On a task or an event** choose **Link a conversation**, and find it by a name, a title or a word of a message.
+- **While you write.** When you text a person again about something else, you choose between a new conversation and going on in one that you already have. Going on links the task or event to it. From a record that is linked already, the message goes on there by itself, once the first one of that conversation went out.
+
+A conversation names its tasks in green and its events in blue, with the title and the time that they have now, and each name opens its record. On the other side, **Text messages** on a task or an event lists its conversations, five on a page until you choose more.
+
+- **The first one stays the subject.** The invitation, the date and time in a message and a `CONFIRM` are about the task or event with which the conversation began, and it cannot be unlinked. A link changes no message that you already approved, and an answer means the same as before.
+- **When you delete the first one,** a conversation that had begun goes on about the oldest one that is linked. A deleted task or event leaves the others and is back when you undo that.
+- **Reminders to your own phone** stay with their one task or event. One date of a repeating event can be linked, and the whole series cannot.
 
 ### On your own responsibility
 
@@ -206,22 +220,24 @@ Checked on December 28, 2026. This is what the sources say and not legal advice.
 
 ## Errors
 
-| Code                                            | What to do                                                                                                                                                                      |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sms_disabled`, `sms_stopped`, `sms_not_ready`  | Text messages are off, stopped or not set up. An admin sees why under **Admin → SMS**                                                                                           |
-| `sms_number_required`                           | An admin has to assign a service number to this person                                                                                                                          |
-| `sms_key_required`                              | [Create the encryption key](../security/encryption.md) first                                                                                                                    |
-| `sms_phone_required`, `sms_participant_missing` | Connect a phone, or choose a person or type a number                                                                                                                            |
-| `sms_number_invalid`                            | Use a Canadian mobile number with its area code. In simulation use a fictional one                                                                                              |
-| `sms_own_number`                                | This is your own phone. Text somebody else                                                                                                                                      |
-| `sms_participant_limit`, `sms_draft_limit`      | The list or the drafts are full. Remove a person or send or delete a draft                                                                                                      |
-| `sms_limit`, `sms_budget`                       | Wait `details.retryAfterSeconds`, or for the next month or a higher budget                                                                                                      |
-| `sms_sign_in_again`                             | Sign in again, then replace the phone within 10 minutes                                                                                                                         |
-| `sms_blocked`, with `details.reason`            | Your full name, a consent or your responsibility is missing, the person said no or has not answered two messages, the conversation is closed, or an occurrence has to be chosen |
-| `sms_responsibility_off`                        | An admin has not turned on texting people who did not agree                                                                                                                     |
-| `sms_approval_required`, `sms_approval_changed` | Review the message as it is now and approve that text                                                                                                                           |
-| `sms_draft_sent`, `revision_conflict`           | It was sent or changed meanwhile. Read it again                                                                                                                                 |
-| `sms_provider_unavailable`                      | The provider did not answer. Try again later                                                                                                                                    |
+| Code                                              | What to do                                                                                                                                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sms_disabled`, `sms_stopped`, `sms_not_ready`    | Text messages are off, stopped or not set up. An admin sees why under **Admin → SMS**                                                                                           |
+| `sms_number_required`                             | An admin has to assign a service number to this person                                                                                                                          |
+| `sms_key_required`                                | [Create the encryption key](../security/encryption.md) first                                                                                                                    |
+| `sms_phone_required`, `sms_participant_missing`   | Connect a phone, or choose a person or type a number                                                                                                                            |
+| `sms_number_invalid`                              | Use a Canadian mobile number with its area code. In simulation use a fictional one                                                                                              |
+| `sms_own_number`                                  | This is your own phone. Text somebody else                                                                                                                                      |
+| `sms_participant_limit`, `sms_draft_limit`        | The list or the drafts are full. Remove a person or send or delete a draft                                                                                                      |
+| `sms_limit`, `sms_budget`                         | Wait `details.retryAfterSeconds`, or for the next month or a higher budget                                                                                                      |
+| `sms_sign_in_again`                               | Sign in again, then replace the phone within 10 minutes                                                                                                                         |
+| `sms_blocked`, with `details.reason`              | Your full name, a consent or your responsibility is missing, the person said no or has not answered two messages, the conversation is closed, or an occurrence has to be chosen |
+| `sms_first_item`, `sms_link_limit`                | The conversation began with this task or event, or 20 more are linked. Unlink another one                                                                                       |
+| `sms_own_conversation`, `sms_occurrence_required` | Reminders to your own phone cannot be linked. Of a repeating event choose one date                                                                                              |
+| `sms_responsibility_off`                          | An admin has not turned on texting people who did not agree                                                                                                                     |
+| `sms_approval_required`, `sms_approval_changed`   | Review the message as it is now and approve that text                                                                                                                           |
+| `sms_draft_sent`, `revision_conflict`             | It was sent or changed meanwhile. Read it again                                                                                                                                 |
+| `sms_provider_unavailable`                        | The provider did not answer. Try again later                                                                                                                                    |
 
 ## Add another provider
 

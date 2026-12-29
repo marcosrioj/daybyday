@@ -15,6 +15,7 @@ internal sealed class WriteBySmsCommandHandler(
     SmsStore store,
     SmsReceipts receipts,
     SmsItems items,
+    SmsThreads threads,
     SmsNotices notices,
     SmsHistory history,
     TimeProvider clock
@@ -54,8 +55,8 @@ internal sealed class WriteBySmsCommandHandler(
             await transaction.CommitAsync(ct);
             return true;
         }
-        var item = await items.Find(thread.ItemKind, thread.ItemId, ct);
-        // Nobody confirms a time that the last message did not tell them.
+        var item = await threads.About(db, thread, ct);
+        // Nobody confirms a time that the last message did not tell them, or something else that the user linked.
         var confirms = command.Confirms && item != null && items.Facts(item) == thread.Facts;
         receipts.Keep(
             db,

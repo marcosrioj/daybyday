@@ -38,11 +38,8 @@ internal sealed class SendSmsDraftCommandHandler(
         var preview = composer.Preview(letter);
         SmsComposer.Check(preview, command.Approval);
         // The conversation takes the present title and time of the item.
-        var thread = await threads.Open(db, key, letter.Route!, letter.Item, letter.Participant, ct);
-        if (thread.Id != draft.ConversationId)
-        {
-            throw SmsComposer.Blocked("closed");
-        }
+        var thread = letter.Thread!;
+        await threads.Continue(db, key, letter.Route!, thread, letter.Item, ct);
         draft.NeedsReview = false;
         draft.Version++;
         var message = outbox.Send(db, key, letter.Route!, thread, letter, once, draft);

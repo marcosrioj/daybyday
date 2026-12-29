@@ -182,6 +182,16 @@ public static class ApiErrorCatalog
                 "The user keeps as many phone numbers as the limit allows. They can remove some in DayByDay.",
                 api.Details
             ),
+            "sms_link_limit" => new(
+                LimitReached,
+                "The conversation is linked to as many tasks and events as the limit allows. Take a link away first.",
+                api.Details
+            ),
+            "sms_first_item" => new(
+                ValidationError,
+                "The conversation began about this task or event, so the link stays.",
+                With(api, ("field", "itemId"))
+            ),
             "sms_own_number" => new(
                 ValidationError,
                 "This is the number of the user's own phone. A message goes to somebody else.",

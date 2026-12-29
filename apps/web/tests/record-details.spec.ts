@@ -183,11 +183,11 @@ test("a formatted task keeps the original description for reading and editing", 
 test("every section of a record starts with an icon of its own over a line", async ({ page }) => {
   await page.clock.setFixedTime(new Date(today + "T19:00:00Z"));
   await demoServer(page, today, { messages: true });
-  const shared = ["Text messages", "Attachments", "Activity"];
+  const shared = ["Attachments", "Activity"];
   for (const [address, names] of [
-    ["task/view/demo/weekend", ["Checklist", "Subtasks · 1", ...shared]],
-    ["task/view/demo/route", ["Description", "Parent task", ...shared]],
-    ["view/sketch", shared],
+    ["task/view/demo/weekend", ["Checklist", "Subtasks · 1", "Text messages · 1", ...shared]],
+    ["task/view/demo/route", ["Description", "Parent task", "Text messages", ...shared]],
+    ["view/sketch", ["Text messages · 1", ...shared]],
   ] as const) {
     await page.goto("/#/calendar/" + address);
     const looks = [];

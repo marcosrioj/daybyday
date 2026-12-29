@@ -14,6 +14,12 @@ async function open(page: Page, address: string, messages = true) {
   return server;
 }
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+// The card of one person, or of the user's own phone, in a list of conversations.
+const card = (page: Page, person: string) =>
+  page
+    .getByRole("list", { name: "Conversations" })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: new RegExp("^" + person) }) });
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
@@ -349,30 +355,35 @@ test("messages are found by words, person and state, and opening one changes not
 }) => {
   const { writes } = await open(page, "/#/messages");
   await expect(page.getByRole("button", { name: "Messages, 2 waiting for you" })).toBeVisible();
-  const event = region(page, "Life drawing class");
-  const task = region(page, "Plan the weekend");
-  await expect(event).toContainText("Could we do 3 pm?");
-  await expect(task).toContainText("Your phone");
+  const guest = card(page, "Sam Guest");
+  const own = card(page, "Your phone");
+  await expect(guest).toContainText("Could we do 3 pm?");
+  await expect(guest.getByRole("link", { name: /^Event: Life drawing class/ })).toBeVisible();
+  await expect(own.getByRole("link", { name: /^Task: Plan the weekend/ })).toBeVisible();
 
   const asked = page.waitForRequest((request) => !!request.headers()["daybyday-search"]);
   await page.getByLabel("Search messages").fill("3 pm?");
   const search = await asked;
   expect(search.url()).not.toContain("3");
   expect(search.headers()["daybyday-search"]).toBe("3%20pm%3F");
-  await expect(task).toHaveCount(0);
-  await expect(event).toBeVisible();
+  await expect(own).toHaveCount(0);
+  await expect(guest).toBeVisible();
   expect(page.url()).toMatch(/#\/messages$/);
+  // A task or an event that is only linked finds the conversation too.
+  await page.getByLabel("Search messages").fill("supplies");
+  await expect(own).toHaveCount(0);
+  await expect(guest).toBeVisible();
   await page.getByLabel("Search messages").fill("");
-  await expect(task).toBeVisible();
+  await expect(own).toBeVisible();
   await page.getByRole("button", { name: "Unread" }).click();
-  await expect(task).toHaveCount(0);
+  await expect(own).toHaveCount(0);
   await page.getByRole("button", { name: "Unread" }).click();
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByRole("combobox", { name: "Person" }).selectOption("Lee Sample");
   await expect(page.getByText("No conversation matches these filters.")).toBeVisible();
   await page.getByRole("combobox", { name: "Person" }).selectOption("Everyone");
 
-  await event.getByRole("link", { name: /^Sam Guest/ }).focus();
+  await guest.getByRole("link", { name: /^Sam Guest/ }).focus();
   await page.keyboard.press("Enter");
   const conversation = region(page, "Conversation");
   await expect(conversation.getByRole("list", { name: "Messages" })).toContainText(
@@ -386,8 +397,244 @@ test("messages are found by words, person and state, and opening one changes not
   expect(writes).toEqual([
     { method: "PATCH", path: "/api/sms/threads/" + question, body: { read: true } },
   ]);
-  await conversation.getByRole("link", { name: "Open the event" }).click();
+  await conversation.getByRole("link", { name: /^Event: Life drawing class/ }).click();
   await expect(page.getByRole("heading", { name: "Life drawing class" })).toBeVisible();
+});
+
+test("a conversation leads to every task and event that is linked to it", async ({ page }) => {
+  const { writes } = await open(page, "/#/messages/view/" + question);
+  const conversation = region(page, "Conversation");
+  const about = conversation.getByRole("list", { name: "Tasks and events" });
+  await expect(about.getByRole("listitem")).toHaveText([
+    /Life drawing class/,
+    /Pick up drawing supplies/,
+  ]);
+  await conversation.getByRole("button", { name: "Link a task or event" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/messages/view/${question}/link$`));
+  const dialog = page.getByRole("dialog", { name: "Link tasks and events" });
+  await expect(dialog.getByLabel("Search tasks and events")).toBeFocused();
+  // The one with which the conversation began stays.
+  const first = dialog.getByRole("checkbox", { name: /^Event: Life drawing class/ });
+  await expect(first).toBeChecked();
+  await expect(first).toBeDisabled();
+
+  // A check acts at once, and no row moves under a finger.
+  const order = () => dialog.locator("label").allInnerTexts();
+  await expect(dialog.getByRole("region", { name: "Next events" })).toContainText("Waterfront");
+  const before = await order();
+  const walk = dialog.getByRole("checkbox", { name: /^Event: Waterfront walk/ });
+  await walk.check();
+  await dialog.getByRole("checkbox", { name: /^Task: Pick up drawing supplies/ }).uncheck();
+  await expect.poll(() => writes.length).toBe(2);
+  const path = `/api/sms/threads/${question}/items/`;
+  expect(writes).toEqual([
+    { method: "PUT", path: path + "event/walk", body: { linked: true } },
+    { method: "PUT", path: path + "task/supplies", body: { linked: false } },
+  ]);
+  expect(await order()).toEqual(before);
+
+  // An appointment that is over is found as well.
+  const earlier = page.waitForRequest((request) =>
+    request.url().includes("types=events&from=2026-10-16"),
+  );
+  await dialog.getByLabel("Search tasks and events").fill("open studio");
+  await earlier;
+  await dialog
+    .getByRole("region", { name: "Events" })
+    .getByRole("checkbox", { name: /^Event: Open studio/ })
+    .check();
+  await dialog.getByLabel("Search tasks and events").fill("no such thing");
+  await expect(dialog.getByRole("status")).toHaveText("No task or event matches.");
+  // What was found with words is still there without them.
+  await dialog.getByLabel("Search tasks and events").fill("");
+  await expect(
+    dialog.getByRole("region", { name: "Linked" }).getByRole("checkbox", { name: /Open studio/ }),
+  ).toBeChecked();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(about.getByRole("listitem")).toHaveText([
+    /Life drawing class/,
+    /Waterfront walk/,
+    /Open studio/,
+  ]);
+  // Nothing was written to the person.
+  expect(writes).toHaveLength(3);
+
+  await about.getByRole("link", { name: /^Event: Waterfront walk/ }).click();
+  await expect(page.getByRole("heading", { name: "Waterfront walk" })).toBeVisible();
+  const row = card(page, "Sam Guest");
+  await expect(row.getByRole("list", { name: "Also about" }).getByRole("listitem")).toHaveText([
+    /Life drawing class/,
+    /Open studio/,
+  ]);
+  // The reminders to the user's own phone stay with their record.
+  await page.goto("/#/messages/view/00000000-0000-4000-8000-0000000000b2");
+  await expect(conversation.getByRole("link", { name: /^Task: Plan the weekend/ })).toBeVisible();
+  await expect(conversation.getByRole("button", { name: "Link a task or event" })).toHaveCount(0);
+});
+
+test("a task or an event is linked to conversations from its own page", async ({ page }) => {
+  const { writes } = await open(page, "/#/calendar/task/view/demo/museum");
+  const texts = region(page, "Text messages");
+  await texts.getByRole("button", { name: "Link a conversation" }).click();
+  await expect(page).toHaveURL(/#\/calendar\/task\/view\/demo\/museum\/sms\/link$/);
+  const dialog = page.getByRole("dialog", { name: "Link conversations" });
+  const guest = dialog.getByRole("checkbox", { name: /^Sam Guest/ });
+  await expect(guest).not.toBeChecked();
+  // Only conversations with other people can be linked.
+  await expect(dialog.getByRole("checkbox")).toHaveCount(1);
+  await expect(dialog).toContainText("About Life drawing class, Pick up drawing supplies");
+  const asked = page.waitForRequest((request) => !!request.headers()["daybyday-search"]);
+  await dialog.getByLabel("Search conversations").fill("nobody");
+  expect((await asked).url()).not.toContain("nobody");
+  await expect(dialog.getByRole("status")).toHaveText("No conversation matches.");
+  await dialog.getByLabel("Search conversations").fill("3 pm");
+  await guest.check();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toEqual({
+    method: "PUT",
+    path: `/api/sms/threads/${question}/items/task/museum`,
+    body: { linked: true },
+  });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(card(page, "Sam Guest")).toContainText("Also about");
+  await expect(texts.getByRole("heading", { name: "Text messages · 1" })).toBeVisible();
+
+  // The same dialog takes it away again.
+  await texts.getByRole("button", { name: "Link a conversation" }).click();
+  await expect(guest).toBeChecked();
+  await guest.uncheck();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(card(page, "Sam Guest")).toHaveCount(0);
+  await expect(texts.getByRole("button", { name: "Link a conversation" })).toBeFocused();
+  // The event with which it began keeps it.
+  await page.goto("/#/calendar/view/sketch/sms/link");
+  await expect(guest).toBeChecked();
+  await expect(guest).toBeDisabled();
+  await expect(dialog).toContainText("The conversation began with this event.");
+});
+
+test("a link that the server refuses is not shown as made", async ({ page }) => {
+  await open(page, `/#/messages/view/${question}/link`);
+  await page.route("**/items/event/walk", (route) =>
+    route.fulfill({ status: 409, json: { errorCode: "sms_link_limit" } }),
+  );
+  const dialog = page.getByRole("dialog", { name: "Link tasks and events" });
+  const walk = dialog.getByRole("checkbox", { name: /^Event: Waterfront walk/ });
+  await walk.click();
+  await expect(dialog.getByRole("alert")).toContainText("Unlink one of them first");
+  await expect(walk).not.toBeChecked();
+  await dialog.getByRole("checkbox", { name: /^Event: Book club/ }).check();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox", { name: /^Event: Book club/ })).toBeChecked();
+});
+
+test("a deleted event stays named in its conversation and leads nowhere", async ({ page }) => {
+  const demo = await open(page, "/#/messages");
+  await demo.deleteEvent("sketch");
+  await page.getByRole("button", { name: "Refresh messages" }).click();
+  const guest = card(page, "Sam Guest");
+  await expect(guest).toContainText(/Life drawing class\s*Deleted/);
+  await expect(guest.getByRole("link", { name: /Life drawing class/ })).toHaveCount(0);
+  await expect(guest.getByRole("link", { name: /^Task: Pick up drawing supplies/ })).toBeVisible();
+  // What is deleted cannot be unlinked, so the dialog leaves it out.
+  await page.goto(`/#/messages/view/${question}/link`);
+  const dialog = page.getByRole("dialog", { name: "Link tasks and events" });
+  await expect(dialog.getByRole("checkbox", { name: /drawing supplies/ })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /Life drawing class/ })).toHaveCount(0);
+});
+
+test("the conversations of an event come five at a time, and more when the user wants", async ({
+  page,
+}) => {
+  const demo = await open(page, "/#/calendar/view/show");
+  const texts = region(page, "Text messages");
+  const rows = texts.getByRole("list", { name: "Conversations" }).getByRole("listitem");
+  const pages = texts.getByRole("navigation", { name: "Conversation pages" });
+  await expect(texts.getByRole("button", { name: "Text a person" })).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  await demo.text("event", "show", ["Kim Sample", "Alex Sample", "Robin Sample", "Jo Sample"]);
+  await demo.text("event", "show", ["Max Sample"]);
+  await page.reload();
+  await expect(rows).toHaveCount(5);
+  await expect(pages).toHaveCount(0);
+
+  await demo.text("event", "show", ["Ash Sample"]);
+  await page.reload();
+  await expect(rows).toHaveCount(5);
+  await expect(texts.getByRole("heading", { name: "Text messages · 6" })).toBeVisible();
+  await expect(pages.getByRole("status")).toHaveText("Page 1 of 2");
+  await expect(pages.getByLabel("Rows per page")).toHaveValue("5");
+  await pages.getByRole("button", { name: "Next" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(pages).toContainText("6–6 of 6");
+  await expect(texts).toBeFocused();
+
+  await pages.getByLabel("Rows per page").selectOption("10");
+  await expect(rows).toHaveCount(6);
+  await expect(pages.getByRole("status")).toHaveText("Page 1 of 1");
+  // The browser keeps the number for every task and event, and not for the page of all messages.
+  await page.reload();
+  await expect(rows).toHaveCount(6);
+  await expect(pages.getByLabel("Rows per page")).toHaveValue("10");
+  await expect(pages.getByLabel("Rows per page").getByRole("option")).toHaveText([
+    "5",
+    "10",
+    "25",
+    "50",
+  ]);
+  await page.goto("/#/messages");
+  await expect(
+    page.getByRole("navigation", { name: "Conversation pages" }).getByLabel("Rows per page"),
+  ).toHaveValue("25");
+});
+
+test("a message goes on in another conversation with the same person", async ({ page }) => {
+  const { writes } = await open(page, "/#/calendar/view/walk/sms");
+  const compose = page.getByRole("dialog", { name: "Text a person" });
+  await compose.getByLabel("To", { exact: true }).selectOption("Sam Guest");
+  const where = compose.getByLabel("Conversation", { exact: true });
+  await expect(where.getByRole("option")).toHaveText([
+    "A new one, about this event",
+    "Go on: Life drawing class and 1 more",
+  ]);
+  const title = compose.getByRole("checkbox", { name: /^Show the title/ });
+  await expect(title).toBeVisible();
+  await where.selectOption("Go on: Life drawing class and 1 more");
+  await expect(compose.getByRole("status")).toContainText("is linked to that conversation");
+  await expect(title).toHaveCount(0);
+  await compose.getByRole("button", { name: "Review message" }).click();
+  // Later messages have only the words of the user, so there have to be some.
+  await expect(compose.getByLabel("Your message")).toBeFocused();
+  await compose.getByLabel("Your message").fill("We could walk there");
+  await compose.getByRole("button", { name: "Review message" }).click();
+  const review = page.getByRole("dialog", { name: "Message to Sam Guest" });
+  await expect(review.getByRole("blockquote")).toHaveText("Dana Rivers: We could walk there");
+  expect(writes).toMatchObject([
+    {
+      method: "PUT",
+      path: `/api/sms/threads/${question}/items/event/walk`,
+      body: { linked: true },
+    },
+    { method: "POST", path: "/api/sms/drafts", body: { itemId: "walk", participantId: sam } },
+  ]);
+  await review.getByRole("button", { name: "Send now" }).click();
+  await expect(review).toHaveCount(0);
+  await card(page, "Sam Guest")
+    .getByRole("link", { name: /^Sam Guest/ })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`#/messages/view/${question}$`));
+
+  // The next one goes on there by itself.
+  await page.goto("/#/calendar/view/walk/sms");
+  await compose.getByLabel("To", { exact: true }).selectOption("Sam Guest");
+  await expect(compose.getByRole("status")).toContainText("goes on in that conversation");
+  await expect(where).toHaveCount(0);
+  await expect(title).toHaveCount(0);
+  await compose.getByLabel("To", { exact: true }).selectOption("Lee Sample");
+  await expect(compose.getByRole("status")).toHaveCount(0);
+  await expect(title).toBeVisible();
 });
 
 test("an answer that is no longer what the writer saw is not sent", async ({ page }) => {
@@ -466,7 +713,7 @@ test("replies need no code, and OpenAI reads them only for whoever wants that", 
   await expect(messages.last()).toContainText("Dana Rivers: Yes, 3 pm works");
   await expect(messages.last()).toContainText("From the service number to Sam Guest");
   await page.goto("/#/messages");
-  await expect(region(page, "Plan the weekend")).toContainText("DONE");
+  await expect(card(page, "Your phone")).toContainText("DONE");
   // Nobody waits any more and it answers no reminder, so it goes nowhere.
   const reviews = region(page, "Messages to review");
   await expect(reviews.getByRole("listitem").first()).toContainText("From your phone");
@@ -575,7 +822,9 @@ for (const [width, scheme] of [
       expect(await overflow(page), name).toBeLessThanOrEqual(0);
       // Nothing that a finger has to hit is smaller than the app allows, apart from links inside a sentence.
       const small = await page
-        .locator("main :is(button, select, a.sms-row), dialog[open] :is(button, select)")
+        .locator(
+          "main :is(button, select, a.sms-chip), dialog[open] :is(button, select, .sms-choice)",
+        )
         .evaluateAll((controls) =>
           controls
             .filter((control) => control.checkVisibility() && !control.closest("nav"))
@@ -592,7 +841,9 @@ for (const [width, scheme] of [
       ["person", `${settings}/people/${lee}`, "Edit Lee Sample"],
       ["messages", "/#/messages", "Messages to review"],
       ["conversation", "/#/messages/view/" + question, "Write to Sam Guest"],
-      ["record", "/#/calendar/view/sketch", "Text messages"],
+      ["link", `/#/messages/view/${question}/link`, "Link tasks and events"],
+      ["record", "/#/calendar/view/sketch", "Text messages · 1"],
+      ["conversations", "/#/calendar/view/sketch/sms/link", "Link conversations"],
       ["admin", "/#/admin/sms", "Costs"],
       ["compose", "/#/calendar/view/sketch/sms", "Text a person"],
     ]) {

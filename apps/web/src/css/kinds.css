@@ -1,11 +1,27 @@
 /* One visual identity for each kind of entry: events, tasks, overdue work, new tasks and recent
    updates in Calendar, questions, answers and tags in Questions.
    Colour always travels with an icon and a word, so no kind relies on colour alone. */
-:is(.kind-tag, .kind-chip, .count-pill, .item-row, .add-entry)[data-kind="event"] {
+:is(
+  .kind-tag,
+  .kind-chip,
+  .count-pill,
+  .item-row,
+  .add-entry,
+  .sms-chip,
+  .sms-kind
+)[data-kind="event"] {
   --kind-ink: var(--event-ink);
   --kind-wash: var(--event-wash);
 }
-:is(.kind-tag, .kind-chip, .count-pill, .item-row, .add-entry)[data-kind="task"] {
+:is(
+  .kind-tag,
+  .kind-chip,
+  .count-pill,
+  .item-row,
+  .add-entry,
+  .sms-chip,
+  .sms-kind
+)[data-kind="task"] {
   --kind-ink: var(--task-ink);
   --kind-wash: var(--task-wash);
 }

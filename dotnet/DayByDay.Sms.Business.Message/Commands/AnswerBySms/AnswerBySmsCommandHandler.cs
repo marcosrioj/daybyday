@@ -50,7 +50,8 @@ internal sealed class AnswerBySmsCommandHandler(
             return true;
         }
         // The user may have moved the appointment before they answered. The conversation goes on about the present time.
-        var thread = await threads.Open(db, letter.Key, match!.Route, match.Item, participant, ct);
+        var thread = match!.Thread;
+        await threads.Continue(db, letter.Key, match.Route, thread, match.Item, ct);
         receipts.Keep(
             db,
             letter,

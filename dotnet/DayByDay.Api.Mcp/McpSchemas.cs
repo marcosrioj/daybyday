@@ -283,6 +283,8 @@ internal static class McpSchemas
         Text("sms_draft_create", "draft.number", 1, SmsLimits.MaxNumber);
         Text("sms_draft_create", "draft.name", null, SmsLimits.MaxName);
         Text("sms_draft_update", "draft.text", null, SmsLimits.MaxText);
+        Text("sms_link", "itemKind", 1, 8);
+        Text("sms_link", "itemId", 1, 256);
         Text("sms_send", "approval", 32, 32);
         Text("sms_reply", "reply.text", 1, SmsLimits.MaxText);
         Text("sms_reply", "reply.approval", 32, 32);

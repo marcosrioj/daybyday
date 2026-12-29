@@ -124,6 +124,7 @@ public static class McpAccess
         ["sms_get"] = new(McpScopes.SmsRead),
         ["sms_draft_create"] = new(McpScopes.SmsWrite),
         ["sms_draft_update"] = new(McpScopes.SmsWrite),
+        ["sms_link"] = new(McpScopes.SmsWrite),
         ["sms_send"] = new(McpScopes.SmsSend),
         ["sms_reply"] = new(McpScopes.SmsSend),
         ["today_context"] = new(McpScopes.PlanningRead) { Any = OverviewScopes },

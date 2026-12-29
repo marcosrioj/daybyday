@@ -39,6 +39,7 @@ export type SmsPreview = Schema["SmsPreviewResultDto"];
 export type SmsPreviewRequest = Schema["SmsPreviewRequestDto"];
 export type SmsThread = Schema["SmsThreadDto"];
 export type SmsThreadSummary = Schema["SmsThreadSummaryDto"];
+export type SmsLink = Schema["SmsLinkDto"];
 export type SmsMessage = Schema["SmsMessageDto"];
 export type SmsAdmin = Schema["SmsAdminDto"];
 export type SmsLine = Schema["SmsLineDto"];
@@ -48,6 +49,8 @@ export type SmsThreadFilters = PageFilters & {
   participantId?: string;
   itemKind?: string;
   itemId?: string;
+  // With another person, or the reminders to the user's own phone.
+  kind?: "guest" | "personal";
 };
 
 export type QuestionDraft = Schema["QuestionCreateRequestDto"];

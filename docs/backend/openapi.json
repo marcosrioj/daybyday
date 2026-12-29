@@ -4143,6 +4143,97 @@
         ]
       }
     },
+    "/api/planning/records": {
+      "get": {
+        "tags": [
+          "Records"
+        ],
+        "parameters": [
+          {
+            "name": "task",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecordSummaryDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecordSummaryDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecordSummaryDto"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ]
+          }
+        ]
+      }
+    },
     "/api/planning/sync/status": {
       "get": {
         "tags": [
@@ -9969,6 +10060,13 @@
             }
           },
           {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "DayByDay-Search",
             "in": "header",
             "schema": {
@@ -10169,6 +10267,124 @@
           },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or an expired session."
+          },
+          "403": {
+            "description": "Invalid origin, anti-forgery check or insufficient permissions."
+          },
+          "default": {
+            "description": "Application error with a stable code and correlation ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": [ ],
+            "Csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/sms/threads/{id}/items/{itemKind}/{itemId}": {
+      "put": {
+        "tags": [
+          "Sms"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemKind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsLinkRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsLinkRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsLinkRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -14150,6 +14366,49 @@
           }
         }
       },
+      "RecordSummaryDto": {
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "startUtc",
+          "endUtc",
+          "date"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "startUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
       "RecordVersionDto": {
         "required": [
           "id",
@@ -14965,8 +15224,7 @@
           "startUtc",
           "date",
           "problem",
-          "reminder",
-          "threads"
+          "reminder"
         ],
         "type": "object",
         "properties": {
@@ -15008,12 +15266,6 @@
                 "$ref": "#/components/schemas/SmsReminderDto"
               }
             ]
-          },
-          "threads": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SmsThreadSummaryDto"
-            }
           }
         }
       },
@@ -15191,6 +15443,52 @@
             "type": "string"
           },
           "optOutReady": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SmsLinkDto": {
+        "required": [
+          "itemKind",
+          "itemId",
+          "title",
+          "startUtc",
+          "date"
+        ],
+        "type": "object",
+        "properties": {
+          "itemKind": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "startUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "SmsLinkRequestDto": {
+        "required": [
+          "linked"
+        ],
+        "type": "object",
+        "properties": {
+          "linked": {
             "type": "boolean"
           }
         }
@@ -16151,10 +16449,14 @@
           "itemKind",
           "itemId",
           "title",
+          "itemRemoved",
           "startUtc",
+          "date",
+          "links",
           "participantId",
           "participant",
           "state",
+          "introducedUtc",
           "confirmedUtc",
           "needsReview",
           "unread",
@@ -16180,12 +16482,28 @@
           "title": {
             "type": "string"
           },
+          "itemRemoved": {
+            "type": "boolean"
+          },
           "startUtc": {
             "type": [
               "null",
               "string"
             ],
             "format": "date-time"
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SmsLinkDto"
+            }
           },
           "participantId": {
             "type": [
@@ -16202,6 +16520,13 @@
           },
           "state": {
             "type": "string"
+          },
+          "introducedUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           },
           "confirmedUtc": {
             "type": [
@@ -18152,6 +18477,9 @@
     },
     {
       "name": "QuestionPatch"
+    },
+    {
+      "name": "Records"
     },
     {
       "name": "Session"

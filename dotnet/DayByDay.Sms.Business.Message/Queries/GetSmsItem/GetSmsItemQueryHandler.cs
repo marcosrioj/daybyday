@@ -3,7 +3,6 @@ using DayByDay.Security.Common.Domain;
 using DayByDay.Sms.Business.Message.BusinessRules;
 using DayByDay.Sms.Business.Message.Items;
 using DayByDay.Sms.Business.Message.Persistence;
-using DayByDay.Sms.Business.Message.Projections;
 using DayByDay.Sms.Business.Message.Provider;
 using DayByDay.Sms.Common.Persistence.DbContext;
 using DayByDay.Sms.Common.Persistence.Entities;
@@ -12,23 +11,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DayByDay.Sms.Business.Message.Queries.GetSmsItem;
 
-internal sealed class GetSmsItemQueryHandler(SmsStore store, SmsPolicy policy, SmsItems items, SmsViews views)
+internal sealed class GetSmsItemQueryHandler(SmsStore store, SmsPolicy policy, SmsItems items)
     : IRequestHandler<GetSmsItemQuery, SmsItemDto>
 {
-    private const int MaxThreads = 20;
-
     public async Task<SmsItemDto> Handle(GetSmsItemQuery query, CancellationToken ct)
     {
         var item = await items.Get(query.ItemKind, query.ItemId, ct);
         await using var db = await store.Open(ct);
         var key = await store.FindKey(ct);
         var phone = await store.Phone(db, ct);
-        var threads = await db
-            .Conversations.AsNoTracking()
-            .Where(row => row.ItemKind == item.Kind && row.ItemId == item.Id)
-            .OrderByDescending(row => row.UpdatedUtc)
-            .Take(MaxThreads)
-            .ToArrayAsync(ct);
         return new(
             item.Kind,
             item.Id,
@@ -36,8 +27,7 @@ internal sealed class GetSmsItemQueryHandler(SmsStore store, SmsPolicy policy, S
             item.StartUtc,
             item.Date,
             await Problem(db, key, item, phone, ct),
-            await Reminder(db, item, phone, ct),
-            key == null ? [] : await views.Threads(db, key, threads, ct)
+            await Reminder(db, item, phone, ct)
         );
     }
 

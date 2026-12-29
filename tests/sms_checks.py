@@ -37,6 +37,10 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     def letters(thread):
         return request(f"sms/threads/{thread}")["messages"]
 
+    def about(kind, item):
+        # The conversations of one task or event, also those that the person linked to it.
+        return request(f"sms/threads?itemKind={kind}&itemId={item}")["items"]
+
     # Off until an admin turns it on.
     status = request("sms")
     assert status["mode"] == "disabled" and status["phone"] is None and not status["participants"]
@@ -117,12 +121,13 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
         change(f"sms/items/{kind}/{item}/reminder", {"enabled": True}, method="PUT")
     for kind, item in items:
         path = f"sms/items/{kind}/{item}"
-        found = wait(
+        wait(
             lambda path=path: request(path),
             lambda value: value["reminder"]["lastState"] == "delivered",
             f"the reminder of the {kind}",
         )
-        (letter,) = letters(found["threads"][0]["id"])
+        (own,) = about(kind, item)
+        (letter,) = letters(own["id"])
         texts[kind] = letter["text"]
     # A title is in a reminder because this person chose previews.
     assert "Private errand" in texts["task"] and "Private appointment" in texts["event"]
@@ -204,6 +209,40 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
     found = request("sms/threads", **{"DayByDay-Search": "3%20pm%20works"})
     assert [item["id"] for item in found["items"]] == [thread]
 
+    # The conversation is about the errand too, and both records lead to it. A link sends nothing.
+    link = f"sms/threads/{thread}/items/task/{errand}"
+    before = len(letters(thread))
+    assert change(link, {"linked": True}, method="PUT") and change(
+        link, {"linked": True}, method="PUT"
+    )
+    for kind, item in items:
+        (row,) = [row for row in about(kind, item) if row["id"] == thread]
+        assert row["title"] == "Private appointment"
+        assert [entry["title"] for entry in row["links"]] == ["Private errand"]
+    saved = change(
+        "sms/drafts",
+        {"itemKind": "task", "itemId": errand, "text": "And the errand?", "participantId": guest},
+    )
+    assert saved["threadId"] == thread and saved["preview"]["text"] == "Pat Sample: And the errand?"
+    change(f"sms/drafts/{saved['id']}", method="DELETE")
+    assert len(letters(thread)) == before
+    first = f"sms/threads/{thread}/items/event/{visit}"
+    change(first, {"linked": False}, status=409, method="PUT")
+    change(
+        f"sms/threads/{own['id']}/items/task/{errand}", {"linked": True}, status=409, method="PUT"
+    )
+    # An assistant takes the link away with the permission to write, and not with the one to read.
+    call = {"threadId": thread, "itemKind": "task", "itemId": errand, "linked": False}
+    call["detail"] = "The user asked for it."
+    assistant("sms:read")
+    invoke("sms_link", call, status=403)
+    disconnect()
+    assistant("sms:write")
+    assert not invoke("sms_link", call).get("isError")
+    disconnect()
+    assert thread not in [row["id"] for row in about("task", errand)]
+    change(link, {"linked": True}, method="PUT")
+
     # A number and nothing more, which an assistant found for the person. It writes the draft, and only the person can
     # answer for texting it: once, on their own page and for every number.
     draft = {"itemKind": "event", "itemId": visit, "text": "Is the job still open?"}
@@ -266,7 +305,7 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
         "SELECT string_agg(relname, ',') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
         " WHERE n.nspname = 'sms' AND relkind = 'r' AND relname NOT LIKE '%migrations'"
     ).split(",")
-    assert len(tables) == 18, tables
+    assert len(tables) == 19, tables
     for table in tables:
         rows = sql(f"SELECT coalesce(string_agg(to_jsonb(t)::text, ' '), '') FROM sms.{table} t")
         for private in (
@@ -284,7 +323,7 @@ def check_sms(request, local, person, assistant, invoke, disconnect):
             assert private not in rows, (table, "holds readable text")
     recorded = [request(f"activity?source={name}&limit=100") for name in ("sms", "mcp")]
     activity = json.dumps(recorded, ensure_ascii=False)
-    assert "sms_reply" in activity and "sms_draft_create" in activity
+    assert all(action in activity for action in ("sms_reply", "sms_draft_create", "sms_link"))
     for private in (
         "3 pm",
         "See you there",

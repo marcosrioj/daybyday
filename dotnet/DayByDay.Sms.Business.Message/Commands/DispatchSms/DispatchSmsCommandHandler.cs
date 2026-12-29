@@ -27,6 +27,7 @@ internal sealed class DispatchSmsCommandHandler(
     SmsPolicy policy,
     SmsProviders providers,
     SmsItems items,
+    SmsThreads threads,
     SmsLedger ledger,
     IUserDirectory users,
     ILookupDigest digest,
@@ -230,7 +231,7 @@ internal sealed class DispatchSmsCommandHandler(
                 : await db
                     .Conversations.AsNoTracking()
                     .SingleAsync(row => row.Id == message.ConversationId, ct);
-        var item = thread == null ? null : await items.Find(thread.ItemKind, thread.ItemId, ct);
+        var item = thread == null ? null : await threads.About(db, thread, ct);
         // The owner's own phone gets what they agreed to and nothing else.
         var agreed = control || await store.Consented(db, line, order.Destination, order.Purpose, ct);
         var permission =

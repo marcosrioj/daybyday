@@ -86,8 +86,10 @@ internal static class McpTarget
             "sms_draft_create" when Field("itemKind", "draft") == "event" =>
                 $"primary event={Field("itemId", "draft")}",
             "sms_draft_create" => "sms",
+            "sms_link" when Field("itemKind") == "task" => $"task={Field("itemId")}",
+            "sms_link" when Field("itemKind") == "event" => $"primary event={Field("itemId")}",
             "sms_draft_update" or "sms_send" => Text("draft", Field("draftId")),
-            "sms_get" or "sms_reply" => Text("thread", Field("threadId")),
+            "sms_get" or "sms_reply" or "sms_link" => Text("thread", Field("threadId")),
             _ => "",
         };
 

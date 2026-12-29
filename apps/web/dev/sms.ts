@@ -13,9 +13,12 @@ import type {
 import type { demoActivity } from "./activity";
 
 type Item = { title: string; startUtc?: string | null; date?: string | null; completed?: boolean };
-type Conversation = Omit<SmsThreadSummary, "lastText" | "lastState" | "participant"> & {
-  messages: SmsMessage[];
-};
+type Link = { itemKind: string; itemId: string };
+// The title and the time are what the messages told. A page shows those that the record has now.
+type Conversation = Omit<
+  SmsThreadSummary,
+  "itemRemoved" | "date" | "links" | "participant" | "introducedUtc" | "lastText" | "lastState"
+> & { links: Link[]; messages: SmsMessage[] };
 type Draft = { text: string; includeTitle: boolean };
 
 export const simulatedCode = "246810";
@@ -128,6 +131,7 @@ export function demoSms(
       itemId: "sketch",
       title: "Life drawing class",
       startUtc: at(4, "21:00"),
+      links: [{ itemKind: "task", itemId: "supplies" }],
       participantId: sam,
       state: "open",
       confirmedUtc: null,
@@ -167,6 +171,7 @@ export function demoSms(
       itemId: "weekend",
       title: "Plan the weekend",
       startUtc: null,
+      links: [],
       participantId: null,
       state: "open",
       confirmedUtc: null,
@@ -205,11 +210,33 @@ export function demoSms(
     const person = participants.find((row) => row.id === id);
     return person ? person.name || person.maskedNumber : null;
   };
-  const summary = ({ messages, ...row }: Conversation): SmsThreadSummary => {
+  // The first message that went to the person. Before that there is only a draft.
+  const introduced = ({ messages }: Conversation) =>
+    messages.find(
+      (item) => item.leg === "participant" && item.direction === "out" && item.state !== "draft",
+    );
+  const sameItem = (a: Link, b: Link) => a.itemKind === b.itemKind && a.itemId === b.itemId;
+  const isAbout = (row: Conversation, item: Link) =>
+    sameItem(row, item) || row.links.some((link) => sameItem(link, item));
+  const facts = ({ title, startUtc = null, date = null }: Item) => ({ title, startUtc, date });
+  const summary = async (conversation: Conversation): Promise<SmsThreadSummary> => {
+    const { messages, links, ...row } = conversation;
     const last = messages.findLast(({ leg }) => leg === "participant") ?? messages.at(-1);
+    const item = await find(row.itemKind, row.itemId);
+    const linked = await Promise.all(
+      links.map(async (link) => {
+        const known = await find(link.itemKind, link.itemId);
+        return known ? [{ ...link, ...facts(known) }] : [];
+      }),
+    );
     return {
       ...row,
+      date: null,
+      ...(item && facts(item)),
+      itemRemoved: !item,
+      links: linked.flat(),
       participant: name(row.participantId),
+      introducedUtc: introduced(conversation)?.createdUtc ?? null,
       lastText: last?.text ?? null,
       lastState: last?.state ?? null,
     };
@@ -270,14 +297,10 @@ export function demoSms(
   }
   function letter(row: Conversation, { text, includeTitle }: Draft) {
     const person = participants.find(({ id }) => id === row.participantId);
-    const wentTo = ({ messages }: Conversation) =>
-      messages.some(
-        (item) => item.leg === "participant" && item.direction === "out" && item.state !== "draft",
-      );
-    const sent = wentTo(row);
+    const sent = !!introduced(row);
     // Only the first message to a phone says how to stop.
     const stop = conversations.some(
-      (known) => known.participantId === row.participantId && wentTo(known),
+      (known) => known.participantId === row.participantId && introduced(known),
     )
       ? ""
       : " Reply STOP to opt out.";
@@ -670,27 +693,49 @@ export function demoSms(
             lastState: null,
           }
         : null,
-      threads: conversations
-        .filter((row) => row.itemKind === kind && row.itemId === id)
-        .map(summary),
     } satisfies Schema["SmsItemDto"]);
   }
 
-  async function talk(request: Request, [id, reply]: string[], url: URL) {
+  // Puts one more task or event next to the first one of a conversation, or takes it away.
+  async function connect(request: Request, row: Conversation, item: Link) {
+    const { linked }: Schema["SmsLinkRequestDto"] = await request.json();
+    if (linked && !(await find(item.itemKind, item.itemId))) return refuse("sms_item_missing", 404);
+    if (row.kind !== "guest") return refuse("sms_own_conversation");
+    if (sameItem(row, item)) return linked ? Response.json(true) : refuse("sms_first_item");
+    if (isAbout(row, item) === linked) return Response.json(true);
+    if (linked && row.links.length >= 20) return refuse("sms_link_limit");
+    row.links = linked ? [...row.links, item] : row.links.filter((link) => !sameItem(link, item));
+    record(
+      "sms_link",
+      item.itemKind === "task" ? `list=demo task=${item.itemId}` : `primary event=${item.itemId}`,
+      { "Text conversation": linked ? "Not linked" : "Linked" },
+      { "Text conversation": linked ? "Linked" : "Not linked" },
+    );
+    return Response.json(true);
+  }
+
+  async function talk(request: Request, [id, part, itemKind, itemId]: string[], url: URL) {
     if (!id) {
       const words = decodeURIComponent(request.headers.get("DayByDay-Search") ?? "").toLowerCase();
       const wanted = url.searchParams;
+      const item = { itemKind: wanted.get("itemKind") ?? "", itemId: wanted.get("itemId") ?? "" };
+      const rows = await Promise.all(
+        conversations.filter((row) => !item.itemId || isAbout(row, item)).map(summary),
+      );
       return page(
-        conversations
-          .map(summary)
+        rows
           .filter(
             (row) =>
+              (!wanted.get("kind") || row.kind === wanted.get("kind")) &&
               (wanted.get("unread") !== "true" || Number(row.unread) > 0) &&
               (wanted.get("needsReview") !== "true" || row.needsReview) &&
               (!wanted.get("participantId") || row.participantId === wanted.get("participantId")) &&
-              [row.title, row.participant, row.lastText].some((text) =>
-                text?.toLowerCase().includes(words),
-              ),
+              [
+                row.title,
+                ...row.links.map(({ title }) => title),
+                row.participant,
+                row.lastText,
+              ].some((text) => text?.toLowerCase().includes(words)),
           )
           .sort((a, b) => b.updatedUtc.localeCompare(a.updatedUtc)),
         url,
@@ -698,7 +743,8 @@ export function demoSms(
     }
     const row = thread(id);
     if (!row) return refuse("sms_conversation_missing", 404);
-    if (reply) {
+    if (part === "items") return connect(request, row, { itemKind, itemId });
+    if (part === "reply") {
       const { text, approval }: Schema["SmsReplyRequestDto"] = await request.json();
       const shown = letter(row, { text, includeTitle: false });
       if (approval !== shown.approval) return refuse("sms_approval_changed");
@@ -712,7 +758,7 @@ export function demoSms(
       return Response.json(true);
     }
     return Response.json({
-      thread: summary(row),
+      thread: await summary(row),
       messages: row.messages.map((item) => ({ ...item, participant: name(row.participantId) })),
       hasEarlier: false,
       problem:
@@ -733,20 +779,23 @@ export function demoSms(
       const person = recipient(draft);
       if (person instanceof Response) return person;
       const participantId = person.id;
-      let row = conversations.find(
-        (known) =>
-          known.itemId === draft.itemId &&
-          known.participantId === participantId &&
-          known.state === "open",
-      );
+      const { itemKind, itemId } = draft;
+      const open = conversations
+        .filter((known) => known.participantId === participantId && known.state === "open")
+        .sort((a, b) => b.updatedUtc.localeCompare(a.updatedUtc));
+      // It goes on in the one that began with the record, else in one that has begun and is linked to it.
+      let row =
+        open.find((known) => sameItem(known, { itemKind, itemId })) ??
+        open.find((known) => introduced(known) && isAbout(known, { itemKind, itemId }));
       if (!row) {
         row = {
           id: crypto.randomUUID(),
           kind: "guest",
-          itemKind: draft.itemKind,
-          itemId: draft.itemId,
+          itemKind,
+          itemId,
           title: item.title,
           startUtc: item.startUtc ?? null,
+          links: [],
           participantId,
           state: "open",
           confirmedUtc: null,

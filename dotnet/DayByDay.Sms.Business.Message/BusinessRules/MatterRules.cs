@@ -11,7 +11,8 @@ internal static class MatterRules
     // writer may not know. Open says that something is left to do: the task or event of a reminder, a message that the user
     // did not answer, or an appointment that the person did not confirm.
     // Simple says that it is a task which a text can complete, and Timed that it has a time of day. Said holds the last
-    // messages of the two people, oldest first.
+    // messages of the two people, oldest first. Linked are the other tasks and events that the user linked to the
+    // conversation. They decide nothing here: a text answers, confirms and completes only what the messages were about.
     public sealed record Matter(
         Guid ThreadId,
         bool Reminder,
@@ -25,9 +26,14 @@ internal static class MatterRules
         bool Timed,
         string Person,
         IReadOnlyList<Line> Said
-    );
+    )
+    {
+        public IReadOnlyList<Link> Linked { get; init; } = [];
+    }
 
     public sealed record Line(bool ByUser, string Text);
+
+    public sealed record Link(bool IsTask, string Title);
 
     // DONE and SNOOZE answer the last reminder. When others came shortly before it, the word means the only one where
     // something is left to do, and only the reminder of a simple task offers DONE. Null when it could mean several.
