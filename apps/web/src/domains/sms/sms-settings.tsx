@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleAlert, MessageSquareText } from "lucide-react";
+import { CircleAlert, MessageSquareText } from "lucide-react";
 import { useSession } from "../../providers/session";
 import type { SmsStatus } from "../../shared/types/contracts";
 import { State } from "../../shared/ui/controls";
@@ -9,8 +9,9 @@ import { SmsPeople } from "./sms-people";
 import { SmsPhonePanel } from "./sms-phone";
 import { SmsPrivacy } from "./sms-privacy";
 import { SmsSimulation } from "./sms-simulation";
-import { reasonText } from "./sms-text";
-import { shownNumber, smsOn, useSms } from "./use-sms";
+import { reasonText } from "../messages/message-text";
+import { smsOn, useMessages } from "../messages/use-messages";
+import { shownNumber } from "./use-sms";
 
 const modes = new Map<string, [string, string]>([
   ["simulation", ["Simulation", "badge blue"]],
@@ -117,16 +118,17 @@ function Readiness({ status }: { status: SmsStatus }) {
 // Everything about text messages for one user. An installation without them still says so here, and lets a phone go that
 // was connected before.
 export function SmsSettings() {
-  const query = useSms();
-  const status = query.data;
+  const query = useMessages();
+  const status = query.data?.sms ?? undefined;
   const on = smsOn(status);
   return (
     <>
-      <RouteLink page="settings" path={["integrations"]} back className="record-link">
-        <ArrowLeft aria-hidden />
-        Back to Integrations
-      </RouteLink>
-      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+      <State
+        pending={query.isPending}
+        error={query.isError}
+        retry={query.refetch}
+        keep={!!query.data}
+      >
         {status && (
           <>
             <Readiness status={status} />
@@ -135,11 +137,14 @@ export function SmsSettings() {
               <SmsChoicesForm
                 key={status.phone.version}
                 phone={status.phone}
+                accountId={
+                  query.data?.accounts.find((item) => item.account.channel === "sms")?.account.id
+                }
                 offered={status.features.responsibility}
               />
             )}
             {(on || status.participants.length > 0) && <SmsPeople status={status} />}
-            {on && <SmsPrivacy status={status} />}
+            {on && <SmsPrivacy days={Number(query.data?.keepDays)} />}
             {status.mode === "simulation" && <SmsSimulation status={status} />}
           </>
         )}

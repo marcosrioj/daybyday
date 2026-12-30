@@ -101,7 +101,7 @@ for (const role of ["user", "admin"])
     const nav = page.getByRole("navigation", { name: "Settings" });
     await expect(nav.getByRole("button")).toHaveText([
       "Integrations",
-      "Mail",
+      "Messages",
       "MCP access",
       "Encryption",
       "Backups",

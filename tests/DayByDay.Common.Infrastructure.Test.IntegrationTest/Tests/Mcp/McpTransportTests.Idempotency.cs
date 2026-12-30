@@ -128,7 +128,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task EverySupportedCreateReplaysInsteadOfCreatingAgain()
     {
-        Configure(McpScopes.PlanningWrite, McpScopes.MemoryWrite, McpScopes.MailSend);
+        Configure(McpScopes.PlanningWrite, McpScopes.MemoryWrite, McpScopes.EmailSend);
         var email = new
         {
             to = new[] { "recipient@example.test" },
@@ -138,7 +138,7 @@ public sealed partial class McpTransportTests
         for (var attempt = 0; attempt < 2; attempt++)
         {
             await Tool(
-                "mail_send",
+                "messages_send",
                 new
                 {
                     email,
@@ -147,19 +147,21 @@ public sealed partial class McpTransportTests
                 }
             );
             await Tool(
-                "mail_reply",
+                "messages_reply",
                 new
                 {
-                    reply = new { messageId = "m1", body = "Thanks." },
+                    remoteId = "m1",
+                    reply = new { text = "Thanks." },
                     detail = "Reply.",
                     idempotencyKey = "mail-2",
                 }
             );
             await Tool(
-                "mail_forward",
+                "messages_forward",
                 new
                 {
-                    forward = new { messageId = "m1", to = new[] { "recipient@example.test" } },
+                    remoteId = "m1",
+                    forward = new { to = new[] { "recipient@example.test" } },
                     detail = "Forward.",
                     idempotencyKey = "mail-3",
                 }
@@ -224,28 +226,32 @@ public sealed partial class McpTransportTests
                 }
             );
         }
-        Assert.Equal(1, mail.Sends);
+        Assert.Equal(1, messages.Sends);
         Assert.Equal(1, calendar.Creates);
         Assert.Single(tasks.CreateBatches);
         Assert.Single(questions.Calls, call => call == "create");
         Assert.Single(questions.Calls, call => call == "create-batch");
-        Assert.Single(mail.Calls, call => call is DayByDay.Models.Mail.Dtos.Mail.MailReplyRequestDto);
-        Assert.Single(mail.Calls, call => call is DayByDay.Models.Mail.Dtos.Mail.MailForwardRequestDto);
+        Assert.Single(messages.Calls, call =>
+            call is DayByDay.Models.Messages.Dtos.Conversation.MessageReplyRequestDto
+        );
+        Assert.Single(messages.Calls, call =>
+            call is DayByDay.Models.Messages.Dtos.Conversation.MessageForwardRequestDto
+        );
     }
 
     [Fact]
     public async Task AnUncertainFailureKeepsTheKeyAndARejectedRequestFreesIt()
     {
-        Configure(McpScopes.MailSend);
+        Configure(McpScopes.EmailSend);
         var email = new
         {
             to = new[] { "recipient@example.test" },
             subject = "Sample",
             body = "Body.",
         };
-        mail.Failure = new ApiErrorException("mail_send_unconfirmed", 502);
+        messages.Failure = new ApiErrorException("email_send_unconfirmed", 502);
         var lost = await Tool(
-            "mail_send",
+            "messages_send",
             new
             {
                 email,
@@ -254,11 +260,11 @@ public sealed partial class McpTransportTests
             }
         );
         Assert.Equal("PROVIDER_ERROR", ErrorBody(lost).GetProperty("code").GetString());
-        mail.Failure = null;
+        messages.Failure = null;
 
         // Gmail might have sent it, so the key is not released and nothing is sent twice.
         var retry = await Tool(
-            "mail_send",
+            "messages_send",
             new
             {
                 email,
@@ -267,11 +273,11 @@ public sealed partial class McpTransportTests
             }
         );
         Assert.Equal("IDEMPOTENCY_KEY_IN_PROGRESS", ErrorBody(retry).GetProperty("code").GetString());
-        Assert.Equal(1, mail.Sends);
+        Assert.Equal(1, messages.Sends);
 
-        mail.Failure = new ApiErrorException("invalid_mail");
+        messages.Failure = new ApiErrorException("invalid_message");
         await Tool(
-            "mail_send",
+            "messages_send",
             new
             {
                 email,
@@ -279,9 +285,9 @@ public sealed partial class McpTransportTests
                 idempotencyKey = "rejected",
             }
         );
-        mail.Failure = null;
+        messages.Failure = null;
         var fixedRequest = await Tool(
-            "mail_send",
+            "messages_send",
             new
             {
                 email,
@@ -290,7 +296,7 @@ public sealed partial class McpTransportTests
             }
         );
         Assert.False(fixedRequest.TryGetProperty("isError", out var isError) && isError.GetBoolean());
-        Assert.Equal(3, mail.Sends);
+        Assert.Equal(3, messages.Sends);
     }
 
     [Fact]

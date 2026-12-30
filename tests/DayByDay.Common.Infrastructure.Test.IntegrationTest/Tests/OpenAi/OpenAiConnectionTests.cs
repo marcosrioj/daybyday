@@ -28,7 +28,7 @@ public sealed class OpenAiConnectionTests : IDisposable
         }
     }
 
-    private static readonly OpenAiPrompt Prompt = Ask(OpenAiUse.Mail);
+    private static readonly OpenAiPrompt Prompt = Ask(OpenAiUse.Email);
 
     private static OpenAiPrompt Ask(OpenAiUse use) =>
         new(use, "Return JSON.", "Synthetic input.", "sample_schema", new JsonObject { ["type"] = "object" });
@@ -58,10 +58,10 @@ public sealed class OpenAiConnectionTests : IDisposable
             Assert.Equal(new OpenAiOptions(Key, "sample-mini", null), OpenAiOptions.From(variables));
             Assert.Equal(
                 "openai_model_required",
-                OpenAiOptions.From(new EnvironmentVariables(_ => "")).ProblemFor(OpenAiUse.Mail)
+                OpenAiOptions.From(new EnvironmentVariables(_ => "")).ProblemFor(OpenAiUse.Email)
             );
             Environment.SetEnvironmentVariable("ENV_OPENAI_API_KEY", "   ");
-            Assert.Equal("openai_key_required", OpenAiOptions.From(variables).ProblemFor(OpenAiUse.Mail));
+            Assert.Equal("openai_key_required", OpenAiOptions.From(variables).ProblemFor(OpenAiUse.Email));
         }
         finally
         {
@@ -119,12 +119,12 @@ public sealed class OpenAiConnectionTests : IDisposable
         var service = Service(options);
         var status = await service.Status(default);
         Assert.Equal(new(true, null, model, effort), status.Sms);
-        Assert.Equal(new(true, null, "sample-mini", "low"), status.Mail);
+        Assert.Equal(new(true, null, "sample-mini", "low"), status.Email);
 
         await service.Respond(Ask(OpenAiUse.Sms), default);
         Assert.Equal(model, provider.LastBody!["model"]!.GetValue<string>());
         Assert.Equal(effort, provider.LastBody["reasoning"]?["effort"]!.GetValue<string>());
-        await service.Respond(Ask(OpenAiUse.Mail), default);
+        await service.Respond(Ask(OpenAiUse.Email), default);
         Assert.Equal("sample-mini", provider.LastBody!["model"]!.GetValue<string>());
         Assert.Equal("low", provider.LastBody["reasoning"]!["effort"]!.GetValue<string>());
     }
@@ -135,11 +135,11 @@ public sealed class OpenAiConnectionTests : IDisposable
         var service = Service(new OpenAiOptions(Key, null, null, "sample-nano"));
         var status = await service.Status(default);
         Assert.Equal((true, "sample-nano"), (status.Sms.Ready, status.Sms.Model));
-        Assert.Equal((false, "openai_model_required"), (status.Mail.Ready, status.Mail.Problem));
+        Assert.Equal((false, "openai_model_required"), (status.Email.Ready, status.Email.Problem));
         Assert.Equal("""{"ok":true}""", await service.Respond(Ask(OpenAiUse.Sms), default));
         Assert.Equal(
             "openai_model_required",
-            await Failure(() => service.Respond(Ask(OpenAiUse.Mail), default))
+            await Failure(() => service.Respond(Ask(OpenAiUse.Email), default))
         );
         Assert.Equal(1, provider.Calls);
     }
@@ -148,8 +148,8 @@ public sealed class OpenAiConnectionTests : IDisposable
     public async Task StatusNamesWhatTheHostIsMissingAndNeverCarriesTheKey()
     {
         var ready = await Service(new OpenAiOptions(Key, "sample-mini", "low")).Status(default);
-        Assert.Equal(new(true, null, "sample-mini", "low"), ready.Mail);
-        Assert.Equal(ready.Mail, ready.Sms);
+        Assert.Equal(new(true, null, "sample-mini", "low"), ready.Email);
+        Assert.Equal(ready.Email, ready.Sms);
         Assert.DoesNotContain(Key, System.Text.Json.JsonSerializer.Serialize(ready));
 
         (OpenAiOptions Options, string Problem)[] cases =
@@ -161,7 +161,7 @@ public sealed class OpenAiConnectionTests : IDisposable
         foreach (var (options, problem) in cases)
         {
             var status = await Service(options).Status(default);
-            Assert.All(new[] { status.Mail, status.Sms }, use =>
+            Assert.All(new[] { status.Email, status.Sms }, use =>
                 Assert.Equal((false, problem), (use.Ready, use.Problem))
             );
             // A request that cannot be sent never reaches OpenAI.

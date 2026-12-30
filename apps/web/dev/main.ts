@@ -3,7 +3,7 @@ import { defaultZone } from "../src/shared/constants/app";
 import { createDemo } from "./demo";
 
 const today = Temporal.Now.plainDateISO(defaultZone).toString();
-const demo = createDemo(today, { messages: true });
+const demo = createDemo(today, { messages: true, email: true });
 const fetchAsset = window.fetch.bind(window);
 
 window.fetch = (input, init) => {

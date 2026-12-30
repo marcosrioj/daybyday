@@ -39,7 +39,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task OverviewToolsAppearForAnyReadScopeThatTheyCover()
     {
-        foreach (var scope in new[] { McpScopes.PlanningRead, McpScopes.MemoryRead, McpScopes.MailRead })
+        foreach (var scope in new[] { McpScopes.PlanningRead, McpScopes.MemoryRead, McpScopes.EmailRead })
         {
             Assert.Subset((await Discovered(scope)).ToHashSet(), OverviewTools.ToHashSet());
         }
@@ -53,7 +53,7 @@ public sealed partial class McpTransportTests
             {
                 McpScopes.PlanningWrite,
                 McpScopes.MemoryWrite,
-                McpScopes.MailSend,
+                McpScopes.EmailSend,
                 McpScopes.ActivityWrite,
             }
         )
@@ -70,23 +70,23 @@ public sealed partial class McpTransportTests
         Assert.True(raw.TryGetProperty("structuredContent", out var planning), raw.ToString());
         Assert.Empty(planning.GetProperty("todayTasks").EnumerateArray());
         Assert.Equal(
-            ["questions", "mail"],
+            ["questions", "email"],
             planning.GetProperty("skipped").EnumerateArray().Select(item => item.GetString())
         );
         Assert.Equal(JsonValueKind.Null, planning.GetProperty("questions").ValueKind);
         Assert.Equal("succeeded", activity.Last.Status);
         Assert.Equal("today_context", activity.Last.Action);
         Assert.Equal("zone=UTC", activity.Last.Target);
-        Assert.Empty(mail.Calls);
+        Assert.Empty(messages.Calls);
 
         await SaveQuestion();
-        Configure(McpScopes.PlanningRead, McpScopes.MemoryRead, McpScopes.MailRead);
+        Configure(McpScopes.PlanningRead, McpScopes.MemoryRead, McpScopes.EmailRead);
         var rawAll = await Tool("today_context", new { zone = "UTC", date = "2026-12-21" });
         Assert.True(rawAll.TryGetProperty("structuredContent", out var all), rawAll.ToString());
         Assert.Equal("2026-12-21", all.GetProperty("date").GetString());
         Assert.Empty(all.GetProperty("skipped").EnumerateArray());
         Assert.Equal(1, all.GetProperty("questions").GetProperty("total").GetInt32());
-        Assert.Equal(2, all.GetProperty("mail").GetProperty("unreadRecent").GetInt32());
+        Assert.Equal(2, all.GetProperty("email").GetProperty("unreadRecent").GetInt32());
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed partial class McpTransportTests
         Assert.False(next.GetProperty("initial").GetBoolean());
         Assert.Empty(next.GetProperty("changes").EnumerateArray());
         Assert.Equal(
-            ["questions", "mail", "activity"],
+            ["questions", "email", "activity"],
             next.GetProperty("skipped").EnumerateArray().Select(item => item.GetString())
         );
 

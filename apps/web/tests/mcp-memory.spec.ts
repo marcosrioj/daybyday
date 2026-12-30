@@ -139,7 +139,7 @@ test("each connected assistant shows its answer and its date, and the user chang
     connection({
       id: other,
       clientName: "Mail assistant",
-      scopes: ["planning:read", "mail:read"],
+      scopes: ["planning:read", "messages:email:read"],
       centralMemory: true,
       centralMemoryAskedUtc: "2026-12-16T20:00:00Z",
     }),

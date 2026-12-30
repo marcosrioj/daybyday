@@ -7,7 +7,7 @@ The web app is a React and TypeScript application in [apps/web](../../apps/web),
 | Folder                                        | Contents                                                                                                                       |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | [src/app](../../apps/web/src/app)             | Shell, navigation, search and page selection                                                                                   |
-| [src/domains](../../apps/web/src/domains)     | One folder for each area: planning, questions, activity, mail, sms, settings, security and admin                               |
+| [src/domains](../../apps/web/src/domains)     | One folder for each area: planning, questions, activity, messages, sms (what only a phone has), settings, security and admin   |
 | [src/platform](../../apps/web/src/platform)   | The HTTP client, the generated contract and what the browser knows about [providers](../../apps/web/src/platform/providers.ts) |
 | [src/providers](../../apps/web/src/providers) | Session, preferences and queries                                                                                               |
 | [src/shared](../../apps/web/src/shared)       | Controls, layouts, dates, lists and text rendering                                                                             |
@@ -26,22 +26,24 @@ The web app is a React and TypeScript application in [apps/web](../../apps/web),
 - **Text from people and email** is rendered as text or safe Markdown, never as HTML.
 - **Layout.** Pages work from 320 px wide, by keyboard, and in light and dark themes with sufficient contrast. The colours and sizes are tokens in [app.css](../../apps/web/src/css/app.css).
 - **Touch.** A tap answers at once, also while an earlier change is being saved. For a text, [useReadingWrite](../../apps/web/src/shared/lib/reading-write.ts) shows the change and sends one write at a time. Nothing that appears during a save, such as "Saving…", may move what is under the finger. Give a new control at least 44 px on a touch screen.
-- **Text messages.** Show **Messages** and the actions of a record only where they can work, with [useSms](../../apps/web/src/domains/sms/use-sms.ts). Never call a message delivered before the carrier reports it, and never read. The words that a person agrees to, and those that a user accepts to text somebody without that, are in [sms-notice.ts](../../apps/web/src/domains/sms/sms-notice.ts). They share one version: a change of any of them needs a new one there and on the server, and the new words in the [guide](../integrations/sms.md#text-another-person). Name the user in everything that another person reads, never DayByDay. A change that a text suggests shows the value of now beside the new one, and waits for a tap.
+- **Messages.** Offer an action only when the account can do it, from [useMessages](../../apps/web/src/domains/messages/use-messages.ts), and never ask which provider it is. Show the account and the recipients before anything goes out. Never call a message delivered before a carrier reports it, and never read. Keep **Unread**, which belongs to DayByDay, apart from the read status of a mailbox. What a message suggests shows the value of now beside the new one, and waits for a tap. Name the user in everything that another person reads, never DayByDay.
+- **Words that somebody agrees to** have a version, and the server refuses another one. For text messages they are in [sms-notice.ts](../../apps/web/src/domains/sms/sms-notice.ts), with the same words in the [guide](../integrations/sms.md#text-another-person). For saving email they are in [mailboxes.tsx](../../apps/web/src/domains/settings/mailboxes.tsx), and for reading by OpenAI in [message-ai-form.tsx](../../apps/web/src/domains/settings/message-ai-form.tsx). A change of the words needs a new version there and on the server.
+- **What somebody types stays.** A background refresh or a newer version from another place never replaces it. Say what changed, and let the person choose.
 - **Privacy.** Keep search text, drafts and credentials out of the address and out of browser storage.
 
 ## Routes
 
 The [router](../../apps/web/src/shared/lib/route.ts) uses the address fragment, so Back, reload and bookmarks work.
 
-| Page     | Examples                                                                                                                                 |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Today    | `#/today`, `#/today/task/new`, `#/today/task/view/{listId}/{taskId}`                                                                     |
-| Calendar | `#/calendar/week/2026-12-18`, `#/calendar/tasks/overdue`, `#/calendar/day/2026-12-18/view/{eventId}`                                     |
-| Memory   | `#/questions/new`, `#/questions/view/{id}`, `#/questions/tag/view/{tagId}`                                                               |
-| Messages | `#/messages`, `#/messages/view/{conversationId}` with `/link`, `/person` or `/block`, and `/sms` or `/sms/link` after a task or an event |
-| Activity | `#/activity/view/{interactionId}`                                                                                                        |
-| Settings | `#/settings/integrations`, `integrations/sms`, `mail`, `mcp`, `encryption`, `backups`, `privacy`, `preferences`                          |
-| Admin    | `#/admin/overview`, `variables`, `people`, `storage`, `openai`, `sms`                                                                    |
+| Page     | Examples                                                                                                                                                                                                                      |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Today    | `#/today`, `#/today/task/new`, `#/today/task/view/{listId}/{taskId}`                                                                                                                                                          |
+| Calendar | `#/calendar/week/2026-12-18`, `#/calendar/tasks/overdue`, `#/calendar/day/2026-12-18/view/{eventId}`                                                                                                                          |
+| Memory   | `#/questions/new`, `#/questions/view/{id}`, `#/questions/tag/view/{tagId}`                                                                                                                                                    |
+| Messages | `#/messages`, `#/messages/view/{conversationId}` with `/link`, `/person`, `/reply/{messageId}`, `/forward/{messageId}` or `/draft/{draftId}`, and `/messages`, `/messages/text` or `/messages/email` after a task or an event |
+| Activity | `#/activity/view/{interactionId}`                                                                                                                                                                                             |
+| Settings | `#/settings/integrations`, `messages` with `/sms`, `/ai` or `/activity`, `mcp`, `encryption`, `backups`, `privacy`, `preferences`                                                                                             |
+| Admin    | `#/admin/overview`, `variables`, `people`, `storage`, `openai`, `sms`                                                                                                                                                         |
 
 Add `/edit` to a record for its editor. A task is found by its ID alone, because the list in its address is where it was when the link was made. **Memory** is the name of the page and of the [module](../architecture/README.md#who-owns-what) behind it. Its records are questions, so the addresses, the routes and the buttons say question.
 

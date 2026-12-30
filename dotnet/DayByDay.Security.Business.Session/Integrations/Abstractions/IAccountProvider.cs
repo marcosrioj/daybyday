@@ -27,7 +27,7 @@ public sealed record ProviderToken(string Value, TimeSpan Lifetime);
 
 // An account provider, such as Google. Signing in and connecting an account go through this interface, so supporting
 // another provider means registering another implementation. Its data adapters are IPlanningProvider for tasks and
-// calendars and IMailProvider for mail, with the same Id.
+// calendars and IEmailProvider for mail, with the same Id.
 public interface IAccountProvider
 {
     // Short, lower case and never changed. It is stored with identities, integrations and linked records.

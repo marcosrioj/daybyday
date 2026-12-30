@@ -68,8 +68,8 @@ export function demoSearch(url: URL, records: Records) {
         texts: [row.answer],
       })),
     ),
-    mail: [],
-    skipped: ["mail"],
+    email: [],
+    skipped: ["email"],
     unavailable: [],
   } satisfies Schema["SearchEverythingDto"];
 }

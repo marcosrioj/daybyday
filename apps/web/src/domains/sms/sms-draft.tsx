@@ -8,15 +8,15 @@ import { State } from "../../shared/ui/controls";
 import { Field } from "../../shared/ui/form-fields";
 import { SmsMissing } from "./sms-others";
 import { SmsPreviewCard } from "./sms-preview";
-import { outcomeOf } from "./sms-text";
+import { stateOf } from "../messages/message-text";
 
 export const maxText = 480;
 
-type Sent = Schema["SmsSendResultDto"];
+type Sent = Schema["MessageSendResultDto"];
 
 // What a person hears after they approve a message. It is on its way, which is less than delivered.
-export function announce({ state }: Sent) {
-  const { label, detail } = outcomeOf(state);
+export function announce({ state }: Sent, channel: string) {
+  const { label, detail } = stateOf(state, channel);
   toast.success(`${label}. ${detail}`);
 }
 
@@ -57,7 +57,7 @@ export function MessageField({
   );
 }
 
-function DraftForm({ draft, close }: { draft: Schema["SmsDraftDto"]; close: () => void }) {
+function DraftForm({ draft, close }: { draft: Schema["MessageDraftDto"]; close: () => void }) {
   const { api, write, busy, error } = useWrite();
   const [text, setText] = useState(draft.text);
   const [includeTitle, setIncludeTitle] = useState(draft.includeTitle);
@@ -65,7 +65,8 @@ function DraftForm({ draft, close }: { draft: Schema["SmsDraftDto"]; close: () =
     event.preventDefault();
     if (busy) return;
     void write(
-      () => api.updateSmsDraft(draft.id, { version: draft.version, text, includeTitle }),
+      () =>
+        api.updateMessageDraft(draft.id, { sms: { version: draft.version, text, includeTitle } }),
       close,
     );
   }
@@ -120,31 +121,33 @@ export function SmsDraftReview({
   const { write, busy, error } = useWrite();
   const [editing, setEditing] = useState(false);
   const query = useQuery({
-    queryKey: ["sms", "draft", id],
-    queryFn: ({ signal }) => api.smsDraft(id, signal),
+    queryKey: ["messages", "draft", id],
+    queryFn: ({ signal }) => api.messageDraft(id, signal),
     staleTime: 0,
     refetchOnWindowFocus: false,
   });
   const draft = query.data;
+  const preview = draft?.preview.sms;
   return (
-    <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+    <State pending={query.isPending} error={query.isError} retry={query.refetch} keep={!!draft}>
       {draft && editing ? (
         <DraftForm key={draft.version} draft={draft} close={() => setEditing(false)} />
       ) : (
-        draft && (
+        draft &&
+        preview && (
           <div className="stack">
-            <SmsPreviewCard preview={draft.preview} />
-            <SmsMissing problem={draft.preview.problem} participantId={participantId} />
+            <SmsPreviewCard preview={preview} />
+            <SmsMissing problem={preview.problem} participantId={participantId} />
             {error && <p role="alert">{error}</p>}
             <div className="actions">
               <button
                 className="primary"
-                disabled={busy || query.isFetching || !!draft.preview.problem}
+                disabled={busy || query.isFetching || !!preview.problem}
                 onClick={() =>
                   void write(
-                    () => api.sendSmsDraft(draft.id, draft.preview.approval),
+                    () => api.sendMessageDraft(draft.id, preview.approval),
                     (result) => {
-                      announce(result);
+                      announce(result, "sms");
                       done("sent");
                     },
                     false,
@@ -166,7 +169,7 @@ export function SmsDraftReview({
                 disabled={busy}
                 onClick={() =>
                   void write(
-                    () => api.deleteSmsDraft(draft.id),
+                    () => api.deleteMessageDraft(draft.id),
                     () => done("deleted"),
                   )
                 }

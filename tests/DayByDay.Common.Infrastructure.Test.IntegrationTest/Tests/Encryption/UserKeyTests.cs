@@ -39,9 +39,9 @@ public sealed class UserKeyTests
     [Fact]
     public void AnEmptyTextStaysEmptySoOpenQuestionsCanBeCounted()
     {
-        Assert.Null(Key.Seal(null, Row, Field));
+        Assert.Null(Key.Seal((string?)null, Row, Field));
         Assert.Equal("", Key.Seal("", Row, Field));
-        Assert.Null(Key.Open(null, Row, Field));
+        Assert.Null(Key.Open((string?)null, Row, Field));
         Assert.Equal("", Key.Open("", Row, Field));
     }
 

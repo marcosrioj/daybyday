@@ -1,7 +1,5 @@
-using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Memory.Business.Question.Abstractions;
-using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Messages.Business.Conversation.Email.Abstractions;
 using DayByDay.Models.Planning.Dtos.Overview;
 using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.Overview.BusinessRules;
@@ -14,7 +12,7 @@ internal sealed class GetTodayContextQueryHandler(
     ITasksService tasks,
     ICalendarService calendar,
     IQuestionService questions,
-    IMailService mail,
+    IMailboxService mailboxes,
     TimeProvider clock
 ) : IRequestHandler<GetTodayContextQuery, TodayContextDto>
 {
@@ -23,7 +21,7 @@ internal sealed class GetTodayContextQueryHandler(
     private const int MaxQuestions = 10;
     private const int MaxSubjects = 5;
     private const int UnreadWindow = 50;
-    private const string UnreadQuery = "is:unread newer_than:7d in:inbox";
+    private const int UnreadDays = 7;
 
     public async Task<TodayContextDto> Handle(GetTodayContextQuery query, CancellationToken ct)
     {
@@ -102,28 +100,28 @@ internal sealed class GetTodayContextQueryHandler(
             );
         }
 
-        TodayMailDto? unread = null;
-        if (Reads(OverviewTypes.Mail))
+        TodayEmailDto? unread = null;
+        if (Reads(OverviewTypes.Email))
         {
-            try
-            {
-                var page = await mail.Search(
-                    new MailSearchRequestDto(UnreadQuery, null, false, null, UnreadWindow),
-                    ct
-                );
-                unread = new(
-                    true,
-                    page.Messages.Length,
-                    page.NextPageToken != null,
-                    page.Messages.Take(MaxSubjects)
-                        .Select(item => new TodayMailItemDto(item.Id, OverviewText.Clip(item.Subject, 200)))
-                        .ToArray()
-                );
-            }
-            catch (ApiErrorException error) when (OverviewTypes.Unavailable(error))
-            {
-                unread = new(false, 0, false, []);
-            }
+            var pages = await mailboxes.Find(
+                new(Unread: true, SinceUtc: now.AddDays(-UnreadDays), Limit: UnreadWindow),
+                ct
+            );
+            unread = new(
+                pages.Any(page => page.Problem == null),
+                pages.Sum(page => page.Messages.Length),
+                pages.Any(page => page.HasMore),
+                pages
+                    .SelectMany(page => page.Messages.Select(item => (page.AccountId, Item: item)))
+                    .OrderByDescending(one => one.Item.DateUtc)
+                    .Take(MaxSubjects)
+                    .Select(one => new TodayEmailItemDto(
+                        one.Item.RemoteId,
+                        one.AccountId,
+                        OverviewText.Clip(one.Item.Subject, 200)
+                    ))
+                    .ToArray()
+            );
         }
 
         return new(

@@ -51,7 +51,7 @@ test("restore links resolve a saved backup on any page and never reuse confirmat
   await page.reload();
   await expect(review).toBeVisible();
   await expect(review.getByText("Included", { exact: true })).toBeVisible();
-  await expect(review).toContainText("mail settings, and your rules for assistants");
+  await expect(review).toContainText("AI choices for Messages, and your rules for assistants");
   await field.fill("RESTORE");
   await expect(confirm).toBeEnabled();
   await page.evaluate((id) => {

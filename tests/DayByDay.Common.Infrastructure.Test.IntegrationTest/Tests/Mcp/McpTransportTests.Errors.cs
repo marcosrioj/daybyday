@@ -39,7 +39,12 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task ToolFailuresCarryAStableCodeAMessageAndOptionalDetails()
     {
-        Configure(McpScopes.PlanningWrite, McpScopes.MailSend, McpScopes.MemoryWrite, McpScopes.PlanningRead);
+        Configure(
+            McpScopes.PlanningWrite,
+            McpScopes.EmailSend,
+            McpScopes.MemoryWrite,
+            McpScopes.PlanningRead
+        );
         var update = new
         {
             id = "t",
@@ -84,17 +89,51 @@ public sealed partial class McpTransportTests
             subject = "S",
             body = "B",
         };
-        mail.Failure = new ApiErrorException("mail_unavailable", 502)
+        messages.Failure = new ApiErrorException("email_unavailable", 502)
         {
             Details = new Dictionary<string, object?> { ["provider"] = "google" },
         };
-        var provider = await Failed("mail_send", new { email, detail = "Send." });
+        var provider = await Failed(
+            "messages_send",
+            new
+            {
+                email,
+                detail = "Send.",
+                idempotencyKey = Guid.NewGuid().ToString(),
+            }
+        );
         Assert.Equal("PROVIDER_ERROR", provider.Code);
         Assert.Equal("google", provider.Body.GetProperty("details").GetProperty("provider").GetString());
-        mail.Failure = new ApiErrorException("mail_missing", 404);
-        Assert.Equal("NOT_FOUND", (await Failed("mail_send", new { email, detail = "Send." })).Code);
-        mail.Failure = new ApiErrorException("invalid_mail");
-        Assert.Equal("VALIDATION_ERROR", (await Failed("mail_send", new { email, detail = "Send." })).Code);
+        messages.Failure = new ApiErrorException("email_missing", 404);
+        Assert.Equal(
+            "NOT_FOUND",
+            (
+                await Failed(
+                    "messages_send",
+                    new
+                    {
+                        email,
+                        detail = "Send.",
+                        idempotencyKey = Guid.NewGuid().ToString(),
+                    }
+                )
+            ).Code
+        );
+        messages.Failure = new ApiErrorException("invalid_message");
+        Assert.Equal(
+            "VALIDATION_ERROR",
+            (
+                await Failed(
+                    "messages_send",
+                    new
+                    {
+                        email,
+                        detail = "Send.",
+                        idempotencyKey = Guid.NewGuid().ToString(),
+                    }
+                )
+            ).Code
+        );
 
         // A stale question version has its own code.
         var created = await Tool(
@@ -199,7 +238,7 @@ public sealed partial class McpTransportTests
         Assert.Equal("IDEMPOTENCY_KEY_REUSED", Code("idempotency_key_reused", 409));
         Assert.Equal("PROVIDER_ERROR", Code("provider_busy", 503));
         Assert.Equal("PROVIDER_ERROR", Code("provider_disconnected"));
-        Assert.Equal("PROVIDER_ERROR", Code("mail_busy", 503));
+        Assert.Equal("PROVIDER_ERROR", Code("email_busy", 503));
         Assert.Equal("UNAUTHORIZED", Code("access_denied", 401));
         Assert.Equal("FORBIDDEN", Code("insufficient_scope", 403));
         Assert.Equal("CURSOR_EXPIRED", Code("cursor_expired"));
@@ -208,7 +247,7 @@ public sealed partial class McpTransportTests
         Assert.Equal("FORBIDDEN", Code("event_read_only"));
         Assert.Equal("PROVIDER_ERROR", Code("provider_denied"));
         Assert.Equal("NOT_FOUND", Code("nothing_to_undo", 404));
-        Assert.All(["task_limit", "event_limit", "question_limit", "sms_participant_limit"], code =>
+        Assert.All(["task_limit", "event_limit", "question_limit", "message_participant_limit"], code =>
             Assert.Equal("LIMIT_REACHED", Code(code, 409))
         );
         // The user's own number is a mistake in the request, and no record that changed.

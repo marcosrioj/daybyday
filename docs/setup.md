@@ -2,13 +2,13 @@
 
 This is the only guide for configuring an environment. Follow it from top to bottom on a new computer. Sections 5 to 8 are optional: without them people can still sign in, plan and sync with Google from the computer that runs DayByDay.
 
-| You need                                                                                 | For                                                                         |
-| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| A Linux or macOS computer with [Docker](https://docs.docker.com/get-started/get-docker/) | Running DayByDay                                                            |
-| A [Google Cloud](https://console.cloud.google.com/) project                              | Sign-in, and the Google integration                                         |
-| An [OpenAI Platform](https://platform.openai.com/api-keys) key (optional)                | Sorting email into tasks and events, and understanding replies by text      |
-| A domain in a [Cloudflare](https://dash.cloudflare.com/) account (optional)              | Reaching DayByDay from other devices, assistants and new mail notifications |
-| A [Twilio](https://console.twilio.com/) account (optional)                               | Text messages: reminders on a phone and answers about an appointment        |
+| You need                                                                                 | For                                                                                                                                        |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| A Linux or macOS computer with [Docker](https://docs.docker.com/get-started/get-docker/) | Running DayByDay                                                                                                                           |
+| A [Google Cloud](https://console.cloud.google.com/) project                              | Sign-in, and the Google integration                                                                                                        |
+| An [OpenAI Platform](https://platform.openai.com/api-keys) key (optional)                | Understanding [messages](integrations/messages.md#let-openai-help): tasks and events in email and texts, and answers in people's own words |
+| A domain in a [Cloudflare](https://dash.cloudflare.com/) account (optional)              | Reaching DayByDay from other devices, assistants and notifications about new email                                                         |
+| A [Twilio](https://console.twilio.com/) account (optional)                               | Text messages: reminders on a phone and answers about an appointment                                                                       |
 
 The examples use `app.example.com` for the browser hostname and `mcp.example.com` for the MCP hostname. Replace both. Links to DayByDay itself open the local address, `https://localhost:7443/`, and work once it runs. In Google Cloud, check that the right project is selected at the top of each page.
 
@@ -29,7 +29,7 @@ The installation lives in `$HOME/.local/share/daybyday`. To use another folder, 
 One Google Cloud project serves every person who uses this installation.
 
 1. [Create a project](https://console.cloud.google.com/projectcreate) in Google Cloud.
-2. Open each API and choose **Enable**: [Google Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com), [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com). Also enable [Cloud Pub/Sub API](https://console.cloud.google.com/apis/library/pubsub.googleapis.com) if you plan to do [section 7](#7-receive-new-email-optional).
+2. Open each API and choose **Enable**: [Google Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com), [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com). Also enable [Cloud Pub/Sub API](https://console.cloud.google.com/apis/library/pubsub.googleapis.com) if you plan to do [section 7](#7-hear-about-new-email-sooner-optional).
 3. Open the [Google Auth Platform](https://console.cloud.google.com/auth/overview). Under [**Branding**](https://console.cloud.google.com/auth/branding), enter the app name and a support email. Under [**Audience**](https://console.cloud.google.com/auth/audience), choose **External**. If you will do [section 5](#5-open-it-to-other-devices-optional), also fill in these fields under Branding. The pages are public and work once section 5 is done.
 
    | Field                             | Value                             |
@@ -45,15 +45,15 @@ One Google Cloud project serves every person who uses this installation.
 
 4. Under [**Data Access**](https://console.cloud.google.com/auth/scopes) **→ Add or Remove Scopes**, add these scopes and save.
 
-   | Scope                                                   | Used for                                              |
-   | ------------------------------------------------------- | ----------------------------------------------------- |
-   | `openid`                                                | Sign-in                                               |
-   | `https://www.googleapis.com/auth/userinfo.email`        | The verified address of the account                   |
-   | `https://www.googleapis.com/auth/tasks`                 | Task lists and tasks                                  |
-   | `https://www.googleapis.com/auth/calendar.events.owned` | Events of the main calendar                           |
-   | `https://www.googleapis.com/auth/gmail.send`            | Sending mail                                          |
-   | `https://www.googleapis.com/auth/gmail.readonly`        | Reading mail                                          |
-   | `https://www.googleapis.com/auth/gmail.modify`          | Drafts, labels, stars, archive, read status and Trash |
+   | Scope                                                   | Used for                                                    |
+   | ------------------------------------------------------- | ----------------------------------------------------------- |
+   | `openid`                                                | Sign-in                                                     |
+   | `https://www.googleapis.com/auth/userinfo.email`        | The verified address of the account                         |
+   | `https://www.googleapis.com/auth/tasks`                 | Task lists and tasks                                        |
+   | `https://www.googleapis.com/auth/calendar.events.owned` | Events of the main calendar                                 |
+   | `https://www.googleapis.com/auth/gmail.send`            | Sending email and reminders by email                        |
+   | `https://www.googleapis.com/auth/gmail.readonly`        | Saving, sorting and reading email                           |
+   | `https://www.googleapis.com/auth/gmail.modify`          | Drafts, labels, stars, archive, read status, spam and Trash |
 
 5. Under [**Clients**](https://console.cloud.google.com/auth/clients) **→ Create Client**, choose **Web application**. Add these **Authorized redirect URIs** exactly, without a trailing slash. Leave **Authorized JavaScript origins** empty. The second one is only for [section 5](#5-open-it-to-other-devices-optional).
 
@@ -156,9 +156,9 @@ A [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) publishes DayBy
 
 Google Calendar can call DayByDay when an event changes. In [**Admin → Variables**](https://localhost:7443/#/admin/variables), set `ENV_SYNC_WEBHOOK` to `https://mcp.example.com/api/planning/sync/notify`. It applies to everyone at the next sync. Without it DayByDay reads each connected account every 15 minutes (`ENV_SYNC_POLL_MINUTES`).
 
-## 7. Receive new email (optional)
+## 7. Hear about new email sooner (optional)
 
-This lets each person turn on email sorting. It needs [section 5](#5-open-it-to-other-devices-optional) and an [OpenAI key](#3-install-and-start).
+Gmail can tell DayByDay at once that a mailbox changed. Without this DayByDay looks every two minutes at the mailboxes whose owners [save or sort email](integrations/email.md#how-new-email-arrives). It needs [section 5](#5-open-it-to-other-devices-optional) and no OpenAI key.
 
 1. In Google Cloud, open [**Pub/Sub → Topics**](https://console.cloud.google.com/cloudpubsub/topic/list) with the project of [section 2](#2-create-the-google-client) selected. Create a topic such as `projects/my-project/topics/daybyday-mail`. Give `gmail-api-push@system.gserviceaccount.com` the **Pub/Sub Publisher** role on it.
 2. Open [**IAM & Admin → Service Accounts**](https://console.cloud.google.com/iam-admin/serviceaccounts) and create a service account such as `daybyday-push@my-project.iam.gserviceaccount.com`. It needs no key and no role.
@@ -171,13 +171,13 @@ This lets each person turn on email sorting. It needs [section 5](#5-open-it-to-
    | `ENV_GMAIL_SUBSCRIPTION`    | `projects/my-project/subscriptions/daybyday-mail-push` |
    | `ENV_GMAIL_SERVICE_ACCOUNT` | `daybyday-push@my-project.iam.gserviceaccount.com`     |
 
-5. Each person then opens [**Settings → Mail**](https://localhost:7443/#/settings/mail), chooses what to sort and starts notifications.
+Nobody has to turn this on. It starts by itself with the next look at a mailbox, and is renewed before it ends.
 
 ## 8. Send text messages (optional)
 
 People can get a [reminder by SMS](integrations/sms.md), answer it, text somebody about a task or an event, and see what anybody texts to their service number. Text messages are off until an admin turns them on.
 
-**To try them, skip this section.** Set `ENV_SMS_MODE` to `simulation` under [**Admin → SMS**](https://localhost:7443/#/admin/sms) and follow the [first stage](operations/sms.md#turn-it-on-in-stages). No message leaves the computer, and it needs no account, no number and no tunnel. OpenAI gets the texts you try only if you [let it read them](integrations/sms.md#your-own-words-with-openai).
+**To try them, skip this section.** Set `ENV_SMS_MODE` to `simulation` under [**Admin → SMS**](https://localhost:7443/#/admin/sms) and follow the [first stage](operations/sms.md#turn-it-on-in-stages). No message leaves the computer, and it needs no account, no number and no tunnel. OpenAI gets the texts you try only if you [let it read them](integrations/messages.md#let-openai-help).
 
 Real messages need [section 5](#5-open-it-to-other-devices-optional), a paid Twilio account and one Canadian number for each person who uses them. Read [what the rules say](integrations/sms.md#before-live-use) before you buy anything, and ask Twilio's support in writing which registration a Canadian local number needs for appointment messages inside Canada. Keep the answer.
 
@@ -247,31 +247,32 @@ Nothing is sent yet. [Run text messages](operations/sms.md#turn-it-on-in-stages)
 Nothing here needs an admin.
 
 1. [Sign in](https://localhost:7443/) with a provider. Today that is Google.
-2. Create the key that [encrypts](security/encryption.md) their questions and answers under [**Settings → Encryption**](https://localhost:7443/#/settings/encryption), when a notice asks for it. Only an account from before this protection has none.
-3. Under [**Settings → Integrations**](https://localhost:7443/#/settings/integrations), connect the account and tick the permissions to allow. Tasks and calendar sync both ways. Mail is optional. Where text messages are on, [connect a phone](integrations/sms.md#connect-your-phone) on the same page.
-4. Under [**Settings → MCP access**](https://localhost:7443/#/settings/mcp), copy the personal MCP address, `https://mcp.example.com/<user ID>`, and add it to an assistant that supports MCP with OAuth. The assistant opens DayByDay in the browser, where the person chooses its permissions and says whether DayByDay is their central memory. See [MCP](integrations/mcp.md).
+2. Create the key that [encrypts](security/encryption.md) their questions, answers and messages under [**Settings → Encryption**](https://localhost:7443/#/settings/encryption), when a notice asks for it. Only an account from before this protection has none.
+3. Under [**Settings → Integrations**](https://localhost:7443/#/settings/integrations), connect the account and tick the permissions to allow. Tasks and calendar sync both ways. Mail is optional.
+4. Under [**Settings → Messages**](https://localhost:7443/#/settings/messages), choose whether new [email](integrations/email.md) is saved here, [connect a phone](integrations/sms.md#connect-your-phone) where text messages are on, and choose what [OpenAI may do](integrations/messages.md#let-openai-help). All of it starts off.
+5. Under [**Settings → MCP access**](https://localhost:7443/#/settings/mcp), copy the personal MCP address, `https://mcp.example.com/<user ID>`, and add it to an assistant that supports MCP with OAuth. The assistant opens DayByDay in the browser, where the person chooses its permissions and says whether DayByDay is their central memory. See [MCP](integrations/mcp.md).
 
 ## Settings reference
 
 Host settings are environment variables. The installer creates and passes them, and a change needs `./daybyday up`. Everything an admin adjusts while DayByDay runs is a [variable in Admin](operations/admin.md#variables) instead.
 
-| Variable                                                                                                                                         | Source                                            | Meaning                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ENV_HOME`                                                                                                                                       | Your shell                                        | Private folder of the installation. Used by the commands only.                                                                                               |
-| `ENV_GOOGLE_CLIENT_ID`, `ENV_GOOGLE_CLIENT_SECRET`                                                                                               | `google configure`, saved in `day.env`            | The Google client for sign-in and integrations.                                                                                                              |
-| `ENV_OPENAI_API_KEY`, `ENV_OPENAI_MODEL`, `ENV_OPENAI_REASONING`                                                                                 | `openai configure`, saved in `day.env`            | The one OpenAI key, and the model and reasoning level until an admin [saves others](operations/admin.md#variables).                                          |
-| `ENV_TWILIO_ACCOUNT_SID`, `ENV_TWILIO_API_KEY`, `ENV_TWILIO_API_SECRET`, `ENV_TWILIO_SIGNING_SECRET`                                             | `twilio configure`, saved in `day.env`            | The Twilio account, its restricted API key, and the auth token or shared key that signs what Twilio sends.                                                   |
-| `ENV_VAULT_KEY`                                                                                                                                  | Created in `app/vault-key`                        | The [installation key](security/encryption.md#keep-the-installation-key), which encrypts the key of each person.                                             |
-| `ENV_TLS_CERT`, `ENV_TLS_KEY`                                                                                                                    | Created in `app/`                                 | The local HTTPS certificate and key, as PEM text.                                                                                                            |
-| `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`                                                                            | Compose                                           | The PostgreSQL connection.                                                                                                                                   |
-| `ENV_STORAGE_ENDPOINT`, `ENV_STORAGE_BUCKET`, `ENV_STORAGE_REGION`, `ENV_STORAGE_ACCESS_KEY`, `ENV_STORAGE_SECRET_KEY`, `ENV_STORAGE_PATH_STYLE` | Compose, keys created in `app/`                   | The [object store](backend/object-storage.md) for attachments and backups.                                                                                   |
-| `ENV_INSTALLATION`                                                                                                                               | Compose                                           | The name of this installation. When a database comes from another one, [text messages wait](operations/sms.md#after-a-restore) until an admin releases them. |
-| `ENV_WEB_HOSTNAME`, `ENV_MCP_HOSTNAME`, `ENV_MCP_PORT`                                                                                           | `tunnel web`, `tunnel configure`, `tunnel origin` | The public hostnames and the private port of the tunnel.                                                                                                     |
+| Variable                                                                                                                                         | Source                                            | Meaning                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENV_HOME`                                                                                                                                       | Your shell                                        | Private folder of the installation. Used by the commands only.                                                                                          |
+| `ENV_GOOGLE_CLIENT_ID`, `ENV_GOOGLE_CLIENT_SECRET`                                                                                               | `google configure`, saved in `day.env`            | The Google client for sign-in and integrations.                                                                                                         |
+| `ENV_OPENAI_API_KEY`, `ENV_OPENAI_MODEL`, `ENV_OPENAI_REASONING`                                                                                 | `openai configure`, saved in `day.env`            | The one OpenAI key, and the model and reasoning level until an admin [saves others](operations/admin.md#variables).                                     |
+| `ENV_TWILIO_ACCOUNT_SID`, `ENV_TWILIO_API_KEY`, `ENV_TWILIO_API_SECRET`, `ENV_TWILIO_SIGNING_SECRET`                                             | `twilio configure`, saved in `day.env`            | The Twilio account, its restricted API key, and the auth token or shared key that signs what Twilio sends.                                              |
+| `ENV_VAULT_KEY`                                                                                                                                  | Created in `app/vault-key`                        | The [installation key](security/encryption.md#keep-the-installation-key), which encrypts the key of each person.                                        |
+| `ENV_TLS_CERT`, `ENV_TLS_KEY`                                                                                                                    | Created in `app/`                                 | The local HTTPS certificate and key, as PEM text.                                                                                                       |
+| `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`                                                                            | Compose                                           | The PostgreSQL connection.                                                                                                                              |
+| `ENV_STORAGE_ENDPOINT`, `ENV_STORAGE_BUCKET`, `ENV_STORAGE_REGION`, `ENV_STORAGE_ACCESS_KEY`, `ENV_STORAGE_SECRET_KEY`, `ENV_STORAGE_PATH_STYLE` | Compose, keys created in `app/`                   | The [object store](backend/object-storage.md) for attachments, backups and the files of email that waits.                                               |
+| `ENV_INSTALLATION`                                                                                                                               | Compose                                           | The name of this installation. When a database comes from another one, [messages wait](operations/sms.md#after-a-restore) until an admin releases them. |
+| `ENV_WEB_HOSTNAME`, `ENV_MCP_HOSTNAME`, `ENV_MCP_PORT`                                                                                           | `tunnel web`, `tunnel configure`, `tunnel origin` | The public hostnames and the private port of the tunnel.                                                                                                |
 
-Keep `day.env` and the `app` folder private (`0600` files, `0700` folders). Keep a copy of `app/vault-key` in another place than your [database exports](operations/recovery.md#export-the-database). Without it [nobody can open](security/encryption.md#keep-the-installation-key) the questions, answers and saved backups of an export.
+Keep `day.env` and the `app` folder private (`0600` files, `0700` folders). Keep a copy of `app/vault-key` in another place than your [database exports](operations/recovery.md#export-the-database). Without it [nobody can open](security/encryption.md#keep-the-installation-key) the questions, answers, messages and saved backups of an export.
 
 ## Update, start over or remove
 
-- **Update.** Take a [backup](operations/recovery.md#export-the-database), check out the new revision and run `./setup.sh` again. It keeps the data and the settings.
+- **Update.** Take a [backup](operations/recovery.md#export-the-database), check out the new revision and run `./setup.sh` again. It keeps the data and the settings. When email is still under **Settings → Mail** in yours, read [Update to Messages](operations/update-to-messages.md) first.
 - **Start over.** `./setup.sh --recreate` asks you to type `RECREATE`, renames the current folder to `<folder>.previous-<project>`, leaves its database volume offline and starts with an empty database. The HTTPS files and the tunnel carry over, and `day.env` does too between installations of the same release. Records and connections do not. This is also the way in from an installation that setup reports as made by another release: DayByDay does not convert older databases or backups, so run the `configure` commands of [section 3](#3-install-and-start) and [section 8](#8-send-text-messages-optional) again, then make the [first admin](#4-make-the-first-admin). The new database also knows no earlier [opt-out](operations/sms.md#after-a-restore) from text messages.
 - **Remove.** Run `./daybyday down`, delete the [tunnel route](https://dash.cloudflare.com/?to=/:account/tunnels), the [push subscription](https://console.cloud.google.com/cloudpubsub/subscription/list), the [Google client](https://console.cloud.google.com/auth/clients) and the Twilio API key, and remove the certificate from the trust store. A number at Twilio costs rent until you release it there. The private folder and Docker volumes stay until you delete them.

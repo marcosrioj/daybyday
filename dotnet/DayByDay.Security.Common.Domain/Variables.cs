@@ -13,8 +13,8 @@ public static class Variables
     public const string UserTasks = "ENV_USER_TASKS";
     public const string UserEvents = "ENV_USER_EVENTS";
     public const string UserBackups = "ENV_USER_BACKUPS";
-    public const string MailFiles = "ENV_MAIL_FILES";
-    public const string MailFilesMib = "ENV_MAIL_FILES_MIB";
+    public const string EmailFiles = "ENV_MAIL_FILES";
+    public const string EmailFilesMib = "ENV_MAIL_FILES_MIB";
     public const string OAuth = "ENV_OAUTH";
     public const string Sync = "ENV_SYNC";
     public const string SyncWebhook = "ENV_SYNC_WEBHOOK";
@@ -27,6 +27,10 @@ public static class Variables
     public const string OpenAiReasoning = "ENV_OPENAI_REASONING";
     public const string OpenAiSmsModel = "ENV_OPENAI_SMS_MODEL";
     public const string OpenAiSmsReasoning = "ENV_OPENAI_SMS_REASONING";
+    public const string OpenAiRepliesDaily = "ENV_OPENAI_REPLIES_DAILY";
+    public const string OpenAiSortingDaily = "ENV_OPENAI_SORTING_DAILY";
+    public const string OpenAiSmsSortingDaily = "ENV_OPENAI_SMS_SORTING_DAILY";
+    public const string OpenAiSenderDaily = "ENV_OPENAI_SENDER_DAILY";
     public const string SmsMode = "ENV_SMS_MODE";
     public const string SmsStop = "ENV_SMS_STOP";
     public const string SmsLiveReminders = "ENV_SMS_LIVE_REMINDERS";
@@ -127,7 +131,7 @@ public static class Variables
             10_000_000
         ),
         new(
-            MailFiles,
+            EmailFiles,
             MailGroup,
             VariableKind.Count,
             "10",
@@ -137,7 +141,7 @@ public static class Variables
             Clamp: true
         ),
         new(
-            MailFilesMib,
+            EmailFilesMib,
             MailGroup,
             VariableKind.Count,
             "10",
@@ -217,9 +221,9 @@ public static class Variables
             OpenAiGroup,
             VariableKind.Name,
             "",
-            "The OpenAI model that sorts email for everyone. The project of the key must allow it.",
+            "The OpenAI model that reads and sorts messages for the people who turn that on. The project of the key must allow it.",
             Pattern: "[A-Za-z0-9._:-]{1,128}",
-            // An empty model would stop sorting for everyone. Reset goes back to the environment's.
+            // An empty model would stop all of it for everyone. Reset goes back to the environment's.
             Required: true
         ),
         new(
@@ -227,7 +231,7 @@ public static class Variables
             OpenAiGroup,
             VariableKind.Choice,
             "",
-            "How much the model reasons about each email. A higher level is slower and costs more, and not every model accepts every level.",
+            "How much the model reasons about each message. A higher level is slower and costs more, and not every model accepts every level.",
             // Execution modes such as ultra and persistent are not fixed efforts for one request.
             Choices: ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
         ),
@@ -236,7 +240,7 @@ public static class Variables
             OpenAiGroup,
             VariableKind.Name,
             "",
-            "The OpenAI model that reads text messages for the people who turn that on. Empty means the model that sorts email.",
+            "Another OpenAI model for text messages. Empty means the same model as for email.",
             Pattern: "[A-Za-z0-9._:-]{1,128}"
         ),
         new(
@@ -244,8 +248,44 @@ public static class Variables
             OpenAiGroup,
             VariableKind.Choice,
             "",
-            "How much the model reasons about each text message. Empty means the level for email, and default lets the model decide.",
+            "How much the model reasons about each text message. Empty means the same level as for email, and default lets the model decide.",
             Choices: ["", ModelDecides, "none", "minimal", "low", "medium", "high", "xhigh", "max"]
+        ),
+        new(
+            OpenAiRepliesDaily,
+            OpenAiGroup,
+            VariableKind.Count,
+            "200",
+            "The most replies that OpenAI reads for one user in a day, in all channels and accounts together (0 to 10,000).",
+            0,
+            10_000
+        ),
+        new(
+            OpenAiSortingDaily,
+            OpenAiGroup,
+            VariableKind.Count,
+            "1000",
+            "The most messages that OpenAI sorts for one user in a day, in all channels and accounts together (0 to 10,000).",
+            0,
+            10_000
+        ),
+        new(
+            OpenAiSmsSortingDaily,
+            OpenAiGroup,
+            VariableKind.Count,
+            "200",
+            "How many of them may be text messages (0 to 10,000).",
+            0,
+            10_000
+        ),
+        new(
+            OpenAiSenderDaily,
+            OpenAiGroup,
+            VariableKind.Count,
+            "20",
+            "The most messages of one sender that OpenAI sorts for a user in a day (0 to 1,000).",
+            0,
+            1_000
         ),
         new(
             SmsMode,
@@ -425,7 +465,7 @@ public static class Variables
             SmsGroup,
             VariableKind.Count,
             "180",
-            "Days a closed text conversation is kept (30 to 1,095).",
+            "Days a conversation is kept after its last change, for text messages and email (30 to 1,095).",
             30,
             1_095
         ),

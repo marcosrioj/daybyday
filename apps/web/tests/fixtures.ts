@@ -45,7 +45,7 @@ export function openAiStatus(ready = false): OpenAiStatus {
   const use = ready
     ? { ready: true, problem: null, model: "gpt-sample", effort: "low" }
     : { ready: false, problem: "openai_key_required", model: null, effort: null };
-  return { mail: use, sms: use };
+  return { email: use, sms: use };
 }
 // The key of the user as GET /api/encryption tells it. A new account has one from the start.
 export const encryption = (changes: Partial<Encryption> = {}): Encryption => ({
@@ -105,6 +105,26 @@ export async function fixtures(
         body: '<meta http-equiv="refresh" content="0; url=/?integration=connected">',
       });
     }
+    if (path === "/api/messages")
+      return ok({
+        accounts: [],
+        channels: ["email", "sms"],
+        unread: 0,
+        needsReview: 0,
+        waiting: 0,
+        drafts: 0,
+        hasHistory: false,
+        keepDays: 180,
+        keepingNotice: "2026-12-30",
+        email: {
+          recipients: 50,
+          subjectCharacters: 250,
+          bodyCharacters: 16000,
+          files: 10,
+          fileBytes: 10485760,
+        },
+        sms: null,
+      });
     if (path === "/api/encryption") return ok(encryption());
     if (path === "/api/openai") return ok(openAiStatus(true));
     if (path === "/api/oauth/connections") return ok({ items: [] });
@@ -141,7 +161,7 @@ export async function fixtures(
         json: await response.json(),
       });
     }
-    if (path === "/api/mail/notifications") {
+    if (path === "/api/messages/notifications") {
       expect(req.method()).toBe("GET");
       return ok([]);
     }

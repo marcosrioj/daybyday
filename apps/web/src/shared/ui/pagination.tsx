@@ -13,6 +13,7 @@ const defaults = {
   record: 5,
   backups: 10,
   messages: 25,
+  drafts: 10,
   texts: 5,
   reviews: 5,
   people: 10,
@@ -20,7 +21,7 @@ const defaults = {
 export type ListName = keyof typeof defaults;
 
 // The server gives at most 50 rows of these lists at a time.
-const short: ListName[] = ["messages", "texts", "reviews"];
+const short: ListName[] = ["messages", "drafts", "texts", "reviews"];
 
 // Only persist a numeric preference under a fixed key. Never store the search or record IDs.
 export function usePageSize(name: ListName) {

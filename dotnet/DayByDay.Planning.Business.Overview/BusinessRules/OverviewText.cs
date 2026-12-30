@@ -74,20 +74,6 @@ internal static class OverviewText
         return (start > 0 ? "…" : "") + collapsed[start..end] + (end < collapsed.Length ? "…" : "");
     }
 
-    // A mailbox search reads these as operators. Letters and digits are what a plain search needs.
-    public static string MailQuery(string term) =>
-        string.Join(
-            ' ',
-            term.Split(
-                    [' ', '\t', '\r', '\n', ':', '"', '(', ')', '{', '}', '-', '\\'],
-                    StringSplitOptions.RemoveEmptyEntries
-                )
-                .Where(word =>
-                    !word.Equals("OR", StringComparison.Ordinal)
-                    && !word.Equals("AND", StringComparison.Ordinal)
-                )
-        );
-
     private static string Collapse(string? value) =>
         string.Join(' ', (value ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

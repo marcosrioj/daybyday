@@ -83,10 +83,10 @@ public sealed class OpenApiTests
         }
         Assert.NotNull(paths["/api/backups/{id}/restore"]!["post"]!["responses"]!["422"]);
         Assert.NotNull(paths["/api/mail/push"]!["post"]!["responses"]!["503"]);
-        var notifications = paths["/api/mail/notifications"]!["get"]!;
+        var notifications = paths["/api/messages/notifications"]!["get"]!;
         Assert.NotNull(notifications["responses"]!["503"]);
         Assert.NotNull(Assert.Single(notifications["security"]!.AsArray())!["Session"]);
-        var markRead = paths["/api/mail/notifications/read"]!["put"]!;
+        var markRead = paths["/api/messages/notifications/read"]!["put"]!;
         Assert.NotNull(markRead["responses"]!["422"]);
         var write = Assert.Single(markRead["security"]!.AsArray())!;
         Assert.NotNull(write["Session"]);

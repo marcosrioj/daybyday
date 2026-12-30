@@ -90,7 +90,7 @@ export function People() {
         <Dialog title={`Remove ${target.email}`} close={() => setRemoving(null)}>
           <div className="stack">
             <p>
-              Their questions, planning data, activity, text messages, integrations, assistant
+              Their questions, planning data, activity, messages, integrations, assistant
               connections and backups are deleted. This cannot be undone.
             </p>
             <div className="actions">

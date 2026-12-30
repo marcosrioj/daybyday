@@ -141,8 +141,8 @@ export function Variables() {
       <div>
         <h2>Variables</h2>
         <p>
-          Settings for sign-up, limits, assistant access, provider sync, mail notifications, OpenAI
-          and text messages. A change applies at once and is recorded in Activity.
+          Settings for sign-up, limits, assistant access, provider sync, notices of new email,
+          OpenAI and text messages. A change applies at once and is recorded in Activity.
         </p>
       </div>
       <State pending={query.isPending} error={query.isError} retry={query.refetch}>

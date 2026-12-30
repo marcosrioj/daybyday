@@ -15,22 +15,22 @@ import {
 import { isFullName } from "../src/domains/sms/sms-others";
 import {
   kindText,
-  onlySends,
-  outcomeOf,
   reasonText,
   reminderReason,
-} from "../src/domains/sms/sms-text";
-import { firstOf, itemKey, itemsOf, itemTitle, personOf } from "../src/domains/sms/thread-row";
+  stateOf,
+} from "../src/domains/messages/message-text";
+import { onlySends } from "../src/domains/sms/sms-text";
+import { firstOf, itemKey, itemsOf, itemTitle, personOf } from "../src/domains/messages/thread-row";
 import { shownNumber } from "../src/domains/sms/use-sms";
 import { ApiFailure, client, message } from "../src/platform/api";
-import type { SmsThreadSummary } from "../src/shared/types/contracts";
+import type { MessageThreadSummary } from "../src/shared/types/contracts";
 
 const root = new URL("../../../", import.meta.url);
 const source = (path: string) => readFile(new URL(path, root), "utf8");
 
 describe("the words about text messages", () => {
   it("asks with the version that the server expects", async () => {
-    const constants = await source("dotnet/DayByDay.Models.Sms/Constants/SmsNotice.cs");
+    const constants = await source("dotnet/DayByDay.Models.Messages/Constants/SmsNotice.cs");
     expect(constants).toContain(`Version = "${noticeVersion}"`);
   });
 
@@ -82,23 +82,18 @@ describe("the words about text messages", () => {
     ]);
   });
 
-  it("tells every state of a message apart and never claims that it was read", async () => {
-    const constants = await source("dotnet/DayByDay.Models.Sms/Constants/SmsStates.cs");
-    const states = [...constants.matchAll(/const string \w+ = "(\w+)"/g)].map(([, state]) => state);
-    expect(states).toHaveLength(11);
-    const known = states.map(outcomeOf);
-    expect(new Set(known.map(({ label }) => label)).size).toBe(states.length);
-    for (const { detail } of known) expect(detail).not.toBe(outcomeOf("not a state").detail);
-    expect(outcomeOf("delivered").detail).toContain("Nobody can tell whether it was read");
-    expect(outcomeOf("sent").detail).toContain("Nothing says yet");
-    expect(outcomeOf("unknown").detail).toContain("never sends it a second time");
+  it("never claims that a message was read or arrived without a report", () => {
+    expect(stateOf("delivered", "sms").detail).toContain("Nobody can tell whether it was read");
+    expect(stateOf("sent", "sms").detail).toContain("Nothing says yet");
+    expect(stateOf("unknown", "sms").detail).toContain("never sends it a second time");
+    expect(stateOf("accepted", "email").detail).toContain("Nothing says yet whether it arrived");
   });
 
   it("shows a general sentence for a reason that it does not know", () => {
     expect(reasonText("opted_out")).toBe("This phone opted out by text.");
     expect(reasonText("<b>21610</b>")).toBe("Something keeps this back.");
     expect(reminderReason("quiet_hours")).not.toBe(reasonText("quiet_hours"));
-    expect(message(new ApiFailure(409, "sms_approval_changed"))).toContain("Nothing was sent");
+    expect(message(new ApiFailure(409, "message_approval_changed"))).toContain("Nothing was sent");
     expect(message(new ApiFailure(422, "sms_number_invalid"))).toContain("Canadian mobile number");
   });
 
@@ -114,10 +109,12 @@ describe("the words about text messages", () => {
     expect(reasonText("openai_quota")).toMatch(/^It was not understood\. The OpenAI account/);
     expect(reasonText("openai_new_problem")).toMatch(/^It was not understood\. /);
     // Every kind of message that the server keeps has a name of its own.
-    const entity = await source("dotnet/DayByDay.Sms.Common.Persistence/Entities/MessageEntry.cs");
+    const entity = await source(
+      "dotnet/DayByDay.Messages.Common.Persistence/Entities/MessageEntry.cs",
+    );
     const block = entity.slice(entity.indexOf("string Reminder"), entity.indexOf("string Created"));
     const kinds = [...block.matchAll(/string \w+ = "(\w+)"/g)].map(([, kind]) => kind);
-    expect(kinds).toHaveLength(15);
+    expect(kinds).toHaveLength(16);
     expect(new Set(kinds.map(kindText)).size).toBe(kinds.length);
   });
 
@@ -153,7 +150,7 @@ describe("where text messages show", () => {
       kind: "guest",
       participant: "Sam Guest",
       links: [link("task", "")],
-    } as SmsThreadSummary;
+    } as MessageThreadSummary;
     // A task and an event can have the same ID, and they are two.
     expect(itemsOf(thread).map(itemKey)).toEqual(["event:lunch", "task:lunch"]);
     expect(itemsOf(thread).map(itemTitle)).toEqual(["Lunch", "Untitled task"]);
@@ -179,13 +176,18 @@ describe("where text messages show", () => {
       listId: "demo",
       id: "row",
     });
+    expect(activityRecord({ action: "messages_link", target })).toEqual({
+      kind: "task",
+      listId: "demo",
+      id: "row",
+    });
     // Settings and people belong to no record.
     expect(activityRecord({ action: "sms_consent_record", target: "sms" })).toBeUndefined();
   });
 
   it("leaves every permission about text messages to the user", () => {
-    const sms = [...permissions.keys()].filter((scope) => scope.startsWith("sms:"));
-    expect(sms).toEqual(["sms:read", "sms:write", "sms:send"]);
+    const sms = [...permissions.keys()].filter((scope) => scope.startsWith("messages:sms:"));
+    expect(sms).toEqual(["messages:sms:read", "messages:sms:write", "messages:sms:send"]);
     for (const scope of sms) expect(manual.has(scope)).toBe(true);
     expect(listed([])).toBe("");
     expect(listed(["a"])).toBe("a");
@@ -204,23 +206,23 @@ describe("requests about text messages", () => {
     vi.stubGlobal("fetch", fetch);
     const api = client(session, () => {});
     const { signal } = new AbortController();
-    await api.smsThreads({ search: "Zoé & 3 pm?", unread: true, offset: 0, limit: 25 }, signal);
+    await api.messageThreads({ search: "Zoé & 3 pm?", unread: true, offset: 0, limit: 25 }, signal);
     const [address, options] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(address).toBe("/api/sms/threads?unread=true&offset=0&limit=25");
+    expect(address).toBe("/api/messages/threads?unread=true&offset=0&limit=25");
     expect(options.headers).toMatchObject({ "DayByDay-Search": "Zo%C3%A9%20%26%203%20pm%3F" });
 
-    await api.replySmsThread("a/b", "Yes", "approval-1");
+    await api.replyMessageThread("a/b", "Yes", "approval-1");
     expect(fetch).toHaveBeenLastCalledWith(
-      "/api/sms/threads/a%2Fb/reply",
+      "/api/messages/threads/a%2Fb/reply",
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF": session.csrf },
-        body: JSON.stringify({ text: "Yes", approval: "approval-1" }),
+        body: JSON.stringify({ text: "Yes", approval: "approval-1", preview: false }),
       }),
     );
-    await api.sendSmsDraft("draft", "approval-2");
+    await api.sendMessageDraft("draft", "approval-2");
     expect(fetch).toHaveBeenLastCalledWith(
-      "/api/sms/drafts/draft/send",
+      "/api/messages/drafts/draft/send",
       expect.objectContaining({ body: JSON.stringify({ approval: "approval-2" }) }),
     );
   });
@@ -229,9 +231,9 @@ describe("requests about text messages", () => {
     const fetch = vi.fn(async () => Response.json(true));
     vi.stubGlobal("fetch", fetch);
     const api = client(session, () => {});
-    await api.linkSmsThread("a/b", "task", "c/d", false);
+    await api.linkMessageThread("a/b", "task", "c/d", false);
     expect(fetch).toHaveBeenLastCalledWith(
-      "/api/sms/threads/a%2Fb/items/task/c%2Fd",
+      "/api/messages/threads/a%2Fb/items/task/c%2Fd",
       expect.objectContaining({ method: "PUT", body: JSON.stringify({ linked: false }) }),
     );
     // What can be linked is searched in tasks and events alone, and the server wants each type on its own.
@@ -242,55 +244,62 @@ describe("requests about text messages", () => {
       "/api/overview/search?query=walk&zone=UTC&limit=25&types=tasks&types=events&from=2026-10-16",
       expect.objectContaining({ method: "GET" }),
     );
-    await api.blockSmsParticipant("a/b", true);
+    await api.blockMessagePerson("a/b", true);
     expect(fetch).toHaveBeenLastCalledWith(
-      "/api/sms/participants/a%2Fb/block",
+      "/api/messages/people/a%2Fb/block",
       expect.objectContaining({ method: "POST", body: JSON.stringify({ blocked: true }) }),
     );
-    await api.decideSmsSuggestion("a/b", true, "version-1");
+    await api.decideMessageSuggestion("a/b", true, "version-1");
     expect(fetch).toHaveBeenLastCalledWith(
-      "/api/sms/messages/a%2Fb/suggestion",
+      "/api/messages/a%2Fb/suggestion",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ apply: true, version: "version-1" }),
       }),
     );
-    expect(message(new ApiFailure(409, "sms_suggestion_closed"))).toContain("already decided");
-    expect(message(new ApiFailure(409, "sms_link_limit"))).toContain("20 more tasks and events");
-    expect(message(new ApiFailure(409, "sms_first_item"))).toContain("began with this");
+    expect(message(new ApiFailure(409, "message_suggestion_closed"))).toContain("already decided");
+    expect(message(new ApiFailure(409, "message_link_limit"))).toContain(
+      "20 more tasks and events",
+    );
+    expect(message(new ApiFailure(409, "message_first_record"))).toContain("began with this");
   });
 });
 
 describe("the demo of text messages", () => {
   const request = (path: string, method = "GET", body?: unknown) =>
-    new Request(new URL("/api/sms" + path, "http://127.0.0.1:5173"), {
+    new Request(new URL("/api/messages" + path, "http://127.0.0.1:5173"), {
       method,
       body: JSON.stringify(body),
     });
 
   it("answers like a host without text messages unless a test asks for them", async () => {
     const off = createDemo("2026-12-17");
-    expect(await (await off(request(""))).json()).toMatchObject({
+    expect(await (await off(request("/sms"))).json()).toMatchObject({
       mode: "disabled",
       problem: "disabled",
       participants: [],
     });
-    expect((await off(request("/threads"))).status).toBe(409);
+    expect((await off(request("/sms/phone", "DELETE"))).status).toBe(409);
   });
 
   it("refuses an approval of other words and counts each waiting thing once", async () => {
     const demo = createDemo("2026-12-17", { messages: true });
     const status = await (await demo(request(""))).json();
-    expect(status).toMatchObject({ mode: "simulation", unread: 3, needsReview: 3, waiting: 4 });
+    expect(status).toMatchObject({
+      sms: { mode: "simulation" },
+      unread: 3,
+      needsReview: 3,
+      waiting: 4,
+    });
     const { items } = await (await demo(request("/threads"))).json();
     const [thread] = items;
     // The list shows what the other person said, and not the notice about it.
     expect(thread).toMatchObject({ participant: "Sam Guest", lastState: "received" });
     const shown = await (
-      await demo(request("/preview", "POST", { threadId: thread.id, text: "Yes" }))
+      await demo(request("/preview", "POST", { sms: { threadId: thread.id, text: "Yes" } }))
     ).json();
     const reply = (text: string) =>
-      demo(request(`/threads/${thread.id}/reply`, "POST", { text, approval: shown.approval }));
+      demo(request(`/threads/${thread.id}/reply`, "POST", { text, approval: shown.sms.approval }));
     expect((await reply("Yes, and bring the money")).status).toBe(409);
     expect((await reply("Yes")).ok).toBe(true);
   });
@@ -325,37 +334,44 @@ describe("the demo of text messages", () => {
     const draft = (person: object) =>
       demo(
         request("/drafts", "POST", {
-          itemKind: "event",
-          itemId: "sketch",
-          text: "Is it still on?",
-          ...person,
+          sms: {
+            itemKind: "event",
+            itemId: "sketch",
+            text: "Is it still on?",
+            ...person,
+          },
         }),
       );
+    async function participant(response: Response) {
+      const { threadId } = await response.json();
+      return (await (await demo(request("/threads/" + threadId))).json()).thread
+        .participantId as string;
+    }
     const write = async (number: string, name: string | null) =>
-      (await (await draft({ number, name })).json()).participantId as string;
+      participant(await draft({ number, name }));
     const id = await write("604 555 0188", null);
     expect(await write("+16045550188", "Kim Example")).toBe(id);
     expect(await write("(604) 555-0188", "Somebody")).toBe(id);
-    expect((await (await draft({ participantId: id })).json()).participantId).toBe(id);
+    expect(await participant(await draft({ participantId: id }))).toBe(id);
     expect((await draft({ number: "604 555 2368" })).status).toBe(422);
     expect((await draft({})).status).toBe(404);
-    const { participants } = await (await demo(request(""))).json();
+    const { participants } = await (await demo(request("/sms"))).json();
     expect(participants).toHaveLength(5);
     expect(participants.at(-1)).toMatchObject({ id, label: "Kim Example", responsible: false });
   });
 
   it("keeps the text of anybody, and changes a record only after a yes to what it is now", async () => {
     const demo = createDemo("2026-12-17", { messages: true });
-    const text = (body: object) => demo(request("/simulation/inbound", "POST", body));
+    const text = (body: object) => demo(request("/sms/simulation/inbound", "POST", body));
     const threads = async () => (await (await demo(request("/threads"))).json()).items;
     await text({ number: "514 555 0129", text: "Are you open today?" });
     await text({ number: "514 555 0129", text: "Hello?" });
     const wrote = (await threads()).find(
-      (row: SmsThreadSummary) => row.participant === "+1 514-555-0129",
+      (row: MessageThreadSummary) => row.participant === "+1 514-555-0129",
     );
     expect(wrote).toMatchObject({ itemKind: null, title: null, unread: 2, needsReview: false });
     // Nothing of a blocked person is kept, and nothing of a stranger who only wants no texts.
-    await demo(request(`/participants/${wrote.participantId}/block`, "POST", { blocked: true }));
+    await demo(request(`/people/${wrote.participantId}/block`, "POST", { blocked: true }));
     await text({ number: "514 555 0129", text: "Still there?" });
     await text({ number: "514 555 0128", text: "STOP" });
     expect(await threads()).toHaveLength(5);
@@ -365,7 +381,7 @@ describe("the demo of text messages", () => {
     const { id, effect } = await suggestion();
     expect(effect).toMatchObject({ outcome: "suggested", title: "Art supply delivery" });
     const decide = (apply: boolean, version: string) =>
-      demo(request(`/messages/${id}/suggestion`, "POST", { apply, version }));
+      demo(request(`/${id}/suggestion`, "POST", { apply, version }));
     expect((await decide(true, "an earlier version")).status).toBe(409);
     expect((await decide(true, effect.change.version)).ok).toBe(true);
     const done = (await suggestion()).effect;

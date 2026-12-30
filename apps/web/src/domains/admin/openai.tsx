@@ -8,7 +8,7 @@ import { ContextHint, State } from "../../shared/ui/controls";
 import { useVariables, VariableRow } from "./variables";
 
 const uses = [
-  ["mail", "Email sorting"],
+  ["email", "Email"],
   ["sms", "Text messages"],
 ] as const;
 
@@ -30,9 +30,10 @@ export function OpenAiStatus() {
             <div>
               <h2>OpenAI</h2>
               <p>
-                Each person turns on what they want. For email sorting, DayByDay asks OpenAI whether
-                an incoming email needs a task, an event or nothing. For text messages, it asks what
-                a reply in somebody’s own words answers.
+                Messages uses OpenAI to interpret replies and sort email and SMS. Each person
+                chooses what to allow per account, including acting on reminders, relaying replies,
+                creating and linking records, and suggesting changes. These settings grant no
+                permission.
               </p>
             </div>
             <Badge status={current} />
@@ -52,11 +53,11 @@ export function OpenAiStatus() {
           </dl>
           <Choices />
           <ContextHint>
-            One OpenAI Platform API key serves everyone on this installation, for email sorting and
-            for text messages. Set ENV_OPENAI_API_KEY in the host's environment, or run ./daybyday
-            openai configure, then restart DayByDay. Text messages use the model and the reasoning
-            level of email until you choose others for them. What the host sets is used until you
-            save your own here.
+            One OpenAI Platform API key serves everyone on this installation, for email and for text
+            messages. Set ENV_OPENAI_API_KEY in the host's environment, or run ./daybyday openai
+            configure, then restart DayByDay. Text messages use the model and the reasoning level of
+            email until you choose others for them. What the host sets is used until you save your
+            own here.
           </ContextHint>
           <div className="actions">
             <a
@@ -119,7 +120,11 @@ function Choices() {
   const { query, items } = useVariables();
   return (
     <div className="stack" role="group" aria-label="Models and reasoning levels">
-      <h3>Models and reasoning levels</h3>
+      <h3>Models, reasoning levels and daily limits</h3>
+      <p>
+        Reply and sorting limits apply across each person's accounts. Sorting also has limits per
+        sender and for SMS. Counts reset at midnight UTC.
+      </p>
       <State pending={query.isPending} error={query.isError} retry={query.refetch}>
         <ul className="stack">
           {items

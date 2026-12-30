@@ -2,9 +2,9 @@ using System.Security.Cryptography;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Middleware;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Mail.Business.Message;
+using DayByDay.Messages.Business.Conversation.Email;
+using DayByDay.Messages.Business.Conversation.Sms;
 using DayByDay.Models.Security.Constants;
-using DayByDay.Sms.Business.Message;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Xunit;
@@ -54,7 +54,7 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/questions/11111111-1111-1111-1111-111111111111", "DELETE")]
     [InlineData("/api/questions/tags/11111111-1111-1111-1111-111111111111", "PUT")]
     [InlineData("/api/questions/tags/11111111-1111-1111-1111-111111111111", "DELETE")]
-    [InlineData("/api/mail/messages", "POST")]
+    [InlineData("/api/messages", "POST")]
     [InlineData("/api/mail/settings", "PUT")]
     [InlineData("/api/mail/notifications/read", "PUT")]
     [InlineData("/api/mail/watch", "POST")]
@@ -88,7 +88,7 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/mcp-access")]
     [InlineData("/api/planning/calendar")]
     [InlineData("/api/mail")]
-    [InlineData("/api/mail/messages")]
+    [InlineData("/api/messages")]
     [InlineData("/api/openai")]
     [InlineData("/api/sms")]
     [InlineData("/api/sms/threads")]
@@ -129,7 +129,7 @@ public sealed class SessionMiddlewareTests
             },
             new McpIngress("planner.example.test")
         );
-        DefaultHttpContext Push(string target = MailPush.Path, string method = "POST")
+        DefaultHttpContext Push(string target = EmailPush.Path, string method = "POST")
         {
             var context = Request(target.Split('?')[0], method);
             context.Request.QueryString = target.Contains('?')
@@ -154,8 +154,8 @@ public sealed class SessionMiddlewareTests
         foreach (
             var rejected in new[]
             {
-                Push(MailPush.Path + "?debug=1"),
-                Push(MailPush.Path + "/"),
+                Push(EmailPush.Path + "?debug=1"),
+                Push(EmailPush.Path + "/"),
                 Push("/API/mail/push"),
                 Push(method: "GET"),
                 cookie,
@@ -170,10 +170,10 @@ public sealed class SessionMiddlewareTests
         }
 
         // The local listener never serves the push route, even with a bearer or browser CSRF.
-        var local = Request(MailPush.Path, "POST");
+        var local = Request(EmailPush.Path, "POST");
         local.Request.Headers.Authorization = "Bearer synthetic.oidc.token";
         await Rejected(local, 401);
-        var browser = Request(MailPush.Path, "POST");
+        var browser = Request(EmailPush.Path, "POST");
         browser.Request.Headers.Origin = "https://" + Host;
         var anti = RandomToken();
         browser.Request.Headers.Cookie = $"{SessionCookies.Anti}={anti}";
@@ -288,7 +288,7 @@ public sealed class SessionMiddlewareTests
     [InlineData("/api/questions", "GET")]
     [InlineData("/api/questions/tags", "GET")]
     [InlineData("/api/planning/tasks", "POST")]
-    [InlineData("/api/mail/messages", "POST")]
+    [InlineData("/api/messages", "POST")]
     [InlineData("/api/session", "GET")]
     [InlineData("/api/users", "GET")]
     [InlineData("/api/encryption", "GET")]

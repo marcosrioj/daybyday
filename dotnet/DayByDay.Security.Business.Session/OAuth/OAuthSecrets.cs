@@ -46,7 +46,7 @@ internal static class OAuthSecrets
     [
         McpScopes.PlanningRead,
         McpScopes.MemoryRead,
-        McpScopes.MailRead,
+        McpScopes.EmailRead,
         McpScopes.ActivityRead,
     ];
 
@@ -58,9 +58,9 @@ internal static class OAuthSecrets
         McpScopes.PlanningWrite,
         McpScopes.MemoryRead,
         McpScopes.MemoryWrite,
-        McpScopes.MailRead,
-        McpScopes.MailSend,
-        McpScopes.MailWrite,
+        McpScopes.EmailRead,
+        McpScopes.EmailSend,
+        McpScopes.EmailWrite,
         McpScopes.SmsRead,
         McpScopes.SmsWrite,
         McpScopes.SmsSend,

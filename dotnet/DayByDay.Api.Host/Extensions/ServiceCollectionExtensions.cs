@@ -8,12 +8,14 @@ using DayByDay.Api.Mcp;
 using DayByDay.Assistant.Business.OpenAi.Controllers;
 using DayByDay.Assistant.Business.OpenAi.Extensions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
-using DayByDay.Mail.Business.Message;
-using DayByDay.Mail.Business.Message.Abstractions;
-using DayByDay.Mail.Business.Message.Controllers;
-using DayByDay.Mail.Business.Message.Extensions;
 using DayByDay.Memory.Business.Question.Controllers;
 using DayByDay.Memory.Business.Question.Extensions;
+using DayByDay.Messages.Business.Conversation.Controllers;
+using DayByDay.Messages.Business.Conversation.Email;
+using DayByDay.Messages.Business.Conversation.Email.Abstractions;
+using DayByDay.Messages.Business.Conversation.Extensions;
+using DayByDay.Messages.Business.Conversation.Sms;
+using DayByDay.Messages.Business.Conversation.Sms.Abstractions;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Operations.Business.Backup.Controllers;
 using DayByDay.Operations.Business.Backup.Extensions;
@@ -29,10 +31,6 @@ using DayByDay.Security.Business.Session.Extensions;
 using DayByDay.Security.Business.Session.Integrations.Abstractions;
 using DayByDay.Security.Business.Session.OAuth;
 using DayByDay.Security.Business.Session.Users.Abstractions;
-using DayByDay.Sms.Business.Message;
-using DayByDay.Sms.Business.Message.Abstractions;
-using DayByDay.Sms.Business.Message.Controllers;
-using DayByDay.Sms.Business.Message.Extensions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -62,27 +60,26 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddFeatures(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
-        // The account providers. Another one is registered here next to Google, with its planning and mail adapters.
+        // The account providers. Another one is registered here next to Google, with its adapters for planning and email.
         services.AddSingleton<IAccountProvider>(provider => new GoogleAccount(
             GoogleClient.FromEnvironment(),
             provider.GetRequiredService<TimeProvider>(),
             ProviderClient()
         ));
-        // Planning and mail reach a provider as the user a request acts for.
+        // Planning and messages reach a provider as the user a request acts for.
         services.AddScoped<UserCredentials>();
         services.AddScoped<IPlanningCredentials>(provider => provider.GetRequiredService<UserCredentials>());
-        services.AddScoped<IMailCredentials>(provider => provider.GetRequiredService<UserCredentials>());
+        services.AddScoped<IEmailCredentials>(provider => provider.GetRequiredService<UserCredentials>());
         services.AddActivityBusiness();
         services.AddBackupBusiness();
         services.AddOpenAiBusiness();
-        services.AddMessageBusiness();
+        services.AddMessagesBusiness();
         services.AddQuestionBusiness();
         services.AddTaskItemBusiness();
         services.AddScoped<IAttachmentOwners, QuestionAttachmentOwners>();
         services.AddScoped<IQuestionHistorySource, QuestionHistorySource>();
         services.AddOverviewBusiness();
         services.AddSessionBusiness();
-        services.AddSmsBusiness();
         services.AddScoped<ISmsCaller, RequestCaller>();
         return services;
     }
@@ -106,11 +103,10 @@ public static class ServiceCollectionExtensions
             .AddApplicationPart(typeof(BackupController).Assembly)
             .AddApplicationPart(typeof(CalendarController).Assembly)
             .AddApplicationPart(typeof(OpenAiController).Assembly)
-            .AddApplicationPart(typeof(MailController).Assembly)
+            .AddApplicationPart(typeof(MessagesController).Assembly)
             .AddApplicationPart(typeof(OverviewController).Assembly)
             .AddApplicationPart(typeof(QuestionController).Assembly)
             .AddApplicationPart(typeof(SessionController).Assembly)
-            .AddApplicationPart(typeof(SmsController).Assembly)
             .AddJsonOptions(options =>
             {
                 options.JsonSerializerOptions.MaxDepth = 12;
@@ -204,7 +200,7 @@ public static class ServiceCollectionExtensions
         {
             return "oauth";
         }
-        if (request.Path == MailPush.Path || request.Path == SyncPush.Path)
+        if (request.Path == EmailPush.Path || request.Path == SyncPush.Path)
         {
             return "push";
         }

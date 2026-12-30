@@ -1,8 +1,9 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Models.Mail.Constants;
+using DayByDay.Models.Messages.Constants;
 using DayByDay.Models.Planning.Constants;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity;
@@ -31,15 +32,15 @@ public static class McpAccess
     private const int MaxBatchBody = PlanningLimits.MaxRecordRequestBytes;
 
     // Email attachments travel as base64 or escaped text. Only the tools that accept files may use this bound.
-    private const int MaxMailBody = MailLimits.MaxRequestBytes;
+    private const int MaxMailBody = EmailLimits.MaxRequestBytes;
 
     private static readonly string[] MailUploads =
     [
-        "mail_send",
-        "mail_reply",
-        "mail_forward",
-        "mail_draft_create",
-        "mail_draft_update",
+        "messages_send",
+        "messages_reply",
+        "messages_forward",
+        "messages_draft_create",
+        "messages_draft_update",
     ];
 
     private sealed record Tool(string Scope)
@@ -54,8 +55,13 @@ public static class McpAccess
     [
         McpScopes.PlanningRead,
         McpScopes.MemoryRead,
-        McpScopes.MailRead,
+        McpScopes.EmailRead,
     ];
+
+    // The permissions for messages, each on both channels.
+    private static readonly string[] ReadMessages = [McpScopes.EmailRead, McpScopes.SmsRead];
+    private static readonly string[] WriteMessages = [McpScopes.EmailWrite, McpScopes.SmsWrite];
+    private static readonly string[] SendMessages = [McpScopes.EmailSend, McpScopes.SmsSend];
 
     private static readonly Dictionary<string, Tool> Tools = new(StringComparer.Ordinal)
     {
@@ -97,36 +103,37 @@ public static class McpAccess
         ["attachment_get"] = new(McpScopes.PlanningRead),
         ["attachment_add"] = new(McpScopes.PlanningWrite),
         ["attachment_delete"] = new(McpScopes.PlanningWrite),
-        // Sending and deleting email is one permission of its own. Reading or organizing mail never includes it.
-        ["mail_send"] = new(McpScopes.MailSend),
-        ["mail_reply"] = new(McpScopes.MailSend),
-        ["mail_forward"] = new(McpScopes.MailSend),
-        ["mail_draft_send"] = new(McpScopes.MailSend),
-        ["mail_draft_delete"] = new(McpScopes.MailSend),
-        ["mail_trash"] = new(McpScopes.MailSend),
-        ["mail_search"] = new(McpScopes.MailRead),
-        ["mail_get"] = new(McpScopes.MailRead),
-        ["mail_thread_get"] = new(McpScopes.MailRead),
-        ["mail_attachment_get"] = new(McpScopes.MailRead),
-        ["mail_labels_list"] = new(McpScopes.MailRead),
-        ["mail_drafts_list"] = new(McpScopes.MailRead),
-        ["mail_draft_get"] = new(McpScopes.MailRead),
-        ["mail_draft_create"] = new(McpScopes.MailWrite),
-        ["mail_draft_update"] = new(McpScopes.MailWrite),
-        ["mail_label_create"] = new(McpScopes.MailWrite),
-        ["mail_label_update"] = new(McpScopes.MailWrite),
-        ["mail_label_delete"] = new(McpScopes.MailWrite),
-        ["mail_modify"] = new(McpScopes.MailWrite),
-        // Text messages stay out of the tools that cover several areas. Writing a draft never includes sending it.
-        ["sms_status"] = new(McpScopes.SmsRead),
-        ["sms_threads"] = new(McpScopes.SmsRead),
-        ["sms_search"] = new(McpScopes.SmsRead),
-        ["sms_get"] = new(McpScopes.SmsRead),
-        ["sms_draft_create"] = new(McpScopes.SmsWrite),
-        ["sms_draft_update"] = new(McpScopes.SmsWrite),
-        ["sms_link"] = new(McpScopes.SmsWrite),
-        ["sms_send"] = new(McpScopes.SmsSend),
-        ["sms_reply"] = new(McpScopes.SmsSend),
+        // A tool for both channels opens with the permission for either of them, and the handler asks for the one of the message
+        // that the call names. Sending is a permission of its own, and so is what the mailbox throws away. Reading or
+        // organizing never includes it.
+        ["messages_status"] = new(McpScopes.EmailRead)
+        {
+            Any = [.. ReadMessages, .. WriteMessages, .. SendMessages],
+        },
+        ["messages_threads"] = new(McpScopes.EmailRead) { Any = ReadMessages },
+        ["messages_search"] = new(McpScopes.EmailRead) { Any = ReadMessages },
+        ["messages_get"] = new(McpScopes.EmailRead) { Any = ReadMessages },
+        ["messages_thread_get"] = new(McpScopes.EmailRead) { Any = ReadMessages },
+        ["messages_attachment_get"] = new(McpScopes.EmailRead),
+        ["messages_labels_list"] = new(McpScopes.EmailRead),
+        ["messages_drafts_list"] = new(McpScopes.EmailRead) { Any = ReadMessages },
+        ["messages_draft_get"] = new(McpScopes.EmailRead) { Any = ReadMessages },
+        ["messages_draft_create"] = new(McpScopes.EmailWrite) { Any = WriteMessages },
+        ["messages_draft_update"] = new(McpScopes.EmailWrite) { Any = WriteMessages },
+        ["messages_draft_delete"] = new(McpScopes.EmailSend)
+        {
+            Any = [McpScopes.EmailSend, McpScopes.SmsWrite],
+        },
+        ["messages_link"] = new(McpScopes.EmailWrite) { Any = WriteMessages },
+        ["messages_label_create"] = new(McpScopes.EmailWrite),
+        ["messages_label_update"] = new(McpScopes.EmailWrite),
+        ["messages_label_delete"] = new(McpScopes.EmailWrite),
+        ["messages_modify"] = new(McpScopes.EmailWrite),
+        ["messages_send"] = new(McpScopes.EmailSend) { Any = SendMessages },
+        ["messages_reply"] = new(McpScopes.EmailSend) { Any = SendMessages },
+        ["messages_forward"] = new(McpScopes.EmailSend),
+        ["messages_trash"] = new(McpScopes.EmailSend),
+        // Text messages stay out of the tools that cover several areas.
         ["today_context"] = new(McpScopes.PlanningRead) { Any = OverviewScopes },
         ["search_all"] = new(McpScopes.PlanningRead) { Any = OverviewScopes },
         ["changes_since"] = new(McpScopes.PlanningRead) { Any = [.. OverviewScopes, McpScopes.ActivityRead] },
@@ -184,12 +191,14 @@ public static class McpAccess
             : throw ApiErrorException.Denied;
     }
 
-    public static ClaimsPrincipal Acting(string type, Guid userId, string agent) =>
+    // The scopes go along, so that a step that only knows an ID can check what the assistant may do with its record.
+    public static ClaimsPrincipal Acting(string type, Guid userId, string agent, params string[] scopes) =>
         new(
             new ClaimsIdentity(
                 [
                     new Claim(RequestUser.Claim, userId.ToString("D")),
                     new Claim(RequestUser.AgentClaim, agent),
+                    .. scopes.Select(scope => new Claim(RequestUser.ScopeClaim, scope)),
                 ],
                 type
             )
@@ -199,12 +208,12 @@ public static class McpAccess
     {
         var principal = await Authenticate(request, ct);
         // Everything after this point, including the activity a rejection records, acts for the connection's user.
-        request.HttpContext.User = Acting("Mcp", principal.UserId, principal.ClientName);
+        request.HttpContext.User = Acting("Mcp", principal.UserId, principal.ClientName, principal.Scopes);
         request.HttpContext.Items[typeof(McpPrincipal)] = principal;
         var scopes = principal.Scopes;
         // Authenticate before raising the bound. The tool named in the body must then fit its own bound.
         var limit =
-            scopes.Contains(McpScopes.MailSend) || scopes.Contains(McpScopes.MailWrite) ? MaxMailBody
+            scopes.Contains(McpScopes.EmailSend) || scopes.Contains(McpScopes.EmailWrite) ? MaxMailBody
             : scopes.Contains(McpScopes.MemoryWrite) || scopes.Contains(McpScopes.PlanningWrite)
                 ? MaxBatchBody
             : MaxBody;
@@ -258,8 +267,8 @@ public static class McpAccess
                     or "events_batch_delete"
                     or "questions_batch_create"
                     or "questions_batch_update" => MaxBatchBody,
-                    _ when MailUploads.Contains(action) => scopes.Contains(McpScopes.MailSend)
-                    || scopes.Contains(McpScopes.MailWrite)
+                    _ when MailUploads.Contains(action) => scopes.Contains(McpScopes.EmailSend)
+                    || scopes.Contains(McpScopes.EmailWrite)
                         ? MaxMailBody
                         : MaxBody,
                     _ => MaxBody,
@@ -290,7 +299,12 @@ public static class McpAccess
         var service = request.HttpContext.RequestServices.GetRequiredService<IActivityService>();
         if (!tool.Permits(scopes))
         {
-            await Reject(service, action, ApiErrorException.MissingScope(tool.Scope), ct);
+            await Reject(
+                service,
+                action,
+                ApiErrorException.MissingScope(string.Join(" or ", tool.Any ?? [tool.Scope])),
+                ct
+            );
         }
 
         var args = parameters.TryGetProperty("arguments", out var sent) ? sent : Nothing;
@@ -306,10 +320,10 @@ public static class McpAccess
 
         var key = Text(args, "idempotencyKey");
         var detail = Text(args, "detail");
-        // mail:send and sms:send act as the user towards other people, so they need a reason as every change does.
+        // Sending acts as the user towards other people, so it needs a reason as every change does.
         var required =
             tool.Scope.EndsWith(":write", StringComparison.Ordinal)
-            || tool.Scope is McpScopes.MailSend or McpScopes.SmsSend;
+            || tool.Scope.EndsWith(":send", StringComparison.Ordinal);
         // The tool answers with what is wrong instead of failing the request, so the assistant can correct it and retry.
         var rejected =
             (required || Sent(args, "detail")) && !ActivityDetail.Valid(detail)
@@ -333,7 +347,7 @@ public static class McpAccess
         {
             Rejected = rejected,
             Key = rejected == null ? key : null,
-            Hash = rejected == null && key != null ? Digest(args) : null,
+            Hash = rejected == null && key != null ? Digest(args, Shown(action, scopes)) : null,
             Principal = principal,
             NeedsMemory = NeedsMemory(tool, principal),
         };
@@ -351,14 +365,23 @@ public static class McpAccess
             .Value.ToolCollection![name]
             .ProtocolTool.InputSchema;
 
+    // What a message tool returns depends on what the assistant may read, so the permissions belong to the request. The
+    // stored answer of a call with other permissions is never given to this one.
+    private static string[] Shown(string action, string[] scopes) =>
+        action.StartsWith("messages_", StringComparison.Ordinal) ? scopes : [];
+
     // The same request in any property order gives the same digest. Detail and the key itself are not part of it.
-    internal static string Digest(JsonElement args)
+    private static string Digest(JsonElement args, string[] scopes)
     {
         using var hash = SHA256.Create();
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer))
         {
             Canonical(writer, args, root: true);
+        }
+        foreach (var scope in scopes.Order(StringComparer.Ordinal))
+        {
+            buffer.Write(Encoding.UTF8.GetBytes("\n" + scope));
         }
         return Convert.ToHexStringLower(hash.ComputeHash(buffer.ToArray()));
     }

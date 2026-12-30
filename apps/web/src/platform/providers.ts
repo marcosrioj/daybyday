@@ -32,13 +32,6 @@ const smsProviders = new Map([
 export const smsProvider = "Twilio";
 export const smsProviderName = (provider: string) => smsProviders.get(provider) ?? provider;
 
-// A message in the provider's own mail page, or null when it has none that opens one message.
-export function mailLink(provider: string | null, account: string | null, messageId: string) {
-  if (provider !== "google") return null;
-  const user = account ? "?authuser=" + encodeURIComponent(account) : "";
-  return `https://mail.google.com/mail/${user}#all/${encodeURIComponent(messageId)}`;
-}
-
 const outcomes = {
   signin: ["failed", "full", "limited", "unavailable"],
   integration: ["connected", "failed", "in-use"],

@@ -6,10 +6,9 @@
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <ProjectReference Include="../DayByDay.Planning.Business.Overview/DayByDay.Planning.Business.Overview.csproj" />
     <ProjectReference Include="../DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
-    <ProjectReference Include="../DayByDay.Mail.Business.Message/DayByDay.Mail.Business.Message.csproj" />
     <ProjectReference Include="../DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
     <ProjectReference Include="../DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Domain/DayByDay.Security.Common.Domain.csproj" />
-    <ProjectReference Include="../DayByDay.Sms.Business.Message/DayByDay.Sms.Business.Message.csproj" />
+    <ProjectReference Include="../DayByDay.Messages.Business.Conversation/DayByDay.Messages.Business.Conversation.csproj" />
   </ItemGroup>
 </Project>

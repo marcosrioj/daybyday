@@ -2,7 +2,7 @@ import {
   DatabaseBackup,
   KeyRound,
   LockKeyhole,
-  Mail,
+  MessagesSquare,
   Plug,
   ShieldCheck,
   SlidersHorizontal,
@@ -17,15 +17,14 @@ import { ThemePicker } from "../../shared/ui/theme-picker";
 import { BackupSettings } from "./backups";
 import { EncryptionSettings } from "./encryption";
 import { IntegrationSettings } from "./integrations";
-import { MailSettings } from "./mail";
+import { MessageSettings } from "./message-settings";
 import { McpSettings } from "./mcp";
 import { PrivacySettings } from "./privacy";
-import { SmsSettings } from "../sms/sms-settings";
 
 // Every user has the same settings. Running the installation lives in Admin.
 const tabs = [
   ["integrations", "Integrations", Plug],
-  ["mail", "Mail", Mail],
+  ["messages", "Messages", MessagesSquare],
   ["mcp", "MCP access", KeyRound],
   ["encryption", "Encryption", LockKeyhole],
   ["backups", "Backups", DatabaseBackup],
@@ -42,7 +41,7 @@ export function Settings({
 }) {
   const {
     page,
-    path: [tab, section],
+    path: [tab],
     navigate,
   } = useRoute();
   const current = tabs.find(([id]) => id === tab)?.[0] ?? tabs[0][0];
@@ -65,13 +64,8 @@ export function Settings({
         </button>
       ))}
     >
-      {current === "integrations" &&
-        (section === "sms" ? (
-          <SmsSettings />
-        ) : (
-          <IntegrationSettings outcome={outcome} dismiss={dismiss} />
-        ))}
-      {current === "mail" && <MailSettings />}
+      {current === "integrations" && <IntegrationSettings outcome={outcome} dismiss={dismiss} />}
+      {current === "messages" && <MessageSettings />}
       {current === "mcp" && <McpSettings />}
       {current === "encryption" && <EncryptionSettings />}
       {current === "backups" && <BackupSettings />}

@@ -219,25 +219,33 @@ export function State({
   pending,
   error,
   retry,
+  keep,
   children,
 }: PropsWithChildren<{
   pending: boolean;
   error: boolean;
   retry: () => unknown;
+  // What was loaded before stays when only a refresh failed, because somebody may be writing in it.
+  keep?: boolean;
 }>) {
-  if (error)
-    return (
-      <div role="alert" className="state-card">
-        <CircleAlert aria-hidden />
-        <h3>Could not refresh.</h3>
-        <button onClick={retry}>
-          <RefreshCw />
-          Retry
-        </button>
-      </div>
-    );
+  const failed = error && (
+    <div role="alert" className="state-card">
+      <CircleAlert aria-hidden />
+      <h3>Could not refresh.</h3>
+      <button onClick={retry}>
+        <RefreshCw />
+        Retry
+      </button>
+    </div>
+  );
+  if (failed && !keep) return failed;
   if (pending) return <Skeleton />;
-  return children;
+  return (
+    <>
+      {failed}
+      {children}
+    </>
+  );
 }
 // Each outcome has an icon, a word and a colour, so none depends on colour alone.
 export const statuses = new Map<string, readonly [string, LucideIcon]>([

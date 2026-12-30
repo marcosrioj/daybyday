@@ -57,6 +57,20 @@
           "Microsoft.IdentityModel.Logging": "8.25.0"
         }
       },
+      "Newtonsoft.Json": {
+        "type": "Transitive",
+        "resolved": "13.0.1",
+        "contentHash": "ppPFpBcvxdsfUonNcvITKqLl3bqxWbDCZIzDWHzjpdAHRFfZe0Dw9HmA0+za13IdyrgJwpkDTDA9fHaxOrt20A=="
+      },
+      "System.IdentityModel.Tokens.Jwt": {
+        "type": "Transitive",
+        "resolved": "8.3.1",
+        "contentHash": "SxdCv+SmnKOhUvryKvrpWJnkuVHj3hU8pUwj7R8zthi73TlBUlMyavon9qfuJsjnqY+L7jusp3Zo0fWFX6mwtw==",
+        "dependencies": {
+          "Microsoft.IdentityModel.JsonWebTokens": "8.3.1",
+          "Microsoft.IdentityModel.Tokens": "8.3.1"
+        }
+      },
       "System.IO.Hashing": {
         "type": "Transitive",
         "resolved": "11.0.0",
@@ -93,20 +107,6 @@
       "daybyday.common.infrastructure.telemetry": {
         "type": "Project"
       },
-      "daybyday.mail.business.message": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Assistant.Business.OpenAi": "[1.0.0, )",
-          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
-          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Models.Mail": "[1.0.0, )",
-          "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
-          "DayByDay.Security.Business.Session": "[1.0.0, )",
-          "MediatR": "[12.5.0, )",
-          "Microsoft.Bcl.Cryptography": "[11.0.1, )",
-          "Microsoft.IdentityModel.JsonWebTokens": "[8.25.0, )"
-        }
-      },
       "daybyday.memory.business.question": {
         "type": "Project",
         "dependencies": {
@@ -128,13 +128,40 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
+      "daybyday.messages.business.conversation": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Assistant.Business.OpenAi": "[1.0.0, )",
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
+          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
+          "DayByDay.Messages.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Models.Messages": "[1.0.0, )",
+          "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
+          "DayByDay.Security.Business.Session": "[1.0.0, )",
+          "MediatR": "[12.5.0, )",
+          "Microsoft.Bcl.Cryptography": "[11.0.1, )",
+          "Microsoft.IdentityModel.JsonWebTokens": "[8.25.0, )",
+          "Twilio": "[8.3.1, )"
+        }
+      },
+      "daybyday.messages.common.persistence": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
+          "DayByDay.Models.Messages": "[1.0.0, )",
+          "DayByDay.Security.Common.Domain": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
+        }
+      },
       "daybyday.models.assistant": {
         "type": "Project"
       },
-      "daybyday.models.mail": {
+      "daybyday.models.memory": {
         "type": "Project"
       },
-      "daybyday.models.memory": {
+      "daybyday.models.messages": {
         "type": "Project"
       },
       "daybyday.models.planning": {
@@ -260,6 +287,17 @@
           "Microsoft.EntityFrameworkCore": "[11.0.0, 12.0.0)",
           "Microsoft.EntityFrameworkCore.Relational": "[11.0.0, 12.0.0)",
           "Npgsql": "11.0.0"
+        }
+      },
+      "Twilio": {
+        "type": "CentralTransitive",
+        "requested": "[8.3.1, )",
+        "resolved": "8.3.1",
+        "contentHash": "lBSZ+/WAOEfA+y0ifhaQuXkPi2nc9I1ifL9YOhUabcwInGfnDY+Zx3oXueK0QcYWW2kpZBQlXYVwBLOo3JFLgQ==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens": "8.3.1",
+          "Newtonsoft.Json": "13.0.1",
+          "System.IdentityModel.Tokens.Jwt": "8.3.1"
         }
       }
     }

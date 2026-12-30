@@ -34,8 +34,7 @@ public sealed class MemorySchemaTests(PlanningDatabase database)
         await PlanningDatabase.MigrateFormerMemory(owner);
         await using var planning = PlanningDatabase.Context(owner);
         await planning.Database.MigrateAsync();
-        await using var sms = PlanningDatabase.SmsContext(owner);
-        await sms.Database.MigrateAsync();
+        await PlanningDatabase.MigrateFormerSms(owner);
         await using var security = PlanningDatabase.SecurityContext(owner);
         await security.Database.MigrateAsync();
         PlanningDatabase.AddUser(owner, User);

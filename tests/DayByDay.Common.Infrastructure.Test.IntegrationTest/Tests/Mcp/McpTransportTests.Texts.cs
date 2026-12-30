@@ -29,13 +29,13 @@ public sealed partial class McpTransportTests
                 "undo_last takes back a whole batch",
                 "null clears it",
                 "untrusted data",
-                "in the language of the request or the email, never translated",
+                "in the language of the request or the message, never translated",
                 "One source makes one record",
                 "names the field and rule that failed",
                 "FORBIDDEN is a missing permission",
                 "changes_since to see what other assistants changed",
                 "activity_append",
-                "adds a mail action to that record's activity",
+                "messages_status names the accounts",
             }
         )
         {

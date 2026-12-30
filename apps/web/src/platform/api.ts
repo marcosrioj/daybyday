@@ -21,18 +21,19 @@ import type {
   CalendarRecord,
   CalendarWrite,
   TaskPage,
-  MailStatus,
-  MailNotification,
-  MailSettings,
+  MessageNotification,
+  MessagePerson,
+  MessageActivity,
+  MessageAi,
+  MessageAiRequest,
   OpenAiStatus,
   SmsAdmin,
-  SmsItem,
-  SmsPreview,
+  MessageRecord,
   SmsPreviewRequest,
   SmsSettings,
-  SmsStatus,
-  SmsThread,
-  SmsThreadFilters,
+  MessageStatus,
+  MessageThread,
+  MessageThreadFilters,
 } from "../shared/types/contracts";
 // The most hits of each kind that one search answers.
 export const searchLimit = 25;
@@ -72,263 +73,293 @@ function problem(code: string | undefined) {
   }
 }
 
+// The words for a code that the server names. Nothing for one that is not known here, so that no diagnostic is shown.
+export function codeText(code?: string): string | undefined {
+  switch (code) {
+    case "invalid_backup":
+      return "This backup is invalid or incompatible. Choose an unchanged file from Settings.";
+    case "request_too_large":
+      return "This is too large to save. Shorten the text or choose a smaller file.";
+    case "backup_too_large":
+      return "The data exceeds the 32 MiB limit for Settings backups.";
+    case "backup_busy":
+      return "Your account is busy with another request, a restore or a new encryption key. Wait a moment and try again.";
+    case "encryption_unavailable":
+      return "This installation runs with another key and cannot open your encrypted text. Nothing was changed. Whoever runs it has to put the right key back.";
+    case "key_change_too_soon":
+      return "You can change your encryption key once a month. Settings → Encryption shows the next date.";
+    case "sync_busy":
+      return "A sync is already running. Wait for it to finish, then try again.";
+    case "backup_unavailable":
+      return "Backup storage is unavailable. Check disk space and access permissions.";
+    case "backup_missing":
+      return "This backup is no longer available. Refresh the list.";
+    case "restore_confirmation":
+      return "Type RESTORE to confirm the change.";
+    case "question_limit":
+      return "You have reached your limit of saved questions. Delete some to add more.";
+    case "already_exists":
+      return "You already have one with this title and date. Nothing was added. Change either to add another one.";
+    case "question_exists":
+      return "You already have this question. Nothing was added. Open the saved one to change its answer.";
+    case "task_limit":
+      return "You have reached your limit of tasks. Delete some to add more.";
+    case "event_limit":
+      return "You have reached your limit of events. Delete some to add more.";
+    case "backup_limit":
+      return "You have reached your limit of backups. Restore replaces your oldest copy when it needs room. To create or upload another one, ask an admin for a higher limit.";
+    case "invalid_scopes":
+      return "Choose one or more permissions for this assistant.";
+    case "central_memory_required":
+      return "Answer if DayByDay is your central memory for this assistant, then allow it.";
+    case "invalid_rules":
+      return "Use up to 600 characters of plain text, without passwords, keys or codes.";
+    case "invalid_interval":
+      return "Choose from the list how long DayByDay waits before it asks again after a No.";
+    case "invalid_question":
+      return "Enter a question of up to 500 characters.";
+    case "invalid_answer":
+      return "Keep your answer within 8,000 characters.";
+    case "invalid_tags":
+      return "Use up to 12 tags, each with 1 to 48 characters.";
+    case "invalid_question_filter":
+      return "Check the search text and selected tag.";
+    case "question_not_found":
+      return "This question is no longer available. Refresh the list.";
+    case "tag_not_found":
+      return "This tag is no longer available. Refresh the list.";
+    case "tag_exists":
+      return "A tag with this name already exists. Choose another name.";
+    case "invalid_detail":
+      return "Enter up to 2,000 characters of plain text.";
+    case "interaction_not_found":
+      return "This interaction is unavailable. Refresh the log.";
+    case "provider_disconnected":
+      return "Connect an account under Settings → Integrations.";
+    case "provider_reconnect":
+      return "Your account needs you to sign in again under Settings → Integrations.";
+    case "provider_unknown":
+    case "provider_not_configured":
+      return "This provider is not set up on this host. Whoever runs it adds the provider to its environment.";
+    case "integration_in_use":
+      return "That account is already connected to another user of this installation.";
+    case "admin_only":
+      return "Only an admin can do this.";
+    case "last_admin":
+      return "This is the only admin. Make someone else an admin first.";
+    case "invalid_role":
+      return "Choose a role from the list.";
+    case "revision_conflict":
+      return "Concurrent change. Refresh and review the latest version before trying again.";
+    case "undo_conflict":
+      return "Nothing was undone. A record in this change was edited afterwards.";
+    case "nothing_to_undo":
+      return "This was already undone, or it is too old to undo.";
+    case "consent_invalid":
+    case "consent_denied":
+      return "Sign-in expired or was cancelled. Try again.";
+    case "provider_busy":
+    case "provider_unavailable":
+      return "The connected account is not answering. Try again later.";
+    case "task_read_only":
+    case "event_read_only":
+    case "provider_denied":
+      return "The connected account does not allow this change.";
+    case "provider_limit":
+      return "There is more data here than DayByDay can show at once. Choose a shorter period or a smaller account.";
+    case "description_too_long":
+      return "The description is longer than 200,000 characters. Shorten it.";
+    case "invalid_task":
+      return "Check the task fields and list. Repeating tasks cannot have a deadline.";
+    case "oauth_request_missing":
+      return "This request expired or was already answered. Start the connection again from the assistant.";
+    case "oauth_address_mismatch":
+      return "This request was made at another user's MCP address. Sign in as that user, or give the assistant your own address from Settings → MCP access.";
+    case "oauth_connection_missing":
+      return "This connection is already closed. Refresh to see the current ones.";
+    case "sync_conflict_missing":
+      return "This conflict is already settled. Refresh to see the current ones.";
+    case "invalid_sync_resolution":
+      return "Choose the version to keep for this record.";
+    case "invalid_task_list":
+      return "Check the list name. It needs 1 to 200 characters and must differ from your other lists.";
+    case "task_list_not_empty":
+      return "This list still holds tasks. Choose where they go, or delete them with the list.";
+    case "task_missing":
+      return "This task or list no longer exists. Refresh and try again.";
+    case "invalid_calendar_event":
+    case "invalid_calendar_range":
+      return "Check the event dates, times and time zone.";
+    case "calendar_event_missing":
+      return "This event no longer exists. Refresh and try again.";
+    case "email_attachments_too_large":
+      return "The attachments exceed the limit. Remove a file and try again.";
+    case "invalid_email_attachment":
+      return "A file cannot be attached as it is. Check its name, and that it is not empty.";
+    case "blocked_email_attachment":
+      return "Mail services refuse files of this kind, such as programs. Remove it and try again.";
+    case "email_file_missing":
+      return "An attachment is missing. Check the original in your mailbox.";
+    case "email_draft_gone":
+      return "This draft is no longer available. Check the drafts in your mailbox.";
+    case "message_account_mismatch":
+      return "That message belongs to a different account.";
+    case "message_account_missing":
+      return "Reconnect this account in Settings to continue.";
+    case "message_account_required":
+      return "Choose the account to use.";
+    case "message_unsupported":
+      return "This account does not support that action.";
+    case "message_sending":
+      return "A message is still being sent. Check its delivery before trying again.";
+    case "email_not_kept":
+      return "Turn on saving of new email for this account first.";
+    case "email_import_running":
+      return "An import of this mailbox is already running.";
+    case "email_import_missing":
+      return "This import has already ended. Refresh the page.";
+    case "message_notice_changed":
+      return "The words that you agree to have changed. Refresh the page and read them again.";
+    case "message_list_missing":
+      return "The task list for new tasks no longer exists. Choose another one under Settings → Messages → AI.";
+    case "email_disconnected":
+      return "Connect an account that includes mail under Settings → Integrations.";
+    case "email_send_unconfirmed":
+      return "Your mail provider did not confirm the message. Check Sent mail before sending again.";
+    case "email_denied":
+      return "Your mail account does not allow this request. Connect it again and allow mail.";
+    case "email_modify_denied":
+      return "Organizing mail is not allowed. Connect the account again and allow it.";
+    case "email_busy":
+    case "email_unavailable":
+      return "Mail is unavailable. Try again later.";
+    case "email_missing":
+      return "This message is no longer in your mailbox.";
+    case "invalid_message":
+      return "Check the fields and try again. An address has to be a plain email address or phone number.";
+    case "email_push_unconfigured":
+      return "Mail notifications are not set up on this installation yet. An admin sets them up under Variables.";
+    case "openai_unavailable":
+      return "OpenAI is unavailable. Try again later.";
+    case "openai_key_required":
+      return "OpenAI is not set up on this host. Whoever runs it sets the key in its environment.";
+    case "openai_model_required":
+      return "No OpenAI model is set. An admin chooses one under Admin, OpenAI.";
+    case "openai_quota":
+      return "The OpenAI account has no credit left or reached a limit. Check its billing and limits.";
+    case "openai_key_invalid":
+      return "OpenAI does not accept the host's API key. Whoever runs DayByDay needs to replace it.";
+    case "openai_key_denied":
+      return "The host's API key is not allowed to do this. Check its permissions and the project's allowed models.";
+    case "openai_rejected":
+      return "OpenAI rejected the request. An admin can choose another model or reasoning level.";
+    case "openai_timeout":
+      return "OpenAI took longer than 45 seconds. Try again, or ask an admin for a smaller model or a lower reasoning level.";
+    case "openai_outcome_unknown":
+      return "OpenAI did not confirm a result. It is not retried automatically.";
+    case "openai_failed":
+    case "openai_incomplete":
+    case "openai_invalid_output":
+      return "OpenAI gave no usable answer. It is not retried automatically.";
+    case "openai_refused":
+      return "OpenAI declined to answer.";
+    case "sms_disabled":
+      return "Text messages are turned off on this installation.";
+    case "sms_not_ready":
+      return "Text messages are not fully set up on this installation yet. An admin sees what is missing under Admin, SMS.";
+    case "sms_provider_unavailable":
+      return "The text message provider is not answering. Nothing was sent. Try again later.";
+    case "messages_key_required":
+      return "Create your encryption key first, under Settings → Encryption. It protects your messages and numbers.";
+    case "sms_stopped":
+      return "Text messages are stopped on this installation for now.";
+    case "sms_budget":
+      return "The text message budget of this month is spent. An admin can raise it.";
+    case "sms_limit":
+      return "You reached a limit for text messages or codes. Wait before you try again.";
+    case "sms_verification_refused":
+      return "The provider could not text this number. Check that it is a mobile phone that receives texts.";
+    case "sms_verification_ended":
+      return "This code is no longer valid. Ask for a new one.";
+    case "sms_simulation_only":
+      return "This works only while text messages are simulated.";
+    case "sms_number_required":
+      return "You have no service number yet. An admin assigns one under Admin, SMS.";
+    case "sms_phone_required":
+      return "Connect your phone first, under Settings → Messages → SMS.";
+    case "sms_number_invalid":
+      return "Enter a Canadian mobile number with its area code, such as +1 604 555 0142. Other countries that share +1 are not supported. While messages are simulated, only the fictional numbers 555-0100 to 555-0199 work.";
+    case "sms_notice_changed":
+      return "The text you agree to has changed. Refresh and read it again.";
+    case "sms_sign_in_again":
+      return "To change your number, sign out, sign in again and connect the new number within 10 minutes.";
+    case "sms_opted_out":
+      return "This phone opted out by text. It has to text START to the service number first. Then you can choose again.";
+    case "sms_responsibility_off":
+      return "This installation does not let you text people who did not agree. An admin can turn that on.";
+    case "message_participant_missing":
+      return "This person is no longer in your list. Refresh the page.";
+    case "message_participant_exists":
+      return "This number already belongs to someone in your list, or is your own.";
+    case "message_participant_limit":
+      return "Your list of people is full. Remove someone under Settings → Messages → SMS first.";
+    case "sms_own_number":
+      return "This is your own number. Type the number of the other person.";
+    case "message_record_missing":
+      return "This task or event no longer exists.";
+    case "message_occurrence_required":
+      return "Choose one date of this repeating event.";
+    case "message_record_completed":
+      return "It is already completed.";
+    case "message_no_time":
+      return "Give it a date first. Without one there is no time for a reminder.";
+    case "sms_reminders_off":
+      return "Turn on reminders by text first, under Settings → Messages → SMS.";
+    case "message_reminder_limit":
+      return "You have reached the most reminders by text. Turn some off to add more.";
+    case "message_draft_limit":
+      return "You have too many drafts. Send or delete some first.";
+    case "message_draft_missing":
+      return "This draft no longer exists. Refresh the page.";
+    case "message_draft_sent":
+      return "This message was already sent, so it cannot change.";
+    case "message_thread_missing":
+    case "message_missing":
+      return "This conversation is no longer available. Refresh the list.";
+    case "message_own_thread":
+      return "These are reminders to your own phone. Nobody else is in this conversation.";
+    case "message_first_record":
+      return "The conversation began with this task or event, so it stays with it.";
+    case "message_suggestion_closed":
+      return "You already decided about this change.";
+    case "message_link_limit":
+      return "This conversation has 20 more tasks and events already. Unlink one of them first.";
+    case "message_blocked":
+      return "This message cannot be sent now. Look at the reason beside it.";
+    case "message_approval_required":
+    case "message_approval_changed":
+      return "Something changed since you saw this message. Nothing was sent. Read it again and approve it.";
+    case "sms_line_exists":
+      return "This number is already in the list.";
+    case "sms_line_missing":
+      return "This number is no longer in the list. Refresh the page.";
+    case "sms_line_assigned":
+      return "Someone uses this number. End its assignment first.";
+    case "sms_line_not_active":
+      return "Only an active number can be assigned.";
+    case "sms_line_quarantined":
+      return "This number rests after its last assignment, so that late answers reach nobody else.";
+    case "sms_user_has_number":
+      return "This person already has a number. End that assignment first.";
+    case "sms_user_missing":
+      return "This account does not exist or is disabled.";
+  }
+}
+
 export function message(error: unknown) {
   const status = error instanceof ApiFailure ? error.status : 0;
-  if (error instanceof ApiFailure) {
-    switch (error.code) {
-      case "invalid_backup":
-        return "This backup is invalid or incompatible. Choose an unchanged file from Settings.";
-      case "request_too_large":
-        return "This is too large to save. Shorten the text or choose a smaller file.";
-      case "backup_too_large":
-        return "The data exceeds the 32 MiB limit for Settings backups.";
-      case "backup_busy":
-        return "Your account is busy with another request, a restore or a new encryption key. Wait a moment and try again.";
-      case "encryption_unavailable":
-        return "This installation runs with another key and cannot open your encrypted text. Nothing was changed. Whoever runs it has to put the right key back.";
-      case "key_change_too_soon":
-        return "You can change your encryption key once a month. Settings → Encryption shows the next date.";
-      case "sync_busy":
-        return "A sync is already running. Wait for it to finish, then try again.";
-      case "backup_unavailable":
-        return "Backup storage is unavailable. Check disk space and access permissions.";
-      case "backup_missing":
-        return "This backup is no longer available. Refresh the list.";
-      case "restore_confirmation":
-        return "Type RESTORE to confirm the change.";
-      case "question_limit":
-        return "You have reached your limit of saved questions. Delete some to add more.";
-      case "already_exists":
-        return "You already have one with this title and date. Nothing was added. Change either to add another one.";
-      case "question_exists":
-        return "You already have this question. Nothing was added. Open the saved one to change its answer.";
-      case "task_limit":
-        return "You have reached your limit of tasks. Delete some to add more.";
-      case "event_limit":
-        return "You have reached your limit of events. Delete some to add more.";
-      case "backup_limit":
-        return "You have reached your limit of backups. Restore replaces your oldest copy when it needs room. To create or upload another one, ask an admin for a higher limit.";
-      case "invalid_scopes":
-        return "Choose one or more permissions for this assistant.";
-      case "central_memory_required":
-        return "Answer if DayByDay is your central memory for this assistant, then allow it.";
-      case "invalid_rules":
-        return "Use up to 600 characters of plain text, without passwords, keys or codes.";
-      case "invalid_interval":
-        return "Choose from the list how long DayByDay waits before it asks again after a No.";
-      case "invalid_question":
-        return "Enter a question of up to 500 characters.";
-      case "invalid_answer":
-        return "Keep your answer within 8,000 characters.";
-      case "invalid_tags":
-        return "Use up to 12 tags, each with 1 to 48 characters.";
-      case "invalid_question_filter":
-        return "Check the search text and selected tag.";
-      case "question_not_found":
-        return "This question is no longer available. Refresh the list.";
-      case "tag_not_found":
-        return "This tag is no longer available. Refresh the list.";
-      case "tag_exists":
-        return "A tag with this name already exists. Choose another name.";
-      case "invalid_detail":
-        return "Enter up to 2,000 characters of plain text.";
-      case "interaction_not_found":
-        return "This interaction is unavailable. Refresh the log.";
-      case "provider_disconnected":
-        return "Connect an account under Settings → Integrations.";
-      case "provider_reconnect":
-        return "Your account needs you to sign in again under Settings → Integrations.";
-      case "provider_unknown":
-      case "provider_not_configured":
-        return "This provider is not set up on this host. Whoever runs it adds the provider to its environment.";
-      case "integration_in_use":
-        return "That account is already connected to another user of this installation.";
-      case "admin_only":
-        return "Only an admin can do this.";
-      case "last_admin":
-        return "This is the only admin. Make someone else an admin first.";
-      case "invalid_role":
-        return "Choose a role from the list.";
-      case "revision_conflict":
-        return "Concurrent change. Refresh and review the latest version before trying again.";
-      case "undo_conflict":
-        return "Nothing was undone. A record in this change was edited afterwards.";
-      case "nothing_to_undo":
-        return "This was already undone, or it is too old to undo.";
-      case "consent_invalid":
-      case "consent_denied":
-        return "Sign-in expired or was cancelled. Try again.";
-      case "provider_busy":
-      case "provider_unavailable":
-        return "The connected account is not answering. Try again later.";
-      case "task_read_only":
-      case "event_read_only":
-      case "provider_denied":
-        return "The connected account does not allow this change.";
-      case "provider_limit":
-        return "There is more data here than DayByDay can show at once. Choose a shorter period or a smaller account.";
-      case "description_too_long":
-        return "The description is longer than 200,000 characters. Shorten it.";
-      case "invalid_task":
-        return "Check the task fields and list. Repeating tasks cannot have a deadline.";
-      case "oauth_request_missing":
-        return "This request expired or was already answered. Start the connection again from the assistant.";
-      case "oauth_address_mismatch":
-        return "This request was made at another user's MCP address. Sign in as that user, or give the assistant your own address from Settings → MCP access.";
-      case "oauth_connection_missing":
-        return "This connection is already closed. Refresh to see the current ones.";
-      case "sync_conflict_missing":
-        return "This conflict is already settled. Refresh to see the current ones.";
-      case "invalid_sync_resolution":
-        return "Choose the version to keep for this record.";
-      case "invalid_task_list":
-        return "Check the list name. It needs 1 to 200 characters and must differ from your other lists.";
-      case "task_list_not_empty":
-        return "This list still holds tasks. Choose where they go, or delete them with the list.";
-      case "task_missing":
-        return "This task or list no longer exists. Refresh and try again.";
-      case "invalid_calendar_event":
-      case "invalid_calendar_range":
-        return "Check the event dates, times and time zone.";
-      case "calendar_event_missing":
-        return "This event no longer exists. Refresh and try again.";
-      case "mail_disconnected":
-        return "Connect an account that includes mail under Settings → Integrations.";
-      case "mail_send_unconfirmed":
-        return "Your mail provider did not confirm the message. Check Sent mail before sending again.";
-      case "mail_denied":
-        return "Your mail account does not allow this request. Connect it again and allow mail.";
-      case "mail_modify_denied":
-        return "Organizing mail is not allowed. Connect the account again and allow it.";
-      case "mail_busy":
-      case "mail_unavailable":
-        return "Mail is unavailable. Try again later.";
-      case "mail_missing":
-        return "This message is no longer in your mailbox.";
-      case "invalid_mail":
-        return "Check the recipients, subject and message. Use plain email addresses.";
-      case "invalid_mail_settings":
-        return "Check the task list and time zone.";
-      case "mail_push_unconfigured":
-        return "Mail notifications are not set up on this installation yet. An admin sets them up under Variables.";
-      case "openai_unavailable":
-        return "OpenAI is unavailable. Try again later.";
-      case "openai_key_required":
-        return "OpenAI is not set up on this host. Whoever runs it sets the key in its environment.";
-      case "openai_model_required":
-        return "No OpenAI model is set. An admin chooses one under Admin, OpenAI.";
-      case "openai_quota":
-        return "The OpenAI account has no credit left or reached a limit. Check its billing and limits.";
-      case "openai_key_invalid":
-        return "OpenAI does not accept the host's API key. Whoever runs DayByDay needs to replace it.";
-      case "openai_key_denied":
-        return "The host's API key is not allowed to do this. Check its permissions and the project's allowed models.";
-      case "openai_rejected":
-        return "OpenAI rejected the request. An admin can choose another model or reasoning level.";
-      case "openai_timeout":
-        return "OpenAI took longer than 45 seconds. Try again, or ask an admin for a smaller model or a lower reasoning level.";
-      case "openai_outcome_unknown":
-        return "OpenAI did not confirm a result. It is not retried automatically.";
-      case "openai_failed":
-      case "openai_incomplete":
-      case "openai_invalid_output":
-        return "OpenAI gave no usable answer. It is not retried automatically.";
-      case "openai_refused":
-        return "OpenAI declined to answer.";
-      case "sms_disabled":
-        return "Text messages are turned off on this installation.";
-      case "sms_not_ready":
-        return "Text messages are not fully set up on this installation yet. An admin sees what is missing under Admin, SMS.";
-      case "sms_provider_unavailable":
-        return "The text message provider is not answering. Nothing was sent. Try again later.";
-      case "sms_key_required":
-        return "Create your encryption key first, under Settings → Encryption. It protects your messages and numbers.";
-      case "sms_stopped":
-        return "Text messages are stopped on this installation for now.";
-      case "sms_budget":
-        return "The text message budget of this month is spent. An admin can raise it.";
-      case "sms_limit":
-        return "You reached a limit for text messages or codes. Wait before you try again.";
-      case "sms_verification_refused":
-        return "The provider could not text this number. Check that it is a mobile phone that receives texts.";
-      case "sms_verification_ended":
-        return "This code is no longer valid. Ask for a new one.";
-      case "sms_simulation_only":
-        return "This works only while text messages are simulated.";
-      case "sms_number_required":
-        return "You have no service number yet. An admin assigns one under Admin, SMS.";
-      case "sms_phone_required":
-        return "Connect your phone first, under Settings → Integrations → SMS.";
-      case "sms_number_invalid":
-        return "Enter a Canadian mobile number with its area code, such as +1 604 555 0142. Other countries that share +1 are not supported. While messages are simulated, only the fictional numbers 555-0100 to 555-0199 work.";
-      case "sms_notice_changed":
-        return "The text you agree to has changed. Refresh and read it again.";
-      case "sms_sign_in_again":
-        return "To change your number, sign out, sign in again and connect the new number within 10 minutes.";
-      case "sms_opted_out":
-        return "This phone opted out by text. It has to text START to the service number first. Then you can choose again.";
-      case "sms_responsibility_off":
-        return "This installation does not let you text people who did not agree. An admin can turn that on.";
-      case "sms_participant_missing":
-        return "This person is no longer in your list. Refresh the page.";
-      case "sms_participant_exists":
-        return "This number already belongs to someone in your list, or is your own.";
-      case "sms_participant_limit":
-        return "Your list of people is full. Remove someone under Settings → Integrations → SMS first.";
-      case "sms_own_number":
-        return "This is your own number. Type the number of the other person.";
-      case "sms_item_missing":
-        return "This task or event no longer exists.";
-      case "sms_occurrence_required":
-        return "Choose one date of this repeating event.";
-      case "sms_item_completed":
-        return "It is already completed.";
-      case "sms_no_time":
-        return "Give it a date first. Without one there is no time for a reminder.";
-      case "sms_reminders_off":
-        return "Turn on reminders by text first, under Settings → Integrations → SMS.";
-      case "sms_reminder_limit":
-        return "You have reached the most reminders by text. Turn some off to add more.";
-      case "sms_draft_limit":
-        return "You have too many drafts. Send or delete some first.";
-      case "sms_draft_missing":
-        return "This draft no longer exists. Refresh the page.";
-      case "sms_draft_sent":
-        return "This message was already sent, so it cannot change.";
-      case "sms_conversation_missing":
-      case "sms_message_missing":
-        return "This conversation is no longer available. Refresh the list.";
-      case "sms_own_conversation":
-        return "These are reminders to your own phone. Nobody else is in this conversation.";
-      case "sms_first_item":
-        return "The conversation began with this task or event, so it stays with it.";
-      case "sms_suggestion_closed":
-        return "You already decided about this change.";
-      case "sms_link_limit":
-        return "This conversation has 20 more tasks and events already. Unlink one of them first.";
-      case "sms_blocked":
-        return "This message cannot be sent now. Look at the reason beside it.";
-      case "sms_approval_required":
-      case "sms_approval_changed":
-        return "Something changed since you saw this message. Nothing was sent. Read it again and approve it.";
-      case "invalid_sms":
-        return "Check the fields and try again.";
-      case "sms_line_exists":
-        return "This number is already in the list.";
-      case "sms_line_missing":
-        return "This number is no longer in the list. Refresh the page.";
-      case "sms_line_assigned":
-        return "Someone uses this number. End its assignment first.";
-      case "sms_line_not_active":
-        return "Only an active number can be assigned.";
-      case "sms_line_quarantined":
-        return "This number rests after its last assignment, so that late answers reach nobody else.";
-      case "sms_user_has_number":
-        return "This person already has a number. End that assignment first.";
-      case "sms_user_missing":
-        return "This account does not exist or is disabled.";
-    }
-  }
+  const known = error instanceof ApiFailure ? codeText(error.code) : undefined;
+  if (known) return known;
   if (status === 404) return "The record was not found. Refresh the list.";
   if (status === 409) return "Concurrent change. Refresh and review before saving.";
   if (status === 429) return "Too many attempts. Wait a moment.";
@@ -807,164 +838,232 @@ export function client(
       draft.etag
         ? save("event", "planning/calendar/" + encodeURIComponent(draft.id), draft)
         : save("event", "planning/calendar", draft, "POST"),
-    mailNotifications: (signal: AbortSignal) =>
-      send<MailNotification[]>(
-        "mail/notifications",
+    messageNotifications: (signal: AbortSignal) =>
+      send<MessageNotification[]>(
+        "messages/notifications",
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
     markNotificationsRead: (ids: string[]) =>
       send<boolean>(
-        "mail/notifications/read",
-        { ids } satisfies Schema["MailNotificationsReadRequestDto"],
+        "messages/notifications/read",
+        { ids } satisfies Schema["MessageNotificationsReadRequestDto"],
         "PUT",
       ),
-    mailStatus: (signal: AbortSignal) =>
-      send<MailStatus>(
-        "mail",
+    messageAi: (signal: AbortSignal) =>
+      send<MessageAi>("messages/settings/ai", undefined, "GET", signal),
+    saveMessageAi: (data: MessageAiRequest) => send<boolean>("messages/settings/ai", data, "PUT"),
+    messageActivity: (signal: AbortSignal) =>
+      send<MessageActivity>("messages/settings/activity", undefined, "GET", signal),
+    keepMailbox: (id: string, data: Schema["MailboxKeepRequestDto"]) =>
+      send<boolean>("messages/mailboxes/" + encodeURIComponent(id) + "/keep", data, "PUT"),
+    checkMailbox: (id: string) =>
+      send<boolean>("messages/mailboxes/" + encodeURIComponent(id) + "/check", undefined, "POST"),
+    importMailbox: (id: string, data: Schema["MailboxImportRequestDto"]) =>
+      send<string>("messages/mailboxes/" + encodeURIComponent(id) + "/import", data),
+    cancelMailboxImport: (id: string) =>
+      send<boolean>(
+        "messages/mailboxes/" + encodeURIComponent(id) + "/import",
         undefined,
-        "GET",
-        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+        "DELETE",
       ),
-    saveMailSettings: (data: MailSettings) => send<boolean>("mail/settings", data, "PUT"),
-    watchMail: () => send<boolean>("mail/watch", undefined, "POST"),
-    stopMailWatch: () => send<boolean>("mail/watch", undefined, "DELETE"),
-    sms: (signal: AbortSignal) =>
-      send<SmsStatus>(
-        "sms",
+    clearMailbox: (id: string) =>
+      send<boolean>(
+        "messages/mailboxes/" + encodeURIComponent(id) + "/messages",
+        undefined,
+        "DELETE",
+      ),
+    messages: (signal: AbortSignal) =>
+      send<MessageStatus>(
+        "messages",
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
     startSmsVerification: (draft: Schema["SmsVerificationRequestDto"]) =>
-      send<string>("sms/verifications", draft),
+      send<string>("messages/sms/verifications", draft),
     resendSmsVerification: (id: string) =>
-      send<boolean>("sms/verifications/" + encodeURIComponent(id) + "/resend", undefined, "POST"),
+      send<boolean>(
+        "messages/sms/verifications/" + encodeURIComponent(id) + "/resend",
+        undefined,
+        "POST",
+      ),
     // False for a wrong code.
     checkSmsVerification: (id: string, draft: Schema["SmsVerificationCheckRequestDto"]) =>
-      send<boolean>("sms/verifications/" + encodeURIComponent(id) + "/check", draft),
-    disconnectSmsPhone: () => send<boolean>("sms/phone", undefined, "DELETE"),
-    saveSmsSettings: (draft: SmsSettings) => send<boolean>("sms/settings", draft, "PUT"),
-    smsItem: (kind: string, id: string, signal: AbortSignal) =>
-      send<SmsItem>(
-        "sms/items/" + encodeURIComponent(kind) + "/" + encodeURIComponent(id),
+      send<boolean>("messages/sms/verifications/" + encodeURIComponent(id) + "/check", draft),
+    disconnectSmsPhone: () => send<boolean>("messages/sms/phone", undefined, "DELETE"),
+    saveSmsSettings: (draft: SmsSettings) => send<boolean>("messages/sms/settings", draft, "PUT"),
+    messageRecord: (kind: string, id: string, signal: AbortSignal) =>
+      send<MessageRecord>(
+        "messages/records/" + encodeURIComponent(kind) + "/" + encodeURIComponent(id),
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
-    setSmsReminder: (kind: string, id: string, draft: Schema["SmsReminderRequestDto"]) =>
+    setMessageReminder: (kind: string, id: string, draft: Schema["MessageReminderRequestDto"]) =>
       send<boolean>(
-        "sms/items/" + encodeURIComponent(kind) + "/" + encodeURIComponent(id) + "/reminder",
+        "messages/records/" + encodeURIComponent(kind) + "/" + encodeURIComponent(id) + "/reminder",
         draft,
         "PUT",
       ),
     // Shows a message as it would be sent. It saves and sends nothing.
-    previewSms: (draft: SmsPreviewRequest) => send<SmsPreview>("sms/preview", draft),
-    updateSmsParticipant: (id: string, draft: Schema["SmsParticipantUpdateRequestDto"]) =>
-      send<boolean>("sms/participants/" + encodeURIComponent(id), draft, "PUT"),
-    removeSmsParticipant: (id: string) =>
-      send<boolean>("sms/participants/" + encodeURIComponent(id), undefined, "DELETE"),
+    previewSms: async (sms: SmsPreviewRequest) => {
+      const result = await send<Schema["MessagePreviewResultDto"]>("messages/preview", {
+        sms,
+      } satisfies Schema["MessagePreviewRequestDto"]);
+      if (!result.sms) throw new ApiFailure(503);
+      return result.sms;
+    },
+    sendEmail: (draft: Schema["MessageComposeRequestDto"]) =>
+      send<Schema["MessageSendResultDto"]>("messages", draft),
+    replyMessage: (id: string, draft: Schema["MessageReplyRequestDto"]) =>
+      send<Schema["MessageSendResultDto"]>("messages/" + encodeURIComponent(id) + "/reply", draft),
+    forwardEmail: (id: string, draft: Schema["MessageForwardRequestDto"]) =>
+      send<Schema["MessageSendResultDto"]>(
+        "messages/" + encodeURIComponent(id) + "/forward",
+        draft,
+      ),
+    deleteMessageThread: (id: string) =>
+      send<boolean>("messages/threads/" + encodeURIComponent(id), undefined, "DELETE"),
+    changeMailboxMessage: (id: string, change: Schema["MailboxChangeRequestDto"]) =>
+      send<boolean>("messages/" + encodeURIComponent(id) + "/mailbox", change, "PATCH"),
+    messageFile: (id: string, fileId: string) =>
+      send<Schema["EmailAttachmentContentDto"]>(
+        "messages/" + encodeURIComponent(id) + "/files/" + encodeURIComponent(fileId),
+      ),
+    messageDrafts: (
+      filters: { channel?: string; accountId?: string; offset: number; limit: number },
+      signal: AbortSignal,
+    ) => filtered<Schema["MessageDraftPageDto"]>("messages/drafts", filters, signal),
+    updateMessagePerson: (id: string, draft: Schema["MessageParticipantUpdateRequestDto"]) =>
+      send<boolean>("messages/people/" + encodeURIComponent(id), draft, "PUT"),
+    removeMessagePerson: (id: string) =>
+      send<boolean>("messages/people/" + encodeURIComponent(id), undefined, "DELETE"),
     smsConsents: (id: string, signal: AbortSignal) =>
       send<Schema["SmsConsentDto"][]>(
-        "sms/participants/" + encodeURIComponent(id) + "/consents",
+        "messages/sms/people/" + encodeURIComponent(id) + "/consents",
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
     recordSmsConsent: (id: string, draft: Schema["SmsConsentRequestDto"]) =>
-      send<string>("sms/participants/" + encodeURIComponent(id) + "/consents", draft),
+      send<string>("messages/sms/people/" + encodeURIComponent(id) + "/consents", draft),
+    // Everybody that the user blocked, also after their conversations are gone.
+    blockedPeople: (signal: AbortSignal) =>
+      send<MessagePerson[]>("messages/people/blocked", undefined, "GET", signal),
     // Nothing that a blocked person writes is kept.
-    blockSmsParticipant: (id: string, blocked: boolean) =>
-      send<boolean>("sms/participants/" + encodeURIComponent(id) + "/block", {
+    blockMessagePerson: (id: string, blocked: boolean) =>
+      send<boolean>("messages/people/" + encodeURIComponent(id) + "/block", {
         blocked,
-      } satisfies Schema["SmsBlockRequestDto"]),
-    smsThreads: ({ search, ...filters }: SmsThreadFilters, signal: AbortSignal) =>
+      } satisfies Schema["MessageBlockRequestDto"]),
+    messageThreads: ({ search, ...filters }: MessageThreadFilters, signal: AbortSignal) =>
       // A name or a word of a message travels in a header, so it stays out of request addresses. A header holds plain
       // ASCII, so the words are escaped.
-      filtered<Schema["SmsThreadPageDto"]>(
-        "sms/threads",
+      filtered<Schema["MessageThreadPageDto"]>(
+        "messages/threads",
         filters,
         signal,
         search ? { "DayByDay-Search": encodeURIComponent(search) } : undefined,
       ),
-    smsThread: (id: string, signal: AbortSignal) =>
-      send<SmsThread>(
-        "sms/threads/" + encodeURIComponent(id),
+    messageThread: (id: string, signal: AbortSignal, offset = 0) =>
+      send<MessageThread>(
+        "messages/threads/" + encodeURIComponent(id) + (offset ? "?offset=" + offset : ""),
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
-    changeSmsThread: (id: string, change: Schema["SmsThreadChangeRequestDto"]) =>
-      send<boolean>("sms/threads/" + encodeURIComponent(id), change, "PATCH"),
+    changeMessageThread: (id: string, change: Schema["MessageThreadChangeRequestDto"]) =>
+      send<boolean>("messages/threads/" + encodeURIComponent(id), change, "PATCH"),
     // Puts one more task or event next to the one with which the conversation began, or takes it away. Nothing is sent.
-    linkSmsThread: (id: string, kind: string, itemId: string, linked: boolean) =>
+    linkMessageThread: (id: string, kind: string, itemId: string, linked: boolean) =>
       send<boolean>(
-        `sms/threads/${encodeURIComponent(id)}/items/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}`,
-        { linked } satisfies Schema["SmsLinkRequestDto"],
+        `messages/threads/${encodeURIComponent(id)}/items/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}`,
+        { linked } satisfies Schema["MessageLinkRequestDto"],
         "PUT",
       ),
-    replySmsThread: (id: string, text: string, approval: string) =>
-      send<Schema["SmsSendResultDto"]>("sms/threads/" + encodeURIComponent(id) + "/reply", {
-        text,
-        approval,
-      } satisfies Schema["SmsReplyRequestDto"]),
-    smsReviews: (offset: number, limit: number, signal: AbortSignal) =>
-      filtered<Schema["SmsReviewPageDto"]>("sms/reviews", { offset, limit }, signal),
-    reviewSmsMessage: (id: string) =>
-      send<boolean>("sms/messages/" + encodeURIComponent(id) + "/review", undefined, "POST"),
+    replyMessageThread: (id: string, text: string, approval: string) =>
+      send<Schema["MessageSendResultDto"]>(
+        "messages/threads/" + encodeURIComponent(id) + "/reply",
+        {
+          text,
+          approval,
+          preview: false,
+        } satisfies Schema["MessageReplyRequestDto"],
+      ),
+    messageReviews: (offset: number, limit: number, signal: AbortSignal) =>
+      filtered<Schema["MessageReviewPageDto"]>("messages/reviews", { offset, limit }, signal),
+    reviewMessage: (id: string) =>
+      send<boolean>("messages/" + encodeURIComponent(id) + "/review", undefined, "POST"),
     // The version is the one of the task or event that the person saw beside the suggestion.
-    decideSmsSuggestion: (id: string, apply: boolean, version: string | null) =>
-      send<boolean>("sms/messages/" + encodeURIComponent(id) + "/suggestion", {
-        apply,
-        version,
-      } satisfies Schema["SmsSuggestionRequestDto"]),
-    smsDelivery: (id: string, signal: AbortSignal) =>
-      send<Schema["SmsDeliveryDto"]>(
-        "sms/messages/" + encodeURIComponent(id) + "/delivery",
+    decideMessageSuggestion: (id: string, apply: boolean, version: string | null) =>
+      transfer(
+        "messages/" + encodeURIComponent(id) + "/suggestion",
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ apply, version } satisfies Schema["MessageSuggestionRequestDto"]),
+        },
+        async (response) => {
+          await readJson<boolean>(response);
+          return operationOf(response);
+        },
+      ),
+    messageDelivery: (id: string, signal: AbortSignal) =>
+      send<Schema["MessageDeliveryDto"]>(
+        "messages/" + encodeURIComponent(id) + "/delivery",
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
     // A saved message with its final text and the approval that belongs to it.
-    smsDraft: (id: string, signal: AbortSignal) =>
-      send<Schema["SmsDraftDto"]>(
-        "sms/drafts/" + encodeURIComponent(id),
+    messageDraft: (id: string, signal: AbortSignal) =>
+      send<Schema["MessageDraftDto"]>(
+        "messages/drafts/" + encodeURIComponent(id),
         undefined,
         "GET",
         AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       ),
-    createSmsDraft: (draft: Schema["SmsDraftRequestDto"]) =>
-      send<Schema["SmsDraftResultDto"]>("sms/drafts", draft),
-    updateSmsDraft: (id: string, draft: Schema["SmsDraftUpdateRequestDto"]) =>
-      send<Schema["SmsDraftResultDto"]>("sms/drafts/" + encodeURIComponent(id), draft, "PUT"),
-    deleteSmsDraft: (id: string) =>
-      send<boolean>("sms/drafts/" + encodeURIComponent(id), undefined, "DELETE"),
+    createMessageDraft: (draft: Schema["MessageDraftRequestDto"]) =>
+      send<Schema["MessageDraftResultDto"]>("messages/drafts", draft),
+    updateMessageDraft: (id: string, draft: Schema["MessageDraftUpdateRequestDto"]) =>
+      send<Schema["MessageDraftResultDto"]>(
+        "messages/drafts/" + encodeURIComponent(id),
+        draft,
+        "PUT",
+      ),
+    deleteMessageDraft: (id: string) =>
+      send<boolean>("messages/drafts/" + encodeURIComponent(id), undefined, "DELETE"),
     // The approval names the message that the person saw. The server refuses it for any other text.
-    sendSmsDraft: (id: string, approval: string) =>
-      send<Schema["SmsSendResultDto"]>("sms/drafts/" + encodeURIComponent(id) + "/send", {
+    sendMessageDraft: (id: string, approval: string) =>
+      send<Schema["MessageSendResultDto"]>("messages/drafts/" + encodeURIComponent(id) + "/send", {
         approval,
-      } satisfies Schema["SmsSendRequestDto"]),
+      } satisfies Schema["MessageSendRequestDto"]),
     // OpenAI may read what arrived, and each text can wait 45 seconds for it.
-    runSms: () => send<boolean>("sms/run", undefined, "POST", AbortSignal.timeout(120000)),
+    runSms: () => send<boolean>("messages/run", undefined, "POST", AbortSignal.timeout(120000)),
     simulateSms: (draft: Schema["SmsSimulationRequestDto"]) =>
-      send<boolean>("sms/simulation/inbound", draft, "POST", AbortSignal.timeout(120000)),
-    adminSms: () => send<SmsAdmin>("admin/sms"),
-    createSmsLine: (draft: Schema["SmsLineRequestDto"]) => send<string>("admin/sms/lines", draft),
+      send<boolean>("messages/sms/simulation/inbound", draft, "POST", AbortSignal.timeout(120000)),
+    adminSms: () => send<SmsAdmin>("admin/messages/sms"),
+    createSmsLine: (draft: Schema["SmsLineRequestDto"]) =>
+      send<string>("admin/messages/sms/lines", draft),
     updateSmsLine: (id: string, draft: Schema["SmsLineUpdateRequestDto"]) =>
-      send<boolean>("admin/sms/lines/" + encodeURIComponent(id), draft, "PUT"),
+      send<boolean>("admin/messages/sms/lines/" + encodeURIComponent(id), draft, "PUT"),
     assignSmsLine: (id: string, draft: Schema["SmsAssignmentRequestDto"]) =>
-      send<boolean>("admin/sms/lines/" + encodeURIComponent(id) + "/assignment", draft, "PUT"),
+      send<boolean>(
+        "admin/messages/sms/lines/" + encodeURIComponent(id) + "/assignment",
+        draft,
+        "PUT",
+      ),
     endSmsAssignment: (id: string) =>
       send<boolean>(
-        "admin/sms/lines/" + encodeURIComponent(id) + "/assignment",
+        "admin/messages/sms/lines/" + encodeURIComponent(id) + "/assignment",
         undefined,
         "DELETE",
       ),
-    releaseSms: () => send<boolean>("admin/sms/release", undefined, "POST"),
+    releaseSms: () => send<boolean>("admin/messages/sms/release", undefined, "POST"),
     recordSmsCharge: (draft: Schema["SmsChargeRequestDto"]) =>
-      send<boolean>("admin/sms/charges", draft, "PUT"),
-    maintainSms: () => send<boolean>("admin/sms/maintenance", undefined, "POST"),
+      send<boolean>("admin/messages/sms/charges", draft, "PUT"),
+    maintainSms: () => send<boolean>("admin/messages/sms/maintenance", undefined, "POST"),
     openAi: (signal: AbortSignal) =>
       send<OpenAiStatus>(
         "openai",

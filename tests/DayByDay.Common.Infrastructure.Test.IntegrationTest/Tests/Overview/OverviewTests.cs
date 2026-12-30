@@ -1,7 +1,7 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Models.Memory.Dtos.Question;
+using DayByDay.Models.Messages.Dtos.Email;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.Overview;
 using DayByDay.Models.Planning.Dtos.TaskItem;
@@ -13,8 +13,9 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Overview;
 
 public sealed class OverviewTests
 {
-    private static readonly string[] Everything = ["tasks", "events", "questions", "mail", "activity"];
+    private static readonly string[] Everything = ["tasks", "events", "questions", "email", "activity"];
     private static readonly DateTimeOffset Now = new(2026, 12, 21, 15, 0, 0, TimeSpan.Zero);
+    private static readonly Guid Mailbox = Guid.NewGuid();
 
     private static TaskDto Task(
         string id,
@@ -89,7 +90,7 @@ public sealed class OverviewTests
             "web"
         );
 
-    private static MailSummaryDto Mail(string id, string subject, DateTimeOffset? date = null) =>
+    private static EmailSummaryDto Mail(string id, string subject, DateTimeOffset? date = null) =>
         new(
             id,
             "t" + id,
@@ -103,7 +104,15 @@ public sealed class OverviewTests
             false
         );
 
-    private static Overview Today(out List<MailSearchRequestDto> mailRequests)
+    // What one connected mailbox answers.
+    private static Task<EmailFindDto[]> Found(bool more, params EmailSummaryDto[] messages) =>
+        System.Threading.Tasks.Task.FromResult<EmailFindDto[]>([new(Mailbox, null, messages, more)]);
+
+    // A mailbox that could not be read, with its reason.
+    private static Task<EmailFindDto[]> Failed(string problem) =>
+        System.Threading.Tasks.Task.FromResult<EmailFindDto[]>([new(Mailbox, problem, [], false)]);
+
+    private static Overview Today(out List<EmailFindRequestDto> mailRequests)
     {
         var overview = new Overview(Now);
         overview.Tasks.Answers["List"] = _ =>
@@ -137,18 +146,12 @@ public sealed class OverviewTests
                 new QuestionPageDto([Question("Which vendor?")], false, 4)
             );
         };
-        var requests = new List<MailSearchRequestDto>();
+        var requests = new List<EmailFindRequestDto>();
         mailRequests = requests;
-        overview.Mail.Answers["Search"] = args =>
+        overview.Email.Answers["Find"] = args =>
         {
-            requests.Add((MailSearchRequestDto)args[0]!);
-            return System.Threading.Tasks.Task.FromResult(
-                new MailSearchPageDto(
-                    Enumerable.Range(1, 7).Select(i => Mail("m" + i, "Subject " + i)).ToArray(),
-                    "more",
-                    90
-                )
-            );
+            requests.Add((EmailFindRequestDto)args[0]!);
+            return Found(true, [.. Enumerable.Range(1, 7).Select(i => Mail("m" + i, "Subject " + i))]);
         };
         return overview;
     }
@@ -171,16 +174,17 @@ public sealed class OverviewTests
         Assert.Equal(("Stand-up", "Room 2", false), (item.Title, item.Location, item.AllDay));
         Assert.Equal(4, today.Questions!.Total);
         Assert.Equal("Which vendor?", Assert.Single(today.Questions.Items).Question);
-        Assert.Equal(7, today.Mail!.UnreadRecent);
-        Assert.True(today.Mail.HasMore);
+        Assert.Equal(
+            (true, 7, true),
+            (today.Email!.Connected, today.Email.UnreadRecent, today.Email.HasMore)
+        );
         Assert.Equal(
             ["Subject 1", "Subject 2", "Subject 3", "Subject 4", "Subject 5"],
-            today.Mail.Subjects.Select(mail => mail.Subject)
+            today.Email.Subjects.Select(mail => mail.Subject)
         );
+        Assert.All(today.Email.Subjects, mail => Assert.Equal(Mailbox, mail.AccountId));
         Assert.Empty(today.Skipped);
-        var request = Assert.Single(mailRequests);
-        Assert.Contains("is:unread", request.Query);
-        Assert.Contains("newer_than:7d", request.Query);
+        Assert.Equal(new(Unread: true, SinceUtc: Now.AddDays(-7), Limit: 50), Assert.Single(mailRequests));
     }
 
     [Fact]
@@ -210,23 +214,31 @@ public sealed class OverviewTests
         var today = await overview.Service.Today(new("UTC", null, ["tasks"]), default);
         Assert.Empty(today.Events);
         Assert.Null(today.Questions);
-        Assert.Null(today.Mail);
-        Assert.Equal(["events", "questions", "mail"], today.Skipped);
+        Assert.Null(today.Email);
+        Assert.Equal(["events", "questions", "email"], today.Skipped);
         Assert.Equal(["List"], overview.Tasks.Calls);
         Assert.Empty(overview.Calendar.Calls);
         Assert.Empty(overview.Questions.Calls);
-        Assert.Empty(overview.Mail.Calls);
+        Assert.Empty(overview.Email.Calls);
     }
 
     [Fact]
     public async Task TodayReportsADisconnectedMailboxInsteadOfFailing()
     {
         var overview = Today(out _);
-        overview.Mail.Answers["Search"] = _ => throw new ApiErrorException("mail_disconnected");
-        var today = await overview.Service.Today(new("UTC", null, Everything), default);
-        Assert.Equal(2, today.OverdueTotal);
-        Assert.False(today.Mail!.Connected);
-        Assert.Equal(0, today.Mail.UnreadRecent);
+        // Without a mailbox, and with one that the user has to connect again.
+        EmailFindDto[][] answers =
+        [
+            [],
+            [new(Mailbox, "provider_reconnect", [], false)],
+        ];
+        foreach (var answer in answers)
+        {
+            overview.Email.Answers["Find"] = _ => System.Threading.Tasks.Task.FromResult(answer);
+            var today = await overview.Service.Today(new("UTC", null, Everything), default);
+            Assert.Equal(2, today.OverdueTotal);
+            Assert.Equal((false, 0), (today.Email!.Connected, today.Email.UnreadRecent));
+        }
     }
 
     [Fact]
@@ -237,7 +249,7 @@ public sealed class OverviewTests
             overview.Service.Today(new("Nowhere/Land", null, Everything), default)
         );
         Assert.Equal("invalid_zone", error.Message);
-        overview.Mail.Answers["Search"] = _ => throw new ApiErrorException("invalid_page");
+        overview.Email.Answers["Find"] = _ => throw new ApiErrorException("invalid_page");
         await Assert.ThrowsAsync<ApiErrorException>(() =>
             overview.Service.Today(new("UTC", null, Everything), default)
         );
@@ -279,12 +291,10 @@ public sealed class OverviewTests
                 new QuestionPageDto([Question("How long is a reunião?", answer: "Thirty minutes.")], false, 1)
             );
         };
-        overview.Mail.Answers["Search"] = args =>
+        overview.Email.Answers["Find"] = args =>
         {
-            Assert.Equal("reuniao", ((MailSearchRequestDto)args[0]!).Query);
-            return System.Threading.Tasks.Task.FromResult(
-                new MailSearchPageDto([Mail("m1", "Re: reunião")], null, 1)
-            );
+            Assert.Equal(new("reuniao", Limit: 5), (EmailFindRequestDto)args[0]!);
+            return Found(false, Mail("m1", "Re: reunião"));
         };
 
         var found = await overview.Service.Search(new("reuniao", null, Everything, 5, "UTC", null), default);
@@ -295,8 +305,8 @@ public sealed class OverviewTests
         Assert.Contains("REUNIÃO", found.Tasks[0].Snippet);
         Assert.Equal("Reunião trimestral", Assert.Single(found.Events).Title);
         Assert.Equal("How long is a reunião?", Assert.Single(found.Questions).Title);
-        var mail = Assert.Single(found.Mail);
-        Assert.Equal(("m1", "Re: reunião"), (mail.Id, mail.Title));
+        var mail = Assert.Single(found.Email);
+        Assert.Equal(("m1", "Re: reunião", Mailbox), (mail.Id, mail.Title, mail.AccountId));
         Assert.Empty(found.Skipped);
         Assert.Empty(found.Unavailable);
         // Completed tasks only take the places that the open ones leave.
@@ -331,15 +341,15 @@ public sealed class OverviewTests
         var overview = new Overview(Now);
         overview.Questions.Answers["List"] = _ =>
             System.Threading.Tasks.Task.FromResult(new QuestionPageDto([], false, 0));
-        overview.Mail.Answers["Search"] = _ => throw new ApiErrorException("mail_denied");
+        overview.Email.Answers["Find"] = _ => Failed("email_denied");
         overview.Tasks.Answers["Search"] = _ =>
             System.Threading.Tasks.Task.FromResult(new TaskQueryPageDto([], [], false));
 
         var found = await overview.Service.Search(
             new(
                 "x",
-                ["questions", "mail", "tasks", "events"],
-                ["questions", "mail", "tasks"],
+                ["questions", "email", "tasks", "events"],
+                ["questions", "email", "tasks"],
                 10,
                 null,
                 null
@@ -347,7 +357,7 @@ public sealed class OverviewTests
             default
         );
         Assert.Equal(["events"], found.Skipped);
-        Assert.Equal(["mail"], found.Unavailable);
+        Assert.Equal(["email"], found.Unavailable);
         Assert.Empty(overview.Calendar.Calls);
 
         var error = await Assert.ThrowsAsync<ApiErrorException>(() =>
@@ -370,28 +380,6 @@ public sealed class OverviewTests
         );
         Assert.Equal("invalid_filter", error.Message);
         Assert.Empty(overview.Tasks.Calls);
-    }
-
-    [Fact]
-    public async Task SearchSendsGmailOnlyPlainWords()
-    {
-        var overview = new Overview(Now);
-        string? sent = null;
-        overview.Mail.Answers["Search"] = args =>
-        {
-            sent = ((MailSearchRequestDto)args[0]!).Query;
-            return System.Threading.Tasks.Task.FromResult(new MailSearchPageDto([], null, 0));
-        };
-        await overview.Service.Search(
-            new("from:boss \"quarterly plan\" -spam OR (x)", ["mail"], Everything, 10, null, null),
-            default
-        );
-        Assert.Equal("from boss quarterly plan spam x", sent);
-        // Nothing left to search means no call to Gmail.
-        overview.Mail.Calls.Clear();
-        var none = await overview.Service.Search(new("-:()", ["mail"], Everything, 10, null, null), default);
-        Assert.Empty(none.Mail);
-        Assert.Empty(overview.Mail.Calls);
     }
 
     [Fact]
@@ -421,8 +409,7 @@ public sealed class OverviewTests
             System.Threading.Tasks.Task.FromResult(new CalendarChangePageDto([]));
         overview.Questions.Answers["List"] = _ =>
             System.Threading.Tasks.Task.FromResult(new QuestionPageDto([], false, 0));
-        overview.Mail.Answers["Search"] = _ =>
-            System.Threading.Tasks.Task.FromResult(new MailSearchPageDto([], null, 0));
+        overview.Email.Answers["Find"] = _ => Found(false);
         overview.Activity.Answers["List"] = _ =>
             System.Threading.Tasks.Task.FromResult(new ActivityPageDto([], false, 0));
         configure?.Invoke(overview);
@@ -441,7 +428,7 @@ public sealed class OverviewTests
         Assert.False(first.HasMore);
         Assert.Equal(Now, ChangeCursor.Read(first.Cursor, Now));
         Assert.Empty(overview.Tasks.Calls);
-        Assert.Empty(overview.Mail.Calls);
+        Assert.Empty(overview.Email.Calls);
         // An empty string means no cursor.
         Assert.True((await overview.Service.Changes(new("", Everything), default)).Initial);
     }
@@ -505,12 +492,10 @@ public sealed class OverviewTests
                     new QuestionPageDto([created, edited], false, 2)
                 );
             };
-            o.Mail.Answers["Search"] = args =>
+            o.Email.Answers["Find"] = args =>
             {
-                Assert.Equal($"after:{since.ToUnixTimeSeconds()}", ((MailSearchRequestDto)args[0]!).Query);
-                return System.Threading.Tasks.Task.FromResult(
-                    new MailSearchPageDto([Mail("m1", "Invoice", Now.AddMinutes(-10))], null, 1)
-                );
+                Assert.Equal(new(SinceUtc: since, Limit: 50), (EmailFindRequestDto)args[0]!);
+                return Found(false, Mail("m1", "Invoice", Now.AddMinutes(-10)));
             };
             ActivityDto Entry(string action, string target, int minutesAgo, string status = "succeeded") =>
                 new(
@@ -537,7 +522,8 @@ public sealed class OverviewTests
                     Entry("changes_since", "overview changes", 7),
                     Entry("question_delete", $"question={deletedQuestion:D}", 8),
                     Entry("question_delete", "question=not-a-guid", 9),
-                    Entry("mail_search", "mail", 10),
+                    Entry("messages_search", "messages", 10),
+                    Entry("messages_thread_get", "messages thread=x", 11),
                     Entry("task_create", "list=x", 600),
                 ];
                 var items = all.Where(entry => action == null || entry.Action == action).ToArray();
@@ -580,9 +566,10 @@ public sealed class OverviewTests
             change is { Type: "questions", Kind: "updated", Title: "Edited?" }
         );
         Assert.Equal("deleted", Kind("questions", deletedQuestion.ToString("D")));
-        var mail = Assert.Single(result.Changes, change => change.Type == "mail");
+        var mail = Assert.Single(result.Changes, change => change.Type == "email");
         Assert.Equal(("m1", "Invoice", "Sam <sam@example.test>"), (mail.Id, mail.Title, mail.Meta!["from"]));
-        // Mail carries metadata only.
+        Assert.Equal(Mailbox.ToString("D"), mail.Meta["accountId"]);
+        // Email carries metadata only.
         Assert.DoesNotContain("Private snippet", System.Text.Json.JsonSerializer.Serialize(result));
         // Reads, the overview tools and entries older than the cursor are not changes.
         Assert.Equal(
@@ -715,10 +702,10 @@ public sealed class OverviewTests
     {
         var overview = Changes();
         var result = await overview.Service.Changes(new(Cursor(Now.AddHours(-1)), ["questions"]), default);
-        Assert.Equal(["tasks", "events", "mail", "activity"], result.Skipped);
+        Assert.Equal(["tasks", "events", "email", "activity"], result.Skipped);
         Assert.Empty(overview.Tasks.Calls);
         Assert.Empty(overview.Calendar.Calls);
-        Assert.Empty(overview.Mail.Calls);
+        Assert.Empty(overview.Email.Calls);
         Assert.Equal(["List"], overview.Questions.Calls.Distinct());
     }
 
@@ -729,10 +716,11 @@ public sealed class OverviewTests
         {
             o.Tasks.Answers["Changes"] = _ =>
                 System.Threading.Tasks.Task.FromResult(new TaskChangePageDto([]));
-            o.Mail.Answers["Search"] = _ => throw new ApiErrorException("mail_disconnected");
+            o.Email.Answers["Find"] = _ =>
+                System.Threading.Tasks.Task.FromResult(Array.Empty<EmailFindDto>());
         });
         var result = await overview.Service.Changes(new(Cursor(Now.AddHours(-1)), Everything), default);
-        Assert.Equal(["mail"], result.Unavailable);
+        Assert.Equal(["email"], result.Unavailable);
     }
 
     [Fact]

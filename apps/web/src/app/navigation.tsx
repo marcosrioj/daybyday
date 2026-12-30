@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useSession } from "../providers/session";
 import { useConnections } from "../domains/settings/use-integrations";
-import { smsOn, useSms } from "../domains/sms/use-sms";
+import { messagesOn, useMessages } from "../domains/messages/use-messages";
 import { pages, type Page } from "../shared/constants/app";
 import { IconButton, Mark } from "../shared/ui/controls";
 import { UserMenu, Notifications, type Tools } from "./workspace-tools";
@@ -36,7 +36,7 @@ export const screens = {
     title: "Messages",
     icon: MessageSquareText,
     group: "Modules",
-    detail: "Text messages about your tasks and events, with each person who shares them.",
+    detail: "Email and text conversations, drafts and suggested changes to tasks and events.",
   },
   questions: {
     title: "Memory",
@@ -61,7 +61,7 @@ export const screens = {
     icon: Settings2,
     group: "Account",
     detail:
-      "Manage integrations, mail, MCP access, encryption, backups, privacy and display preferences.",
+      "Manage integrations, messages, MCP access, encryption, backups, privacy and display preferences.",
   },
 };
 // Only an admin sees Admin, and the server refuses it to anyone else. Messages shows where the installation has them.
@@ -87,9 +87,9 @@ function Sidebar({ page, compact, go, toggle, settings, close }: Props & { close
   const { session } = useSession();
   const toggleLabel = compact ? "Expand sidebar" : "Collapse sidebar";
   const { connected, label } = useConnections();
-  const sms = useSms().data;
-  const messages = smsOn(sms);
-  const waiting = messages ? Number(sms?.waiting) : 0;
+  const status = useMessages().data;
+  const messages = messagesOn(status);
+  const waiting = messages ? Number(status?.waiting) : 0;
   const shown = visiblePages(session.role === "admin", messages);
   const groups = [...new Set(shown.map((page) => screens[page].group))];
   return (

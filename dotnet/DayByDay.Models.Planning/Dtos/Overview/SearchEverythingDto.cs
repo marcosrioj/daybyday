@@ -7,7 +7,7 @@ public sealed record SearchEverythingDto(
     SearchHitDto[] Tasks,
     SearchHitDto[] Events,
     SearchHitDto[] Questions,
-    SearchHitDto[] Mail,
+    SearchHitDto[] Email,
     string[] Skipped,
     string[] Unavailable
 );

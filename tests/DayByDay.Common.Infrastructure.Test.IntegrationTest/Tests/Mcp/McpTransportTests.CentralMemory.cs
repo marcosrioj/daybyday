@@ -279,7 +279,7 @@ public sealed partial class McpTransportTests
             Assert.Equal((name, "succeeded"), (activity.Last.Action, activity.Last.Status));
         }
         await Tool(
-            "mail_send",
+            "messages_send",
             new
             {
                 email = new
@@ -289,8 +289,9 @@ public sealed partial class McpTransportTests
                     body = "A body",
                 },
                 detail = "The user asked for this email.",
+                idempotencyKey = "central-email",
             }
         );
-        Assert.Equal(("mail_send", "succeeded"), (activity.Last.Action, activity.Last.Status));
+        Assert.Equal(("messages_send", "succeeded"), (activity.Last.Action, activity.Last.Status));
     }
 }

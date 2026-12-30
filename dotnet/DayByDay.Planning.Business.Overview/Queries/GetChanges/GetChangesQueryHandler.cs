@@ -1,7 +1,5 @@
-using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Memory.Business.Question.Abstractions;
-using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Messages.Business.Conversation.Email.Abstractions;
 using DayByDay.Models.Planning.Dtos.Overview;
 using DayByDay.Planning.Business.Overview.BusinessRules;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -14,7 +12,7 @@ internal sealed class GetChangesQueryHandler(
     ITasksService tasks,
     ICalendarService calendar,
     IQuestionService questions,
-    IMailService mail,
+    IMailboxService mailboxes,
     IActivityService activity,
     TimeProvider clock
 ) : IRequestHandler<GetChangesQuery, ChangesDto>
@@ -28,12 +26,21 @@ internal sealed class GetChangesQueryHandler(
         OverviewTypes.Tasks,
         OverviewTypes.Events,
         OverviewTypes.Questions,
-        OverviewTypes.Mail,
+        OverviewTypes.Email,
         OverviewTypes.Activity,
     ];
 
     // Actions that only read. They would make every poll report its own earlier polls.
-    private static readonly string[] ReadSuffixes = ["_list", "_get", "_search", "_occurrences", "_tags"];
+    private static readonly string[] ReadSuffixes =
+    [
+        "_list",
+        "_get",
+        "_search",
+        "_status",
+        "_threads",
+        "_occurrences",
+        "_tags",
+    ];
     private static readonly string[] OverviewActions = ["today_context", "search_all", "changes_since"];
 
     public async Task<ChangesDto> Handle(GetChangesQuery query, CancellationToken ct)
@@ -213,29 +220,29 @@ internal sealed class GetChangesQueryHandler(
             }
         }
 
-        if (use.Contains(OverviewTypes.Mail))
+        if (use.Contains(OverviewTypes.Email))
         {
-            try
-            {
-                var page = await mail.Search(
-                    new MailSearchRequestDto($"after:{since.ToUnixTimeSeconds()}", null, false, null, 50),
-                    ct
-                );
-                // Metadata only. No body, snippet or attachment leaves the mailbox through this tool.
-                changes.AddRange(
+            var pages = await mailboxes.Find(new(SinceUtc: since, Limit: 50), ct);
+            // Metadata only. No body, snippet or attachment leaves the mailbox through this tool.
+            changes.AddRange(
+                pages.SelectMany(page =>
                     page.Messages.Select(item => new ChangeDto(
-                        OverviewTypes.Mail,
-                        item.Id,
+                        OverviewTypes.Email,
+                        item.RemoteId,
                         "created",
                         OverviewText.Clip(item.Subject, 200),
                         item.DateUtc ?? since,
-                        new Dictionary<string, string?> { ["from"] = OverviewText.Clip(item.From, 200) }
+                        new Dictionary<string, string?>
+                        {
+                            ["from"] = OverviewText.Clip(item.From, 200),
+                            ["accountId"] = page.AccountId.ToString("D"),
+                        }
                     ))
-                );
-            }
-            catch (ApiErrorException error) when (OverviewTypes.Unavailable(error))
+                )
+            );
+            if (pages.Length == 0 || pages.Any(page => page.Problem != null))
             {
-                unavailable.Add(OverviewTypes.Mail);
+                unavailable.Add(OverviewTypes.Email);
             }
         }
 

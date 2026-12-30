@@ -15,9 +15,9 @@ public sealed partial class McpTransportTests
             McpScopes.MemoryWrite,
             McpScopes.ActivityRead,
             McpScopes.ActivityWrite,
-            McpScopes.MailRead,
-            McpScopes.MailSend,
-            McpScopes.MailWrite,
+            McpScopes.EmailRead,
+            McpScopes.EmailSend,
+            McpScopes.EmailWrite,
             McpScopes.SmsRead,
             McpScopes.SmsWrite,
             McpScopes.SmsSend
@@ -43,7 +43,7 @@ public sealed partial class McpTransportTests
     public async Task EveryToolDeclaresAnOutputSchemaAndReturnsMatchingStructuredContent()
     {
         var tools = await AllTools();
-        Assert.Equal(71, tools.Length);
+        Assert.Equal(64, tools.Length);
         foreach (var tool in tools)
         {
             var name = tool.GetProperty("name").GetString();
@@ -118,29 +118,29 @@ public sealed partial class McpTransportTests
             Input("questions_batch_update", "items[].entry.tags").GetProperty("maxItems").GetInt32()
         );
         Assert.Equal(48, Input("question_create", "entry.tags[]").GetProperty("maxLength").GetInt32());
-        Assert.Equal(250, Input("mail_send", "email.subject").GetProperty("maxLength").GetInt32());
-        Assert.Equal(16_000, Input("mail_send", "email.body").GetProperty("maxLength").GetInt32());
-        Assert.Equal(16_000, Input("mail_reply", "reply.body").GetProperty("maxLength").GetInt32());
-        Assert.Equal(50, Input("mail_send", "email.to").GetProperty("maxItems").GetInt32());
-        Assert.Equal(500, Input("mail_search", "query").GetProperty("maxLength").GetInt32());
-        Assert.Equal(480, Input("sms_draft_create", "draft.text").GetProperty("maxLength").GetInt32());
-        Assert.Equal(480, Input("sms_draft_update", "draft.text").GetProperty("maxLength").GetInt32());
-        Assert.Equal(32, Input("sms_draft_create", "draft.number").GetProperty("maxLength").GetInt32());
-        Assert.Equal(60, Input("sms_draft_create", "draft.name").GetProperty("maxLength").GetInt32());
+        Assert.Equal(250, Input("messages_send", "email.subject").GetProperty("maxLength").GetInt32());
+        Assert.Equal(16_000, Input("messages_send", "email.body").GetProperty("maxLength").GetInt32());
+        Assert.Equal(16_000, Input("messages_reply", "reply.text").GetProperty("maxLength").GetInt32());
+        Assert.Equal(50, Input("messages_send", "email.to").GetProperty("maxItems").GetInt32());
+        Assert.Equal(500, Input("messages_search", "query").GetProperty("maxLength").GetInt32());
+        Assert.Equal(480, Input("messages_draft_create", "sms.text").GetProperty("maxLength").GetInt32());
+        Assert.Equal(480, Input("messages_draft_update", "sms.text").GetProperty("maxLength").GetInt32());
+        Assert.Equal(32, Input("messages_draft_create", "sms.number").GetProperty("maxLength").GetInt32());
+        Assert.Equal(60, Input("messages_draft_create", "sms.name").GetProperty("maxLength").GetInt32());
         // The person is a participant or a number, so neither of them is required.
         Assert.Equal(
             ["itemKind", "itemId", "text"],
-            Input("sms_draft_create", "draft")
+            Input("messages_draft_create", "sms")
                 .GetProperty("required")
                 .EnumerateArray()
                 .Select(item => item.GetString())
         );
-        Assert.Equal(480, Input("sms_reply", "reply.text").GetProperty("maxLength").GetInt32());
-        Assert.Equal(32, Input("sms_send", "approval").GetProperty("minLength").GetInt32());
-        Assert.Equal(100, Input("sms_search", "query").GetProperty("maxLength").GetInt32());
-        Assert.Equal(50, Input("sms_threads", "limit").GetProperty("maximum").GetInt32());
+        Assert.Equal(32, Input("messages_reply", "reply.approval").GetProperty("maxLength").GetInt32());
+        Assert.Equal(32, Input("messages_send", "approval").GetProperty("minLength").GetInt32());
+        Assert.Equal(500, Input("messages_drafts_list", "query").GetProperty("maxLength").GetInt32());
+        Assert.Equal(50, Input("messages_threads", "limit").GetProperty("maximum").GetInt32());
         // A text message is never sent or drafted twice by a repeated call, so its key is not optional.
-        foreach (var tool in new[] { "sms_draft_create", "sms_send", "sms_reply" })
+        foreach (var tool in new[] { "messages_draft_create", "messages_send", "messages_reply" })
         {
             var required = tools[tool].GetProperty("inputSchema").GetProperty("required").EnumerateArray();
             Assert.Subset(

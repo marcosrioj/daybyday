@@ -7,8 +7,8 @@
   .count-pill,
   .item-row,
   .add-entry,
-  .sms-chip,
-  .sms-kind
+  .message-chip,
+  .message-kind
 )[data-kind="event"] {
   --kind-ink: var(--event-ink);
   --kind-wash: var(--event-wash);
@@ -19,8 +19,8 @@
   .count-pill,
   .item-row,
   .add-entry,
-  .sms-chip,
-  .sms-kind
+  .message-chip,
+  .message-kind
 )[data-kind="task"] {
   --kind-ink: var(--task-ink);
   --kind-wash: var(--task-wash);

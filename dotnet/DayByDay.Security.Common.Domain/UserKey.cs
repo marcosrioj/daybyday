@@ -49,14 +49,19 @@ public sealed class UserKey
         {
             return value;
         }
-        var plain = Utf8.GetBytes(value);
-        var payload = new byte[Header + plain.Length];
+        return Convert.ToBase64String(Seal(Utf8.GetBytes(value), row, field));
+    }
+
+    // The same for the content of a file.
+    public byte[] Seal(ReadOnlySpan<byte> value, Guid row, string field)
+    {
+        var payload = new byte[Header + value.Length];
         payload[0] = Version;
         var nonce = payload.AsSpan(1, Nonce);
         RandomNumberGenerator.Fill(nonce);
         using var aes = new AesGcm(text, Tag);
-        aes.Encrypt(nonce, plain, payload.AsSpan(Header), payload.AsSpan(1 + Nonce, Tag), Place(row, field));
-        return Convert.ToBase64String(payload);
+        aes.Encrypt(nonce, value, payload.AsSpan(Header), payload.AsSpan(1 + Nonce, Tag), Place(row, field));
+        return payload;
     }
 
     // Throws encryption_unavailable when the text was not sealed with this key for this row and field. A plain text is
@@ -70,26 +75,37 @@ public sealed class UserKey
         }
         try
         {
-            var payload = Convert.FromBase64String(value);
-            if (payload.Length <= Header || payload[0] != Version)
-            {
-                throw Unavailable;
-            }
-            var plain = new byte[payload.Length - Header];
-            using var aes = new AesGcm(text, Tag);
-            aes.Decrypt(
-                payload.AsSpan(1, Nonce),
-                payload.AsSpan(Header),
-                payload.AsSpan(1 + Nonce, Tag),
-                plain,
-                Place(row, field)
-            );
-            return Utf8.GetString(plain);
+            return Utf8.GetString(Open(Convert.FromBase64String(value), row, field));
         }
-        catch (Exception error) when (error is FormatException or CryptographicException)
+        catch (FormatException)
         {
             throw Unavailable;
         }
+    }
+
+    public byte[] Open(ReadOnlySpan<byte> payload, Guid row, string field)
+    {
+        if (payload.Length <= Header || payload[0] != Version)
+        {
+            throw Unavailable;
+        }
+        var plain = new byte[payload.Length - Header];
+        using var aes = new AesGcm(text, Tag);
+        try
+        {
+            aes.Decrypt(
+                payload.Slice(1, Nonce),
+                payload[Header..],
+                payload.Slice(1 + Nonce, Tag),
+                plain,
+                Place(row, field)
+            );
+        }
+        catch (CryptographicException)
+        {
+            throw Unavailable;
+        }
+        return plain;
     }
 
     // A digest that only the holder of the key can make, so a copy of it confirms no guess about what was digested. The same

@@ -4,16 +4,16 @@ Run builds, tests and scans on your own machine, from the repository root, with 
 
 ## Choose the checks
 
-| Change                      | Run                                                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Documentation               | `python3 -B tests/docs.py`, `./format --check` and `git diff --check`                                                    |
-| .NET code                   | The full .NET suite and `./ef migrations-check` for each module                                                          |
-| Database, sign-in, MCP      | The .NET suite and the [native drill](#drills)                                                                           |
-| Web app                     | Lint, types, Vitest, build and Playwright in Chromium, Firefox and WebKit                                                |
-| Installer, Compose, backups | `test_ops.py`, `test_setup.py` and the [Compose drills](#drills)                                                         |
-| Text messages               | The .NET suite, Playwright and the drills. They use the simulator and signed synthetic requests, and none reaches Twilio |
-| Object store or its client  | The [object store contract](#object-store) against a real service                                                        |
-| Providers                   | The .NET suite. It uses synthetic answers. A check with a real account is separate and needs a disposable account        |
+| Change                      | Run                                                                                                                                                                                                                                       |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Documentation               | `python3 -B tests/docs.py`, `./format --check` and `git diff --check`                                                                                                                                                                     |
+| .NET code                   | The full .NET suite and `./ef migrations-check` for each module                                                                                                                                                                           |
+| Database, sign-in, MCP      | The .NET suite and the [native drill](#drills)                                                                                                                                                                                            |
+| Web app                     | Lint, types, Vitest, build and Playwright in Chromium, Firefox and WebKit                                                                                                                                                                 |
+| Installer, Compose, backups | `test_ops.py`, `test_setup.py` and the [Compose drills](#drills)                                                                                                                                                                          |
+| Messages                    | The .NET suite, Playwright and the drills. The shared scenarios run over every channel with the simulator, a synthetic Gmail and two made-up mail services. They use signed synthetic requests, and none reaches Twilio, Google or OpenAI |
+| Object store or its client  | The [object store contract](#object-store) against a real service                                                                                                                                                                         |
+| Providers                   | The .NET suite. It uses synthetic answers. A check with a real account is separate and needs a disposable account                                                                                                                         |
 
 The .NET suite starts a disposable PostgreSQL and connects with the [permissions](../../devops/local/docker/permissions.sql) of the installed app, so a write that an installation would refuse fails there too.
 
@@ -34,7 +34,7 @@ npm --prefix apps/web test -- tests/openapi.test.ts
 
 ## Drills
 
-**Native.** `tests/native.sh` starts a disposable PostgreSQL and the Release host with a synthetic Google, then checks migrations, grants, sign-in, integrations, OAuth, MCP, the central memory, simulated text messages, backups and refusals over HTTPS. It needs a regular Linux user, OpenSSL 3, Python 3, port 17443 and the PostgreSQL 19 tools on PATH or in `.tools/postgres`.
+**Native.** `tests/native.sh` starts a disposable PostgreSQL and the Release host with a synthetic Google, then checks migrations, grants, sign-in, integrations, OAuth, MCP, the central memory, simulated messages, backups and refusals over HTTPS. It needs a regular Linux user, OpenSSL 3, Python 3, port 17443 and the PostgreSQL 19 tools on PATH or in `.tools/postgres`.
 
 **Compose.** These run the real images in disposable projects with random names and remove only their own volumes. They need `./daybyday build` first and ports 17443 and 18081. A simulated connector stands in for Cloudflare, and synthetic requests with a valid signature stand in for Twilio.
 

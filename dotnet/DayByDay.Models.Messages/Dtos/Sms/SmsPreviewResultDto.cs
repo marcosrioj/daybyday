@@ -1,0 +1,15 @@
+namespace DayByDay.Models.Messages.Dtos.Sms;
+
+// The final text with everything DayByDay adds, who gets it and what it should cost. The cost is an estimate in millionths
+// of Currency. Approval names exactly this text, item and recipient. Problem says why it cannot be sent now, or is null.
+public sealed record SmsPreviewResultDto(
+    string Text,
+    string MaskedRecipient,
+    int Characters,
+    int Segments,
+    string Encoding,
+    string Currency,
+    long EstimateMicros,
+    string Approval,
+    string? Problem
+);

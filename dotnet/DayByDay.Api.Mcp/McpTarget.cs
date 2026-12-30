@@ -5,6 +5,9 @@ namespace DayByDay.Api.Mcp;
 
 internal static class McpTarget
 {
+    // What belongs to no record of the planner, as the handlers of messages log it.
+    private const string Messages = "messages";
+
     // Persist only bounded identifiers and range selectors, never task text, request bodies or etags. A call that changes a
     // record ends with the target that the change itself names, so this is what a read or a failed call keeps.
     internal static string Describe(string action, JsonElement args)
@@ -56,76 +59,73 @@ internal static class McpTarget
             "event_update" or "event_create" => $"primary event={Field("id", "event")}",
             "event_completion" or "event_delete" => $"primary event={Field("id")}",
             "activity_append" or "activity_list" => Field("interactionId"),
-            "mail_send" when Field("taskId", "email") != "" => Task(
-                Field("listId", "email"),
-                Field("taskId", "email")
+            "messages_send" => Record("email") ?? Named("draft", "draftId", "remoteDraftId"),
+            "messages_draft_create" => Record("email") ?? Record("sms") ?? Messages,
+            "messages_draft_get" or "messages_draft_update" or "messages_draft_delete" => Named(
+                "draft",
+                "draftId",
+                "remoteDraftId"
             ),
-            "mail_send" when Field("eventId", "email") != "" => $"primary event={Field("eventId", "email")}",
-            "mail_send" => "mail",
-            "mail_search" or "mail_labels_list" or "mail_drafts_list" => "mail",
-            "mail_get" or "mail_attachment_get" => Mail("message", Field("messageId")),
-            "mail_thread_get" => Mail("thread", Field("threadId")),
-            "mail_draft_get" => Mail("draft", Field("draftId")),
-            "mail_label_create" => "mail",
-            "mail_label_update" or "mail_label_delete" => Mail("label", Field("labelId")),
-            "mail_reply" => Linked("reply") ?? Mail("message", Field("messageId", "reply")),
-            "mail_forward" => Linked("forward") ?? Mail("message", Field("messageId", "forward")),
-            "mail_draft_create" => Linked("draft") ?? "mail",
-            "mail_draft_update" => Linked("draft") ?? Mail("draft", Field("draftId")),
-            "mail_draft_send" or "mail_draft_delete" => Linked(null) ?? Mail("draft", Field("draftId")),
-            "mail_modify" => Linked("change") ?? Changed(),
-            "mail_trash" => Linked("trash")
-                ?? (
-                    Field("threadId", "trash") != ""
-                        ? Mail("thread", Field("threadId", "trash"))
-                        : Mail("message", Field("messageId", "trash"))
-                ),
-            "sms_status" or "sms_threads" or "sms_search" => "sms",
-            "sms_draft_create" when Field("itemKind", "draft") == "task" =>
-                $"task={Field("itemId", "draft")}",
-            "sms_draft_create" when Field("itemKind", "draft") == "event" =>
-                $"primary event={Field("itemId", "draft")}",
-            "sms_draft_create" => "sms",
-            "sms_link" when Field("itemKind") == "task" => $"task={Field("itemId")}",
-            "sms_link" when Field("itemKind") == "event" => $"primary event={Field("itemId")}",
-            "sms_draft_update" or "sms_send" => Text("draft", Field("draftId")),
-            "sms_get" or "sms_reply" or "sms_link" => Text("thread", Field("threadId")),
+            "messages_reply" when Field("threadId") != "" => Named("thread", "threadId", "threadId"),
+            "messages_get" or "messages_reply" or "messages_forward" => Named(
+                "message",
+                "messageId",
+                "remoteId"
+            ),
+            "messages_attachment_get" => Named("message", "remoteId", "remoteId"),
+            "messages_thread_get" => Named("thread", "threadId", "remoteThreadId"),
+            "messages_link" => Record(null) ?? Named("thread", "threadId", "threadId"),
+            "messages_label_update" or "messages_label_delete" => Named("label", "labelId", "labelId"),
+            "messages_modify" => Changed(),
+            "messages_trash" => Named("thread", "remoteThreadId", "remoteThreadId", "trash") is var thread
+            && thread != Messages
+                ? thread
+                : Named("message", "remoteId", "remoteId", "trash"),
+            _ when action.StartsWith("messages_", StringComparison.Ordinal) => Messages,
             _ => "",
         };
 
-        // A mail action linked to a task or event belongs to that record's history.
-        string? Linked(string? parent) =>
-            Field("taskId", parent) != "" ? Task(Field("listId", parent), Field("taskId", parent))
-            : Field("eventId", parent) != "" ? $"primary event={Field("eventId", parent)}"
-            : null;
+        // A message about a task or event belongs to the history of that record.
+        string? Record(string? parent) =>
+            (Field("itemKind", parent), Field("itemId", parent)) switch
+            {
+                (_, "") => null,
+                ("task", var id) => $"task={id}",
+                ("event", var id) => $"primary event={id}",
+                _ => null,
+            };
 
-        // Matches the target the Mail feature logs: one message or conversation by ID, several as mail.
+        // The ID of DayByDay comes first, and the one of the mailbox stands in for mail that is not saved here.
+        string Named(string kind, string field, string remote, string? parent = null)
+        {
+            var id = Field(field, parent) is { Length: > 0 } own ? own : Field(remote, parent);
+            return id == "" ? Messages : $"{Messages} {kind}={id}";
+        }
+
+        // Matches the target that the change itself logs: one message or conversation by its ID, several without one.
         string Changed()
         {
-            if (Field("threadId", "change") != "")
+            if (Field("remoteThreadId", "change") != "")
             {
-                return Mail("thread", Field("threadId", "change"));
+                return Named("thread", "remoteThreadId", "remoteThreadId", "change");
             }
             return
                 args.ValueKind == JsonValueKind.Object
                 && args.TryGetProperty("change", out var change)
                 && change.ValueKind == JsonValueKind.Object
-                && change.TryGetProperty("messageIds", out var ids)
+                && change.TryGetProperty("remoteIds", out var ids)
                 && ids.ValueKind == JsonValueKind.Array
                 && ids.GetArrayLength() == 1
                 && ids[0].ValueKind == JsonValueKind.String
-                ? Mail("message", Identifier(ids[0].GetString()))
-                : "mail";
+                && Identifier(ids[0].GetString()) is { Length: > 0 } id
+                ? $"{Messages} message={id}"
+                : Messages;
         }
     }
 
     // An update names its list only when it moves the task.
     private static string Task(string list, string id) =>
         list == "" ? $"task={id}" : $"list={list} task={id}";
-
-    private static string Mail(string kind, string id) => id == "" ? "mail" : $"mail {kind}={id}";
-
-    private static string Text(string kind, string id) => id == "" ? "sms" : $"sms {kind}={id}";
 
     internal static string Identifier(string? value) =>
         value is { Length: > 0 and <= 1200 }

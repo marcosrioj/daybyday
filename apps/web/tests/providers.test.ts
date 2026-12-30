@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  consentUrl,
-  consumeConsentOutcome,
-  mailLink,
-  webHostName,
-} from "../src/platform/providers";
+import { consentUrl, consumeConsentOutcome, webHostName } from "../src/platform/providers";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -51,14 +46,6 @@ describe("provider consent", () => {
 });
 
 describe("provider links", () => {
-  it("opens a message in the connected account", () => {
-    expect(mailLink("google", "sam+mail@example.invalid", "18c0ffee")).toBe(
-      "https://mail.google.com/mail/?authuser=sam%2Bmail%40example.invalid#all/18c0ffee",
-    );
-    expect(mailLink("google", null, "18c0ffee")).toBe("https://mail.google.com/mail/#all/18c0ffee");
-    expect(mailLink(null, null, "18c0ffee")).toBeNull();
-  });
-
   it("names only the web pages of a known provider", () => {
     expect(webHostName(new URL("https://calendar.google.com/event"))).toBe("Google");
     expect(webHostName(new URL("https://google.com/"))).toBe("Google");

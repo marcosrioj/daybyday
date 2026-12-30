@@ -5,7 +5,7 @@ import { TagLookup } from "../domains/questions/tag-lookup";
 import { Dialog } from "../shared/ui/controls";
 import type { Page } from "../shared/constants/app";
 import { useSession } from "../providers/session";
-import { smsOn, useSms } from "../domains/sms/use-sms";
+import { messagesOn, useMessages } from "../domains/messages/use-messages";
 import { screens, visiblePages } from "./navigation";
 import { SearchResults } from "./search-results";
 
@@ -21,7 +21,7 @@ export default function WorkspaceSearch({ planning, go, close, showQuestions }: 
   const completion = questionSearch(query);
   const { session } = useSession();
   // A page also answers to its address, so "questions" finds Memory.
-  const messages = smsOn(useSms().data);
+  const messages = messagesOn(useMessages().data);
   const destinations = visiblePages(session.role === "admin", messages).filter((page) =>
     [page, screens[page].title.toLowerCase()].some((name) =>
       name.includes(query.trim().toLowerCase()),

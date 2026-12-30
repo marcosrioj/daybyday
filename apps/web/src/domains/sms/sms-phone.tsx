@@ -8,7 +8,8 @@ import { ContextHint, Dialog } from "../../shared/ui/controls";
 import { Field } from "../../shared/ui/form-fields";
 import { stillReviewing } from "../settings/settings-route";
 import { noticeVersion } from "./sms-notice";
-import { after, smsOn, smsSettingsPath } from "./use-sms";
+import { after, smsOn } from "../messages/use-messages";
+import { smsSettingsPath } from "./use-sms";
 
 const leaving = [...smsSettingsPath, "disconnect"];
 
@@ -270,9 +271,9 @@ export function SmsPhonePanel({ status }: { status: SmsStatus }) {
       {reviewing && (
         <Dialog title="Disconnect your phone" close={close}>
           <p>
-            DayByDay sends nothing more to {phone?.maskedNumber ?? earlierPhone}. Messages that
-            wait, also those to other people, are cancelled. Your tasks, events and conversations
-            stay as they are.
+            DayByDay sends nothing more to {phone?.maskedNumber ?? earlierPhone}. Texts that wait,
+            also those to other people, are cancelled. Your tasks, events and conversations stay as
+            they are.
           </p>
           <div className="actions mt-5">
             <button data-focus onClick={close}>

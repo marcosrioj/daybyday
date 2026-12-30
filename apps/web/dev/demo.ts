@@ -2,10 +2,13 @@ import { demoQuestions } from "./questions";
 import { demoActivity } from "./activity";
 import { demoBatch, demoOperations } from "./operations";
 import { demoSearch } from "./search";
+import { eventDefaults } from "../src/domains/planning/calendar";
+import { defaultZone } from "../src/shared/constants/app";
 import { shift } from "../src/shared/lib/time";
 import { demoAssistants } from "./assistants";
 import { demoCalendar } from "./calendar";
-import { demoSms } from "./sms";
+import { demoMessages } from "./messages";
+import type { Planner } from "./message-data";
 import type {
   Encryption,
   Schema,
@@ -14,14 +17,12 @@ import type {
   TaskRecord,
   Session,
   CalendarRecord,
-  MailStatus,
-  MailNotification,
   OpenAiStatus,
 } from "../src/shared/types/contracts";
 
-// No request leaves the demo. Each full reload starts a new sample session. Text messages are simulated where they are
-// on, and otherwise the demo behaves like a host without them.
-export function createDemo(today: string, { messages = false } = {}) {
+// No request leaves the demo. Each full reload starts a new sample session. Text messages and mailboxes are simulated
+// where they are on, and otherwise the demo behaves like a host without them.
+export function createDemo(today: string, { messages = false, email = false } = {}) {
   const tasks = "/api/planning/tasks";
   const lists = [
     { id: "demo", title: "Demo" },
@@ -153,26 +154,6 @@ export function createDemo(today: string, { messages = false } = {}) {
     },
   ];
   const records = new Map(examples.map((task) => [task.id, task]));
-  const notifications: MailNotification[] = [
-    {
-      id: crypto.randomUUID(),
-      kind: "event",
-      title: "Art supply delivery",
-      recordId: "delivery",
-      listId: null,
-      createdUtc: today + "T16:00:00Z",
-      read: false,
-    },
-    {
-      id: crypto.randomUUID(),
-      kind: "task",
-      title: sample.title,
-      recordId: sample.id,
-      listId: sample.listId,
-      createdUtc: today + "T15:30:00Z",
-      read: true,
-    },
-  ];
   // The dates that open repeating tasks fall on in a range. The demo only repeats by the day or week.
   function schedule(from: string, to: string) {
     return [...records.values()].flatMap((task) => {
@@ -251,9 +232,9 @@ export function createDemo(today: string, { messages = false } = {}) {
   const assistants = demoAssistants(today, activity.recordChange);
   const eventAddress = (id: string) =>
     "http://127.0.0.1/api/planning/calendar/" + encodeURIComponent(id);
-  // What text messages read and change in the planner.
-  const planner = {
-    async find(kind: string, id: string) {
+  // What messages read and change in the planner.
+  const planner: Planner = {
+    async find(kind, id) {
       if (kind === "task") {
         const task = records.get(id);
         if (!task) return undefined;
@@ -266,15 +247,28 @@ export function createDemo(today: string, { messages = false } = {}) {
         await found.json();
       return { title, startUtc, endUtc, date: startUtc ? null : dueDate, location, etag };
     },
-    addTask(title: string) {
+    async add(kind, { title, notes = "", startUtc, endUtc, date, location }) {
       const id = crypto.randomUUID();
-      const updatedUtc = new Date().toISOString();
-      records.set(id, { ...sample, id, title, dueDate: null, updatedUtc, etag: newEtag() });
+      if (kind === "event") {
+        const event = {
+          ...eventDefaults(),
+          ...{ id, title, description: notes, zone: defaultZone, location: location ?? "" },
+          ...{ startUtc: startUtc ?? null, endUtc: endUtc ?? null },
+          ...{ dueDate: date ?? null, endDate: date ? shift(date, 1) : null },
+        };
+        await calendar(
+          new Request(eventAddress(""), { method: "POST", body: JSON.stringify(event) }),
+        );
+        return id;
+      }
+      records.set(id, {
+        ...{ ...sample, id, title, description: notes, dueDate: date ?? null },
+        ...{ updatedUtc: new Date().toISOString(), etag: newEtag() },
+      });
       activity.record("task_create", undefined, records.get(id));
       return id;
     },
-    async change(kind: string, id: string, change: Schema["SmsChangeDto"]) {
-      const { startUtc, endUtc, date, location, note } = change;
+    async change(kind, id, { startUtc, endUtc, date, location, note }) {
       const added = (description: string) => [description, note].filter(Boolean).join("\n");
       const task = records.get(id);
       if (kind === "task" && task) {
@@ -299,7 +293,6 @@ export function createDemo(today: string, { messages = false } = {}) {
       await calendar(new Request(eventAddress(id), { method: "PUT", body }));
     },
   };
-  const sms = demoSms(today, planner, activity.recordChange, messages);
   // As in a new account: a key from the start that may change at once, and then once a month.
   let encryption: Encryption = { encrypted: true, available: true };
   function changeKey() {
@@ -322,6 +315,13 @@ export function createDemo(today: string, { messages = false } = {}) {
     );
     return Response.json(true);
   }
+  // A second mail service, which can do less than the first one.
+  const postbox: Integration = {
+    ...{ provider: "postbox", name: "Postbox", configured: true, connected: true },
+    ...{ needsReconnect: false, email: "studio@example.invalid" },
+    connectedUtc: today + "T15:30:00Z",
+    capabilities: [{ id: "mail", granted: true }],
+  };
   const session: Session = {
     authenticated: true,
     expiresUtc: new Date(Date.now() + 86_400_000).toISOString(),
@@ -330,6 +330,10 @@ export function createDemo(today: string, { messages = false } = {}) {
     role: "admin",
     providers: [{ id: "google", name: "Google" }],
   };
+  const communication = demoMessages(today, planner, activity.recordChange, session.email!, {
+    messages,
+    email,
+  });
   async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -352,13 +356,6 @@ export function createDemo(today: string, { messages = false } = {}) {
         demoSearch(url, { tasks: [...records.values()], events, questions: items }),
       );
     }
-    if (path === "/api/mail/notifications" && request.method === "GET")
-      return Response.json(notifications);
-    if (path === "/api/mail/notifications/read" && request.method === "PUT") {
-      const { ids } = await request.json();
-      for (const notice of notifications) if (ids.includes(notice.id)) notice.read = true;
-      return Response.json(true);
-    }
     if (path === "/api/mcp-access" && request.method === "GET")
       return Response.json({
         address: "https://mcp.example.invalid/00000000-0000-4000-8000-000000000001",
@@ -379,38 +376,20 @@ export function createDemo(today: string, { messages = false } = {}) {
             granted: true,
           })),
         },
+        ...(email ? [postbox] : []),
       ] satisfies Integration[]);
     if (path === "/api/mcp-access/settings" || path.startsWith("/api/oauth/"))
       return assistants(request);
     if (path === "/api/encryption") return Response.json(encryption);
     if (path === "/api/encryption/key" && request.method === "POST") return changeKey();
-    if (path === "/api/mail" && request.method === "GET")
-      return Response.json({
-        connected: true,
-        provider: "google",
-        email: session.email,
-        pushConfigured: false,
-        watching: false,
-        watchExpiresUtc: null,
-        triageEnabled: false,
-        taskListId: null,
-        zone: "America/Vancouver",
-        lastSyncUtc: null,
-        lastChecked: 0,
-        lastSkipped: 0,
-        lastIgnored: 0,
-        lastCreated: 0,
-        lastFailed: 0,
-        lastError: null,
-        failures: [],
-        canModify: true,
-      } satisfies MailStatus);
     if (path === "/api/openai" && request.method === "GET") {
       const ready = { ready: true, problem: null, model: "sample-model", effort: "low" };
-      return Response.json({ mail: ready, sms: ready } satisfies OpenAiStatus);
+      return Response.json({ email: ready, sms: ready } satisfies OpenAiStatus);
     }
-    if (path === "/api/sms" || /^\/api\/(admin\/)?sms\//.test(path + "/")) return sms(request);
-    if (messages && path.startsWith("/api/admin/variables")) return sms(request);
+    if (path === "/api/messages" || path.startsWith("/api/messages/"))
+      return communication.handle(request);
+    if (/^\/api\/admin\/(messages\/sms|variables)(\/|$)/.test(path) && messages)
+      return communication.admin(request);
     if (path.startsWith("/api/questions")) return questions(request);
     if (path === "/api/activity") return activity(request);
 

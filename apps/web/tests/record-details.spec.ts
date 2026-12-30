@@ -185,9 +185,9 @@ test("every section of a record starts with an icon of its own over a line", asy
   await demoServer(page, today, { messages: true });
   const shared = ["Attachments", "Activity"];
   for (const [address, names] of [
-    ["task/view/demo/weekend", ["Checklist", "Subtasks · 1", "Text messages · 1", ...shared]],
-    ["task/view/demo/route", ["Description", "Parent task", "Text messages", ...shared]],
-    ["view/sketch", ["Text messages · 1", ...shared]],
+    ["task/view/demo/weekend", ["Checklist", "Subtasks · 1", "Messages · 1", ...shared]],
+    ["task/view/demo/route", ["Description", "Parent task", "Messages", ...shared]],
+    ["view/sketch", ["Messages · 1", ...shared]],
   ] as const) {
     await page.goto("/#/calendar/" + address);
     const looks = [];

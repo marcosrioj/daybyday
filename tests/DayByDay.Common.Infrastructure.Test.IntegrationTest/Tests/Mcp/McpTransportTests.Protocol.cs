@@ -72,7 +72,7 @@ public sealed partial class McpTransportTests
     [InlineData(null, "", "planning:read planning:write memory:read memory:write activity:write", true)]
     [InlineData(true, "Speak French.", "planning:read planning:write memory:read memory:write", true)]
     [InlineData(true, "", "memory:read memory:write", false)]
-    [InlineData(true, "", "mail:read mail:send", true)]
+    [InlineData(true, "", "messages:email:read messages:email:send", true)]
     [InlineData(false, "Speak French.", "planning:read", false)]
     [InlineData(null, "Speak French.", "activity:read", true)]
     public async Task BothRevisionsReceiveTheInstructionsOfTheirConnection(

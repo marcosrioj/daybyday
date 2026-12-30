@@ -11,18 +11,18 @@ export function PrivacyStatement() {
       <div>
         <h2 id="privacy-title">Privacy statement</h2>
         <p>
-          Last updated December 29, 2026. This is the privacy policy of the DayByDay application at
+          Last updated December 30, 2026. This is the privacy policy of the DayByDay application at
           this address. It says what information DayByDay accesses, including Google user data, how
           it uses, stores, protects and shares that information, and how you delete it.
         </p>
       </div>
       <h3>Who runs it</h3>
       <p>
-        DayByDay is a planner for tasks, events, questions and mail. Whoever installed it at this
-        address runs its computer and its database and is responsible for your information. Admins
-        manage accounts and settings. For any question or request about your information, write to
-        the support email that Google shows when you select the name of the app on its sign-in or
-        permission page.
+        DayByDay is a planner for tasks, events, questions and messages. Whoever installed it at
+        this address runs its computer and its database and is responsible for your information.
+        Admins manage accounts and settings. For any question or request about your information,
+        write to the support email that Google shows when you select the name of the app on its
+        sign-in or permission page.
       </p>
       <h3>What it keeps about you</h3>
       <ul>
@@ -41,7 +41,13 @@ export function PrivacyStatement() {
         <li>The rules you write for your assistants under Settings, MCP access.</li>
         <li>
           If you connect an account under Integrations: an access token for it, kept encrypted. If
-          you allow mail: your sorting settings, recent message IDs and notifications.
+          you allow mail: your choices for that mailbox, what the last look at new email came to,
+          and notifications.
+        </li>
+        <li>
+          If you let DayByDay save the email of a mailbox: the text, subject, people, times and file
+          names of each email, what DayByDay did with it, and its links to your tasks and events.
+          Email and drafts that you write from DayByDay are saved in any case.
         </li>
         <li>
           If you use text messages: the number of your phone and your choices, your first and last
@@ -73,29 +79,41 @@ export function PrivacyStatement() {
         </li>
         <li>
           <strong>Reading Gmail.</strong> Messages, their senders, recipients, subjects, text and
-          attachments. They are read when an assistant you approved asks for them, and, if you turn
-          on email sorting, when a new message arrives, to create a task or an event from it.
+          attachments. New messages are read when you let DayByDay save them or let OpenAI find
+          tasks and events in them, and earlier ones when you let DayByDay copy them. A file or a
+          message is also read when you open it in Messages or an assistant you approved asks for
+          it.
         </li>
         <li>
-          <strong>Sending with Gmail.</strong> Sends, answers or forwards a message when you ask for
-          it through an assistant you approved.
+          <strong>Sending with Gmail.</strong> Sends, answers or forwards a message when you do that
+          in Messages or ask for it through an assistant you approved. If you turn on an email
+          reminder, it goes from your own address to yourself, and what you answer to it can go to
+          the person you mean, if you turn that on as well.
         </li>
         <li>
-          <strong>Organizing Gmail.</strong> Changes drafts, labels, stars, archive and read status,
-          and moves messages to Trash, when you ask for it through an assistant you approved.
-          DayByDay cannot delete mail permanently.
+          <strong>Organizing Gmail.</strong> Changes drafts, labels, stars, archive, spam and read
+          status, and moves messages to Trash, when you do that in Messages or ask for it through an
+          assistant you approved. DayByDay cannot delete mail permanently.
         </li>
       </ul>
       <p>
-        Your mailbox stays at Google and DayByDay does not keep a copy of it. A task or event made
-        from an email keeps the sender, the subject, a short summary, the link of a meeting, the ID
-        of the message and a link to it. The activity log keeps only the ID of a message that was
-        sorted. It can keep the subject and text of mail you send or change through an assistant.
+        Your mailbox stays at Google, and reading a message in DayByDay changes nothing there.
+        DayByDay keeps a copy of its email only after you choose <strong>Save new email</strong> for
+        that mailbox under Settings, Messages, and of earlier email only after you choose{" "}
+        <strong>Copy earlier email</strong>. The files of an email stay at Google. Those that you
+        attach here are kept, encrypted, until your email is sent or your draft is deleted. If you
+        let OpenAI look for tasks and events without saving email, DayByDay keeps the ID of each
+        message and what came of it, and none of its content.
+      </p>
+      <p>
+        A task or event made from an email keeps the sender, the subject, a short summary, the link
+        of a meeting, the ID of the message and a link to it. The activity log can keep the subject
+        and text of email that you send or change.
       </p>
       <h3>Text messages</h3>
       <p>
         Text messages are optional, and not every installation has them. You agree to each kind on
-        its own under Settings, Integrations, SMS, and can end it there at any time.
+        its own under Settings, Messages, SMS, and can end it there at any time.
       </p>
       <ul>
         <li>
@@ -154,21 +172,19 @@ export function PrivacyStatement() {
           connect it, your task, calendar and mail requests, under permissions you approve.
         </li>
         <li>
-          <strong>OpenAI,</strong> only if you turn on email sorting, let it read the replies to
-          your text messages, or let it add tasks and events from texts. Each has a switch of its
-          own, under Settings, Mail and in the SMS settings. For email, DayByDay sends the sender,
-          recipients, date, subject and up to 12,000 characters of text of each new inbox message
-          that it sorts, to decide whether it becomes a task or an event. Automatic mail, such as
-          calendar notices and newsletters, is never sent. For text messages, it sends what you and
-          the people you text write to the service number, with the titles, times and names of what
-          it can be about, the titles of the tasks and events that you linked to a conversation, and
-          the last messages, to find out what each one answers. To add or link tasks and events, it
-          sends every text to the service number, with the name of its writer, the last messages,
-          and the titles, times and places of your tasks and events. OpenAI changes nothing that you
-          have without your yes. DayByDay adds no phone number, and never sends a STOP or a text of
-          somebody else with a code to sign in. It uses the one OpenAI key of this installation,
-          asks OpenAI not to store the answer and does not allow the text to be used to train
-          models.
+          <strong>OpenAI,</strong> only for a mailbox or a phone that you allow under Settings,
+          Messages, AI, and only for what you turn on there: to understand what a reply answers, and
+          to find tasks and events in new messages. For email, DayByDay sends the sender, the
+          visible recipients, the date, the subject and up to 12,000 characters of new text, with up
+          to 6,000 characters of what the email quotes or forwards. It never sends files, hidden
+          recipients or automatic mail, such as calendar notices and newsletters. For text messages,
+          it sends what you and other people text to the service number, with the name of the
+          writer, and never a STOP. With both go the last messages of the conversation, and the
+          titles, times and places of the tasks and events that it can be about. DayByDay adds no
+          phone number, and takes out codes and passwords that it recognizes. A task or an event
+          that you have changes only after your yes, or when you answer a reminder yourself.
+          DayByDay uses the one OpenAI key of this installation, asks OpenAI not to store the answer
+          and does not allow the text to be used to train models.
         </li>
         <li>
           <strong>Twilio,</strong> only if this installation uses it for text messages. It receives
@@ -194,24 +210,24 @@ export function PrivacyStatement() {
       <p>
         The People page shows admins your email, your role, when you joined and when you last signed
         in. The SMS page shows them which service number you have, with counts, costs and delivery
-        problems of the whole installation. The application never shows your questions, tasks, mail,
-        text messages or activity to anyone else, admins included, and neither your phone number nor
-        the people you text. With the key of your account, your questions, answers, text messages
-        and activity log are encrypted in the database, so nobody reads them there or in a copy of
-        it. Whoever runs the computer is technically able to reach everything else on it. By using
-        the key that the computer keeps outside the database, that person could also open the
-        encrypted text. Only share what you are comfortable with them being able to reach.
+        problems of the whole installation. The application never shows your questions, tasks,
+        messages or activity to anyone else, admins included, and neither your phone number nor the
+        people you write to. With the key of your account, your questions, answers, messages and
+        activity log are encrypted in the database, so nobody reads them there or in a copy of it.
+        Whoever runs the computer is technically able to reach everything else on it. By using the
+        key that the computer keeps outside the database, that person could also open the encrypted
+        text. Only share what you are comfortable with them being able to reach.
       </p>
       <h3>How it is protected</h3>
       <ul>
         <li>All traffic to DayByDay and to the providers uses encrypted connections (HTTPS).</li>
         <li>
-          Your questions and answers with their history, your text messages with the names and phone
-          numbers in them, the details and changes in your activity log, and the backups kept here
-          are encrypted (AES-256-GCM). DayByDay opens them only to answer you and the assistants you
-          approved. The key of your account is random, belongs to nobody else, and you can change it
-          once a month under Settings, Encryption. An account that is older than this protection is
-          encrypted when you create its key there.
+          Your questions and answers with their history, your messages with the names, addresses and
+          phone numbers in them, the details and changes in your activity log, and the backups kept
+          here are encrypted (AES-256-GCM). DayByDay opens them only to answer you and the
+          assistants you approved. The key of your account is random, belongs to nobody else, and
+          you can change it once a month under Settings, Encryption. An account that is older than
+          this protection is encrypted when you create its key there.
         </li>
         <li>
           The tokens that open your connected accounts are encrypted too. They are never sent to
@@ -227,8 +243,9 @@ export function PrivacyStatement() {
         </li>
         <li>
           Tags, dates, tasks, events and attached files are not separately encrypted, and neither is
-          a backup that you download, or when a text message was sent and what it is about. This
-          installation has not had an outside security review.
+          a backup that you download, or when a message was sent, which of your accounts it belongs
+          to and which task or event it is about. This installation has not had an outside security
+          review.
         </li>
       </ul>
       <h3>Keeping, copying and deleting</h3>
@@ -239,8 +256,10 @@ export function PrivacyStatement() {
           overwrote so that you can undo, is deleted after 180 days.
         </li>
         <li>
-          A conversation by text is deleted a number of days after its last change, 180 unless an
-          admin sets another one. The SMS settings show it. The number of a person is deleted with
+          A conversation in Messages is deleted a number of days after its last change, 180 unless
+          an admin sets another one. The page where you agree to saving email shows it, and so do
+          the SMS settings. You can delete the saved email of a mailbox at any time under Settings,
+          Messages. Neither changes your mailbox. The number or address of a person is deleted with
           their last conversation, unless they agreed to your messages or you blocked them. A phone
           that you disconnect and a person that you remove are deleted after the same time. The
           records of who agreed or refused, and of the responsibility that you took, stay as long as
@@ -249,14 +268,14 @@ export function PrivacyStatement() {
         </li>
         <li>
           <strong>Disconnect</strong> under Settings, Integrations deletes the saved access to your
-          account at once and stops sync and mail. The records already copied stay until you delete
-          them.
+          account at once and stops sync and mail. The records and the email already copied stay
+          until you delete them, and email no longer than a conversation does.
         </li>
         <li>
           <strong>Remove my account</strong> under Settings, Privacy deletes your questions,
-          planning data, activity, text messages with your phone and the people you text, assistant
-          connections and rules, access tokens, mail settings and backups. An admin can also remove
-          you from People, and you can ask for it at the support email.
+          planning data, activity, messages with your phone and the people in them, assistant
+          connections and rules, access tokens and backups. Your mailbox keeps its email. An admin
+          can also remove you from People, and you can ask for it at the support email.
         </li>
         <li>
           That a phone opted out by text stays on record without a name, an account or the number
@@ -274,7 +293,7 @@ export function PrivacyStatement() {
         <li>
           To keep a copy of your own data, choose <strong>Create backup</strong> in Backups and
           download it. The downloaded file is not encrypted, so keep it in a private place. It holds
-          no text messages, phone numbers or consents.
+          no messages, phone numbers or consents, only your choices for Messages.
         </li>
       </ul>
       <h3>Cookies and your browser</h3>
@@ -332,9 +351,9 @@ function RemoveAccount() {
         <Dialog title="Remove my account" close={() => setOpen(false)}>
           <form className="stack" onSubmit={remove} autoComplete="off">
             <p>
-              Your questions, planning data, activity, text messages, assistant connections and
-              rules, connected accounts, mail settings and backups are deleted at once. Download a
-              backup first if you want a copy.
+              Your questions, planning data, activity, messages, assistant connections and rules,
+              connected accounts and backups are deleted at once. Download a backup first if you
+              want a copy. It holds no messages.
             </p>
             <label>
               Type {email} to confirm

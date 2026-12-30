@@ -83,7 +83,7 @@ internal sealed class RestoreBackupCommandHandler(
             if (!await configuration.TryRevert(current, target))
             {
                 Console.Error.WriteLine(
-                    "Backup recovery incomplete. Check the Mail and MCP access settings."
+                    "Backup recovery incomplete. Check the Messages and MCP access settings."
                 );
             }
             throw;

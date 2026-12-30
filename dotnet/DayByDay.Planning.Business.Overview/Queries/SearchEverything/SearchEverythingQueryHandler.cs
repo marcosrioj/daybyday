@@ -1,7 +1,5 @@
-using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Memory.Business.Question.Abstractions;
-using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Messages.Business.Conversation.Email.Abstractions;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.Overview;
 using DayByDay.Models.Planning.Dtos.TaskItem;
@@ -15,7 +13,7 @@ internal sealed class SearchEverythingQueryHandler(
     ITasksService tasks,
     ICalendarService calendar,
     IQuestionService questions,
-    IMailService mail,
+    IMailboxService mailboxes,
     TimeProvider clock
 ) : IRequestHandler<SearchEverythingQuery, SearchEverythingDto>
 {
@@ -39,7 +37,7 @@ internal sealed class SearchEverythingQueryHandler(
         SearchHitDto[] tasksHits = [],
             eventHits = [],
             questionHits = [],
-            mailHits = [];
+            emailHits = [];
 
         if (use.Contains(OverviewTypes.Tasks))
         {
@@ -98,34 +96,28 @@ internal sealed class SearchEverythingQueryHandler(
                 .ToArray();
         }
 
-        if (use.Contains(OverviewTypes.Mail))
+        if (use.Contains(OverviewTypes.Email))
         {
-            var text = OverviewText.MailQuery(term);
-            try
+            var pages = await mailboxes.Find(new(term, Limit: request.Limit), ct);
+            emailHits = pages
+                .SelectMany(page => page.Messages.Select(item => (page.AccountId, Item: item)))
+                .OrderByDescending(one => one.Item.DateUtc)
+                .Take(request.Limit)
+                .Select(one => new SearchHitDto(
+                    one.Item.RemoteId,
+                    OverviewText.Clip(one.Item.Subject, 200),
+                    one.Item.DateUtc?.ToString("O"),
+                    OverviewText.Clip(one.Item.Snippet, 160),
+                    one.AccountId
+                ))
+                .ToArray();
+            if (pages.Length == 0 || pages.Any(page => page.Problem != null))
             {
-                var page =
-                    text.Length == 0
-                        ? new MailSearchPageDto([], null, 0)
-                        : await mail.Search(
-                            new MailSearchRequestDto(text, null, false, null, request.Limit),
-                            ct
-                        );
-                mailHits = page
-                    .Messages.Select(item => new SearchHitDto(
-                        item.Id,
-                        OverviewText.Clip(item.Subject, 200),
-                        item.DateUtc?.ToString("O"),
-                        OverviewText.Clip(item.Snippet, 160)
-                    ))
-                    .ToArray();
-            }
-            catch (ApiErrorException error) when (OverviewTypes.Unavailable(error))
-            {
-                unavailable.Add(OverviewTypes.Mail);
+                unavailable.Add(OverviewTypes.Email);
             }
         }
 
-        return new(term, tasksHits, eventHits, questionHits, mailHits, skipped, unavailable.ToArray());
+        return new(term, tasksHits, eventHits, questionHits, emailHits, skipped, unavailable.ToArray());
 
         async Task<TaskDto[]> Tasks(string status, int limit)
         {

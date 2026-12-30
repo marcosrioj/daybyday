@@ -45,8 +45,9 @@ export function McpSettings() {
               </p>
             )}
             <ContextHint>
-              An assistant works with the tasks, events and questions in DayByDay. Email is the
-              exception: it is read and sent through the mailbox you connected under Integrations.
+              An assistant can work with records in DayByDay and your saved messages. Email access
+              also reaches the connected mailbox. Choose reading, writing drafts and sending
+              separately for email and SMS.
             </ContextHint>
             <EncryptionNote>
               DayByDay opens your questions and answers for the assistants you approve.

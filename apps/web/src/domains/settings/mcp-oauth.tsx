@@ -6,7 +6,8 @@ import { useSession, useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
 import { MemoryAnswer, memoryEvent, MemoryQuestion } from "./mcp-memory";
-import { smsOn, useSms } from "../sms/use-sms";
+import { smsOn } from "../messages/use-messages";
+import { useSms } from "../sms/use-sms";
 import { listed, manual, permissions } from "./permissions";
 
 const titles = permissions;
@@ -43,7 +44,7 @@ export function OAuthConsent({ id }: { id: string }) {
   const selected = chosen ?? data?.requested.filter((scope) => !manual.has(scope)) ?? [];
   // An installation without text messages has nothing to allow.
   const messages = smsOn(useSms().data);
-  const offered = (scope: string) => messages || !scope.startsWith("sms:");
+  const offered = (scope: string) => messages || !scope.startsWith("messages:sms:");
   const left = (data?.requested ?? []).filter(
     (scope) => manual.has(scope) && offered(scope) && !selected.includes(scope),
   );

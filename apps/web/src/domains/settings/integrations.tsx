@@ -15,6 +15,7 @@ import { useWrite } from "../../providers/session";
 import { useRoute } from "../../shared/lib/route";
 import type { Integration } from "../../shared/types/contracts";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
+import { RouteLink } from "../../shared/ui/route-link";
 import { ProviderImport } from "./provider-import";
 import { ProviderSync } from "./provider-sync";
 import { stillReviewing } from "./settings-route";
@@ -43,7 +44,8 @@ const capabilities = new Map<string, { title: string; detail: string; icon: Luci
     "mail",
     {
       title: "Mail",
-      detail: "Read and send email, and turn new messages into tasks and events.",
+      detail:
+        "Read and send email. Saving it here and letting OpenAI read it are choices of their own.",
       icon: Mail,
     },
   ],
@@ -208,8 +210,8 @@ export function IntegrationSettings({
         <h2>Integrations</h2>
         <p>
           DayByDay keeps your tasks, events and questions in its own database and works without any
-          connection. Connect an account to copy tasks and events both ways and to use your mail
-          here. Only you use the accounts you connect.
+          connection. Connect an account to copy tasks and events both ways and to read and write
+          its email under Messages. Only you use the accounts you connect.
         </p>
       </section>
       {error && <p role="alert">{error}</p>}
@@ -222,6 +224,11 @@ export function IntegrationSettings({
             connect={() => connect(item.provider)}
           />
         ))}
+        {items.some((item) => item.connected && granted(item, "mail")) && (
+          <RouteLink page="settings" path={["messages"]} className="record-link">
+            <Mail aria-hidden /> Manage email in Messages
+          </RouteLink>
+        )}
         <SmsCard />
       </State>
       {!import.meta.env.DEV &&

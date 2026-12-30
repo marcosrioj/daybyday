@@ -2,9 +2,8 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
-using DayByDay.Models.Mail.Constants;
+using DayByDay.Models.Messages.Constants;
 using DayByDay.Models.Planning.Dtos.TaskItem;
-using DayByDay.Models.Sms.Constants;
 using DayByDay.Security.Business.Session.Activity;
 using ModelContextProtocol.Protocol;
 
@@ -173,7 +172,7 @@ internal static class McpSchemas
             }
             Items(tool, prefix + "cc", null, 50);
             Items(tool, prefix + "bcc", null, 50);
-            Items(tool, prefix + "attachments", null, MailLimits.MaxAttachments);
+            Items(tool, prefix + "attachments", null, EmailLimits.MaxAttachments);
             Text(tool, prefix + "attachments[].fileName", 1, 200);
         }
 
@@ -257,37 +256,38 @@ internal static class McpSchemas
 
         Page("activity_list", 100);
 
-        Text("mail_send", "email.subject", 1, 250);
-        Mail("mail_send", "email.", true);
-        Mail("mail_reply", "reply.", false);
-        Mail("mail_forward", "forward.", true);
-        Text("mail_draft_create", "draft.subject", null, 250);
-        Mail("mail_draft_create", "draft.", false);
-        Text("mail_draft_update", "draft.subject", null, 250);
-        Mail("mail_draft_update", "draft.", false);
-        Text("mail_search", "query", null, 500);
-        Items("mail_search", "labelIds", null, 20);
-        Number("mail_search", "limit", 1, 50);
-        Text("mail_drafts_list", "query", null, 500);
-        Number("mail_drafts_list", "limit", 1, 50);
-        Items("mail_modify", "change.messageIds", 1, 100);
-        Text("mail_label_create", "label.name", 1, 225);
-        Text("mail_label_update", "label.name", 1, 225);
-
-        Number("sms_threads", "offset", 0, null);
-        Number("sms_threads", "limit", 1, SmsLimits.MaxPage);
-        Text("sms_search", "query", 1, SmsLimits.MaxSearch);
-        Number("sms_search", "offset", 0, null);
-        Number("sms_search", "limit", 1, SmsLimits.MaxPage);
-        Text("sms_draft_create", "draft.text", null, SmsLimits.MaxText);
-        Text("sms_draft_create", "draft.number", 1, SmsLimits.MaxNumber);
-        Text("sms_draft_create", "draft.name", null, SmsLimits.MaxName);
-        Text("sms_draft_update", "draft.text", null, SmsLimits.MaxText);
-        Text("sms_link", "itemKind", 1, 8);
-        Text("sms_link", "itemId", 1, 256);
-        Text("sms_send", "approval", 32, 32);
-        Text("sms_reply", "reply.text", 1, SmsLimits.MaxText);
-        Text("sms_reply", "reply.approval", 32, 32);
+        Page("messages_threads", MessageLimits.MaxPage);
+        Text("messages_threads", "itemId", 1, 256);
+        Text("messages_search", "query", null, 500);
+        Items("messages_search", "labelIds", null, 20);
+        Page("messages_search", EmailLimits.MaxPage);
+        Page("messages_drafts_list", EmailLimits.MaxPage);
+        Text("messages_drafts_list", "query", null, 500);
+        Text("messages_send", "approval", 32, 32);
+        Mail("messages_send", "email.", true);
+        Text("messages_send", "email.subject", 1, 250);
+        Mail("messages_draft_create", "email.", false);
+        Text("messages_draft_create", "email.subject", null, 250);
+        Mail("messages_draft_update", "email.", false);
+        Text("messages_draft_update", "email.subject", null, 250);
+        Text("messages_draft_create", "sms.text", null, SmsLimits.MaxText);
+        Text("messages_draft_create", "sms.number", 1, SmsLimits.MaxNumber);
+        Text("messages_draft_create", "sms.name", null, MessageLimits.MaxName);
+        Text("messages_draft_update", "sms.text", null, SmsLimits.MaxText);
+        // An answer by text message has room for less, which only its handler can know.
+        Text("messages_reply", "reply.text", null, 16_000);
+        Text("messages_reply", "reply.approval", 32, 32);
+        Items("messages_reply", "reply.email.cc", null, 50);
+        Items("messages_reply", "reply.email.bcc", null, 50);
+        Items("messages_reply", "reply.email.attachments", null, EmailLimits.MaxAttachments);
+        Text("messages_reply", "reply.email.attachments[].fileName", 1, 200);
+        Mail("messages_forward", "forward.", true);
+        Text("messages_forward", "forward.approval", 32, 32);
+        Text("messages_link", "itemKind", 1, 8);
+        Text("messages_link", "itemId", 1, 256);
+        Items("messages_modify", "change.remoteIds", 1, 100);
+        Text("messages_label_create", "label.name", 1, 225);
+        Text("messages_label_update", "label.name", 1, 225);
 
         return rows.ToLookup(row => row.Tool, StringComparer.Ordinal);
     }

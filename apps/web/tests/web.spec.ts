@@ -922,8 +922,8 @@ test("restore explains whether a copy includes settings regardless of its source
     ).toBeVisible();
     await expect(dialog).toContainText(
       included
-        ? "activity and mail settings, and your rules for assistants if this backup has them."
-        : "Your current mail settings and rules for assistants stay unchanged.",
+        ? "OpenAI reads the messages of an account only if you allow that now."
+        : "Your current choices for Messages and rules for assistants stay unchanged.",
     );
     await expect(dialog.getByRole("button", { name: "Restore database" })).toBeDisabled();
     await page.evaluate(() => document.fonts.ready);

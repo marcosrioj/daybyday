@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Memory.Common.Persistence.DbContext;
+using DayByDay.Messages.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
-using DayByDay.Sms.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -127,8 +127,8 @@ public sealed class PlanningDatabase : IAsyncLifetime
         await memory.Database.MigrateAsync();
         await using var security = SecurityContext(owner);
         await security.Database.MigrateAsync();
-        await using var sms = SmsContext(owner);
-        await sms.Database.MigrateAsync();
+        await using var messages = MessagesContext(owner);
+        await messages.Database.MigrateAsync();
     }
 
     private Task Script(string database, string name) =>
@@ -181,6 +181,22 @@ public sealed class PlanningDatabase : IAsyncLifetime
         return new IsolatedDatabase(
             source,
             () => Run("pg_dump", "-h", root!, "-p", port.ToString(), "-U", "postgres", name),
+            command =>
+                Run(
+                    "psql",
+                    "-h",
+                    root!,
+                    "-p",
+                    port.ToString(),
+                    "-U",
+                    "postgres",
+                    "-v",
+                    "ON_ERROR_STOP=1",
+                    "-d",
+                    name,
+                    "-c",
+                    command
+                ),
             async () =>
             {
                 await source.DisposeAsync();
@@ -223,6 +239,21 @@ public sealed class PlanningDatabase : IAsyncLifetime
         await memory.GetService<IMigrator>().MigrateAsync(migration);
     }
 
+    // The messages module as an installation from before December 31, 2026 has it. It held text messages only, in a schema of
+    // their own with the history of its migrations.
+    public static async Task MigrateFormerSms(
+        NpgsqlDataSource owner,
+        string migration = "20261229194901_FreeMessages"
+    )
+    {
+        await using var sms = new MessagesDbContext(
+            new DbContextOptionsBuilder<MessagesDbContext>()
+                .UseNpgsql(owner, options => options.MigrationsHistoryTable("ef_migrations", "sms"))
+                .Options
+        );
+        await sms.GetService<IMigrator>().MigrateAsync(migration);
+    }
+
     public static PlanningDbContext Context(NpgsqlDataSource source) =>
         new(
             new DbContextOptionsBuilder<PlanningDbContext>()
@@ -230,10 +261,10 @@ public sealed class PlanningDatabase : IAsyncLifetime
                 .Options
         );
 
-    public static SmsDbContext SmsContext(NpgsqlDataSource source) =>
+    public static MessagesDbContext MessagesContext(NpgsqlDataSource source) =>
         new(
-            new DbContextOptionsBuilder<SmsDbContext>()
-                .UseNpgsql(source, SmsDbContext.ConfigurePostgres)
+            new DbContextOptionsBuilder<MessagesDbContext>()
+                .UseNpgsql(source, MessagesDbContext.ConfigurePostgres)
                 .Options
         );
 
@@ -274,13 +305,20 @@ public sealed class PlanningDatabase : IAsyncLifetime
     }
 }
 
-public sealed class IsolatedDatabase(NpgsqlDataSource source, Func<Task<string>> dump, Func<Task> drop)
-    : IAsyncDisposable
+public sealed class IsolatedDatabase(
+    NpgsqlDataSource source,
+    Func<Task<string>> dump,
+    Func<string, Task> maintain,
+    Func<Task> drop
+) : IAsyncDisposable
 {
     public NpgsqlDataSource Source { get; } = source;
 
     // Everything in this database as text, which is what anyone sees who gets a copy of it.
     public Task<string> Dump() => dump();
+
+    // Runs a command as the owner of the server, such as one that makes a table refuse what the application writes.
+    public Task Maintain(string command) => maintain(command);
 
     public async ValueTask DisposeAsync() => await drop();
 }

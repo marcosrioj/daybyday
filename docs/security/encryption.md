@@ -1,6 +1,6 @@
 # Encryption
 
-The questions, answers and text messages of each person are encrypted in the database with a key that belongs to that person alone. A copy of the database, an export or an admin page shows none of them. The running app opens them to answer the person and the assistants they approved, so nothing changes for either.
+The questions, answers and messages of each person are encrypted in the database with a key that belongs to that person alone. A copy of the database, an export or an admin page shows none of them. The running app opens them to answer the person and the assistants they approved, so nothing changes for either.
 
 ## Create or change your key
 
@@ -15,18 +15,19 @@ The questions, answers and text messages of each person are encrypted in the dat
 
 ## What is encrypted
 
-| Data                                                                                                                                                                                                       | In the database or the store                                      |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Questions and answers, with every step of their history                                                                                                                                                    | Encrypted with the person's key                                   |
-| The detail and the old and new text of every activity entry, also those of tasks and events                                                                                                                | Encrypted with the person's key                                   |
-| [Text messages](../integrations/sms.md), the title they name, a change that one suggests, the phone of the person, the names and numbers of the people who write or get them, and the note about a consent | Encrypted with the person's key                                   |
-| Saved backups                                                                                                                                                                                              | Encrypted, each file with a random key of its own                 |
-| Access to connected accounts                                                                                                                                                                               | Encrypted with the [installation key](#keep-the-installation-key) |
-| A text that arrived, for the seconds until it is read                                                                                                                                                      | Encrypted with the installation key                               |
-| Which phone a text, a consent or an opt-out belongs to                                                                                                                                                     | A keyed digest of the number, made with the installation key      |
-| Tags, dates, sources, the names of assistants, the target and result of an activity entry, and the size of a text                                                                                          | Plain                                                             |
-| When a text message was sent, its state, cost and kind, the IDs of its tasks and events, and the service numbers                                                                                           | Plain                                                             |
-| Tasks, events, checklists and their history, attachments, mail settings and the rules for assistants                                                                                                       | Plain                                                             |
+| Data                                                                                                                                                                                                                                                                                     | In the database or the store                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Questions and answers, with every step of their history                                                                                                                                                                                                                                  | Encrypted with the person's key                                   |
+| The detail and the old and new text of every activity entry, also those of tasks and events                                                                                                                                                                                              | Encrypted with the person's key                                   |
+| [Messages](../integrations/messages.md) by text and email: the text, the subject, the names, numbers and addresses of the people, the names of files, the title of what they are about, a task, event or change that one suggests, the phone of the person, and the note about a consent | Encrypted with the person's key                                   |
+| The files of an email that waits to be sent                                                                                                                                                                                                                                              | Encrypted, with a random key of their own                         |
+| Saved backups                                                                                                                                                                                                                                                                            | Encrypted, each file with a random key of its own                 |
+| Access to connected accounts                                                                                                                                                                                                                                                             | Encrypted with the [installation key](#keep-the-installation-key) |
+| A text that arrived, for the seconds until it is read                                                                                                                                                                                                                                    | Encrypted with the installation key                               |
+| Which phone or address a message, a consent or an opt-out belongs to                                                                                                                                                                                                                     | A keyed digest of it, made with the installation key              |
+| Tags, dates, sources, the names of assistants, the target and result of an activity entry, and the size of a text                                                                                                                                                                        | Plain                                                             |
+| When a message was sent, its state, cost and kind, what came of it, the IDs of its tasks and events, its ID in the mailbox and whether it is read or starred there, the address of the mailbox and the service numbers                                                                   | Plain                                                             |
+| Tasks, events, checklists and their history, attachments, the choices for messages and the rules for assistants                                                                                                                                                                          | Plain                                                             |
 
 A backup that a person downloads is plain, so that it can be restored anywhere. Creating a key also does not reach older copies. Delete the exports and downloads from before that you no longer need. PostgreSQL keeps the earlier text in its own files until it uses that space again.
 
@@ -41,7 +42,7 @@ This is not end-to-end encryption. DayByDay searches, compares and answers over 
 `app/vault-key` (`ENV_VAULT_KEY`) encrypts the key of every person, the key of every saved backup and the access to connected accounts. The installer creates it once. It is not in the database or in an export.
 
 - **Copy it to another place than your exports**, such as a password manager. An export and this key together open everything. An export without it opens none of what is encrypted.
-- **If DayByDay runs with another key or none**, questions, answers, text messages, activity and backups answer `encryption_unavailable` (503), assistants are refused, no text message is sent and nobody new can join. Tasks and events keep working in the browser. Put the right file back and run `./daybyday up`. Nothing is lost while you can do that, so never clear a stored key in the database to get past the error.
+- **If DayByDay runs with another key or none**, questions, answers, messages, activity and backups answer `encryption_unavailable` (503), assistants are refused, no message is sent, no mailbox is read and nobody new can join. Tasks and events keep working in the browser. Put the right file back and run `./daybyday up`. Nothing is lost while you can do that, so never clear a stored key in the database to get past the error.
 - **If it is lost for good**, nobody can open what it protects. Follow [the recovery steps](../operations/recovery.md#if-the-installation-key-is-lost). A downloaded backup is the only copy that needs no key, so download one from time to time.
 - **If it leaked**, follow the [response steps](README.md#respond-to-exposure).
 
@@ -50,10 +51,10 @@ This is not end-to-end encryption. DayByDay searches, compares and answers over 
 ```text
 installation key (on the host only)
 ├── key of each person (random, stored encrypted in security.users)
-│   ├── AES-256-GCM: questions, answers, history, activity and text messages
+│   ├── AES-256-GCM: questions, answers, history, activity and messages
 │   └── HMAC-SHA-256: a digest that finds a question that is already there
 ├── key of each saved backup (random, stored encrypted in the file)
-├── HMAC-SHA-256: a digest that finds a phone number, with a key for each purpose
+├── HMAC-SHA-256: a digest that finds a phone number or an address, with a key for each purpose
 └── access to connected accounts
 ```
 
@@ -62,7 +63,8 @@ installation key (on the host only)
 - The database cannot read the text. A search, an A–Z order and a text filter of the activity open the rows of that person in memory. Everything else stays in SQL. The [verification record](../verification.md#encryption) has the times.
 - The digest ignores case, accents and repeated spaces. Only the person's key makes it, so a copy of the database confirms no guess about a question. Without a key there is none, and a new question is compared with every other one of that person.
 - After a new key, a retry with an `idempotencyKey` from before it is refused and nothing is written twice.
-- Text messages need a key, so none of them is ever plain. The digest of a phone comes from the installation key, because an opt-out has to count for everybody who uses the same messaging service. A copy of the database does not reveal a number, and with the installation key somebody could test guesses.
+- Messages need a key, so none of them is ever plain. A person without one cannot save, read or send any, and their mailbox is not read. The digest of a phone or an address comes from the installation key, because an opt-out has to count for everybody who uses the same messaging service. A copy of the database does not reveal it, and with the installation key somebody could test guesses.
+- The files of an email that waits are sealed with a key of their own, which the row of that email holds encrypted. So a new key of the person changes the row and not the file.
 
 The design follows the [OWASP guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html) on storing data and keys apart, [envelope encryption](https://docs.cloud.google.com/kms/docs/envelope-encryption) and [blind indexes](https://ciphersweet.paragonie.com/internals/blind-index).
 
