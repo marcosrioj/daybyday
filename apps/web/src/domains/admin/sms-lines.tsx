@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Pause, Pencil, Play, Plus, Unlink, UserPlus } from "lucide-react";
+import { Pause, Pencil, Phone, Play, Plus, Unlink, UserPlus } from "lucide-react";
 import { smsProviderName } from "../../platform/providers";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import type { SmsAdmin, SmsLine } from "../../shared/types/contracts";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
 import { Field } from "../../shared/ui/form-fields";
+import { SectionTitle } from "../../shared/ui/section-title";
 
 const registrations = new Map([
   ["unverified", "Not checked"],
@@ -51,10 +52,7 @@ function AddNumber({ simulation, close }: { simulation: boolean; close: () => vo
   return (
     <Dialog title="Add a service number" close={close}>
       <form className="stack field-form" onSubmit={save} autoComplete="off">
-        <Field
-          label="Kind"
-          description="A simulated number is fictional and reaches no phone. A real one has to exist at the provider already."
-        >
+        <Field label="Kind" description="Choose the provider or run a simulation.">
           <select
             data-focus
             value={provider}
@@ -65,7 +63,7 @@ function AddNumber({ simulation, close }: { simulation: boolean; close: () => vo
             <option value="twilio">{smsProviderName("twilio")}</option>
           </select>
         </Field>
-        <Field label="Label" description="A name for this number that its user sees too.">
+        <Field label="Label" description="The person assigned to this number sees this name.">
           <input
             required
             maxLength={60}
@@ -78,7 +76,7 @@ function AddNumber({ simulation, close }: { simulation: boolean; close: () => vo
           <>
             <Field
               label="Number"
-              description="The Canadian local number, as the provider shows it. Pages show only its last digits afterwards."
+              description="Enter the Canadian number as the provider shows it. Only the last digits appear after you save."
             >
               <input
                 type="tel"
@@ -90,7 +88,7 @@ function AddNumber({ simulation, close }: { simulation: boolean; close: () => vo
                 onChange={(event) => setNumber(event.target.value)}
               />
             </Field>
-            <Field label="Number ID" description="It starts with PN. It is not a secret.">
+            <Field label="Number ID" description="The number identifier starts with PN.">
               <input
                 required
                 spellCheck={false}
@@ -117,6 +115,11 @@ function AddNumber({ simulation, close }: { simulation: boolean; close: () => vo
             </Field>
           </>
         )}
+        <ContextHint>
+          {real
+            ? "Use a number you already have with the provider. DayByDay never buys a number."
+            : "Simulated numbers are for testing. No text reaches a phone."}
+        </ContextHint>
         {error && <p role="alert">{error}</p>}
         <div className="actions">
           <button className="primary" type="submit" disabled={busy}>
@@ -152,7 +155,7 @@ function EditNumber({ line, close }: { line: SmsLine; close: () => void }) {
   return (
     <Dialog title={"Edit " + line.label} close={close}>
       <form className="stack field-form" onSubmit={save} autoComplete="off">
-        <Field label="Label" description="A name for this number that its user sees too.">
+        <Field label="Label" description="The person assigned to this number sees this name.">
           <input
             data-focus
             required
@@ -164,7 +167,7 @@ function EditNumber({ line, close }: { line: SmsLine; close: () => void }) {
         </Field>
         <Field
           label="Status"
-          description="A suspended or retired number sends nothing. It still takes a STOP. End its assignment before you retire it."
+          description="Suspended and retired numbers stop sending. Opt-outs still apply."
         >
           <select
             value={draft.status}
@@ -178,11 +181,16 @@ function EditNumber({ line, close }: { line: SmsLine; close: () => void }) {
             ))}
           </select>
         </Field>
+        {draft.status === "retired" && line.status !== "retired" && (
+          <p className="notice">
+            Retiring this number is permanent.{line.assignment && " End the assignment first."}
+          </p>
+        )}
         {real && (
           <>
             <Field
               label="Registration"
-              description="What the provider says about this number and its use. Nothing is sent before it is approved or not required."
+              description="The provider must approve this number or confirm that registration is unnecessary before you send."
             >
               <select
                 value={draft.registration}
@@ -198,7 +206,7 @@ function EditNumber({ line, close }: { line: SmsLine; close: () => void }) {
             </Field>
             <Field
               label="Proof"
-              description="Where the approval or the answer of the provider is, such as a case number and its date."
+              description="Record the provider’s reference, such as a case number and date."
             >
               <input
                 required={settled(draft.registration)}
@@ -254,11 +262,16 @@ function AssignNumber({ line, close }: { line: SmsLine; close: () => void }) {
   }
   return (
     <Dialog title={"Assign " + line.label} close={close}>
-      <State pending={users.isPending} error={users.isError} retry={users.refetch}>
+      <State
+        pending={users.isPending}
+        error={users.isError}
+        retry={users.refetch}
+        keep={!!users.data}
+      >
         <form className="stack field-form" onSubmit={save}>
           <Field
             label="Person"
-            description="A number has one user, and a user has one number. End the assignment of a simulated number before you give the same person a real one."
+            description="A person can have one number at a time. End any current assignment first."
           >
             <select
               data-focus
@@ -267,7 +280,7 @@ function AssignNumber({ line, close }: { line: SmsLine; close: () => void }) {
               disabled={busy}
               onChange={(event) => setUserId(event.target.value)}
             >
-              <option value="">Choose a person</option>
+              <option value="">{people.length ? "Choose a person" : "No active accounts"}</option>
               {people.map((user) => (
                 <option key={user.id} value={user.id}>
                   {user.email}
@@ -310,7 +323,7 @@ function NumberCard({
       <div className="between">
         <div>
           <div className="sms-name">
-            <h3>{line.label}</h3>
+            <h4>{line.label}</h4>
             <span className={badge}>{status}</span>
           </div>
           <small>
@@ -361,7 +374,7 @@ function NumberCard({
           )}
         </div>
       </div>
-      <dl className="data">
+      <dl className="data sms-number-details">
         <div>
           <dt>Assigned to</dt>
           <dd>
@@ -414,20 +427,19 @@ export function SmsLines({ admin }: { admin: SmsAdmin }) {
   const line = admin.lines.find((item) => item.id === dialog?.id);
   const close = () => setDialog(undefined);
   return (
-    <section className="panel stack" aria-label="Service numbers">
-      <div className="between">
-        <div>
-          <h2>Service numbers</h2>
-          <p>
-            Each person who uses text messages has one number of their own. Messages about their
-            tasks and events come from it, and never from another number.
-          </p>
-        </div>
-        <button disabled={busy} onClick={() => setDialog({ kind: "add" })}>
+    <section className="panel stack" id="sms-numbers" tabIndex={-1} aria-label="Service numbers">
+      <SectionTitle
+        icon={Phone}
+        title="Service numbers"
+        tone="blue"
+        count={String(admin.lines.length)}
+      >
+        <button className="primary" disabled={busy} onClick={() => setDialog({ kind: "add" })}>
           <Plus aria-hidden />
           Add number
         </button>
-      </div>
+      </SectionTitle>
+      <p>Each person sends and receives texts through one dedicated service number.</p>
       {admin.lines.length ? (
         <ul className="sms-lines">
           {admin.lines.map((item) => (
@@ -439,11 +451,11 @@ export function SmsLines({ admin }: { admin: SmsAdmin }) {
           ))}
         </ul>
       ) : (
-        <p>No number is saved yet.</p>
+        <p>No service numbers yet. Add a simulated number to try SMS.</p>
       )}
       <ContextHint>
-        A number that leaves a person rests before somebody else can have it, so that a late answer
-        never reaches the wrong one. Buying and releasing numbers happens at the provider, by hand.
+        After an assignment ends, the number rests before anyone else can use it. Buy and release
+        real numbers directly with the provider.
       </ContextHint>
       {error && <p role="alert">{error}</p>}
       {dialog?.kind === "add" && <AddNumber simulation={admin.mode !== "live"} close={close} />}

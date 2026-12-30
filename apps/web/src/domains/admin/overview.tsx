@@ -1,89 +1,154 @@
 import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowUpRight,
+  CircleCheck,
+  HardDrive,
+  Server,
+  SlidersHorizontal,
+  ToggleRight,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { useSession } from "../../providers/session";
-import { ContextHint, State } from "../../shared/ui/controls";
+import { State } from "../../shared/ui/controls";
+import { CopyButton } from "../../shared/ui/copy-row";
+import { RouteLink } from "../../shared/ui/route-link";
+import { SectionTitle } from "../../shared/ui/section-title";
+import { storageTotals } from "./storage";
 
-const on = (value: boolean) => (value ? "On" : "Off");
+function Metric({
+  to,
+  icon: Icon,
+  title,
+  value,
+  note,
+}: {
+  to: string;
+  icon: LucideIcon;
+  title: string;
+  value: string | number;
+  note: string;
+}) {
+  return (
+    <RouteLink page="admin" path={[to]} className="admin-metric" data-page={to}>
+      <span className="icon-block">
+        <Icon aria-hidden />
+      </span>
+      <span>{title}</span>
+      <ArrowUpRight aria-hidden />
+      <strong>{value}</strong>
+      <small>{note}</small>
+    </RouteLink>
+  );
+}
 
-// What the installation is doing now, and the settings of the host that Admin shows but cannot change.
-export function Overview({ open }: { open: (tab: string) => void }) {
+function Switch({ label, on }: { label: string; on: boolean }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        <span className={on ? "badge green" : "badge"}>
+          {on && <CircleCheck aria-hidden />}
+          {on ? "On" : "Off"}
+        </span>
+      </dd>
+    </div>
+  );
+}
+
+export function Overview() {
   const { api } = useSession();
   const overview = useQuery({ queryKey: ["admin", "overview"], queryFn: api.adminOverview });
   const data = overview.data;
+  if (!data)
+    return <State pending={overview.isPending} error={overview.isError} retry={overview.refetch} />;
+  const { deployment, storage } = data;
+  const { size, files } = storageTotals(storage);
   return (
-    <section className="panel stack" aria-label="Overview">
-      <div>
-        <h2>Overview</h2>
-        <p>The state of this installation. Only admins can see this page.</p>
+    <State pending={overview.isPending} error={overview.isError} retry={overview.refetch} keep>
+      <div className="admin-metrics">
+        <Metric
+          to="people"
+          icon={Users}
+          title="People"
+          value={data.users}
+          note={
+            Number(data.disabledUsers) ? data.disabledUsers + " disabled" : "All accounts enabled"
+          }
+        />
+        <Metric
+          to="variables"
+          icon={SlidersHorizontal}
+          title="Saved variables"
+          value={data.savedVariables}
+          note="Set in DayByDay"
+        />
+        <Metric
+          to="storage"
+          icon={HardDrive}
+          title="File storage"
+          value={size}
+          note={
+            !storage.configured
+              ? "Not configured"
+              : !storage.reachable
+                ? "Not answering"
+                : files + (files === 1 ? " file" : " files")
+          }
+        />
       </div>
-      <State pending={overview.isPending} error={overview.isError} retry={overview.refetch}>
-        {data && (
-          <>
-            <dl className="data">
-              <div>
-                <dt>People</dt>
-                <dd>
-                  {data.users}
-                  {Number(data.disabledUsers) > 0 && ` (${data.disabledUsers} disabled)`}
-                </dd>
-              </div>
-              <div>
-                <dt>Sign-up</dt>
-                <dd>{on(data.signupOpen)}</dd>
-              </div>
-              <div>
-                <dt>Assistant connections</dt>
-                <dd>{data.assistantConnections}</dd>
-              </div>
-              <div>
-                <dt>Assistant access</dt>
-                <dd>{on(data.oAuthEnabled)}</dd>
-              </div>
-              <div>
-                <dt>Provider sync</dt>
-                <dd>{on(data.syncEnabled)}</dd>
-              </div>
-              <div>
-                <dt>Saved variables</dt>
-                <dd>{data.savedVariables}</dd>
-              </div>
-              <div>
-                <dt>File storage</dt>
-                <dd>
-                  {data.storage.provider === "none"
-                    ? "Not configured"
-                    : data.storage.reachable
-                      ? `Ready (${data.storage.location})`
-                      : "Not answering"}
-                </dd>
-              </div>
-            </dl>
-            <div className="actions">
-              <button onClick={() => open("variables")}>Variables</button>
-              <button onClick={() => open("people")}>People</button>
-              <button onClick={() => open("storage")}>Storage</button>
+      <div className="admin-pair">
+        <section className="panel stack">
+          <SectionTitle title="Access and services" icon={ToggleRight} tone="green" />
+          <dl className="admin-facts">
+            <Switch label="Sign-up" on={data.signupOpen} />
+            <Switch label="Assistant access" on={data.oAuthEnabled} />
+            <div>
+              <dt>Assistant connections</dt>
+              <dd>{data.assistantConnections}</dd>
             </div>
-            <h3>Host settings</h3>
-            <dl className="data" aria-label="Host settings">
-              <div>
-                <dt>Browser address</dt>
-                <dd>{data.deployment.webOrigin}</dd>
+            <Switch label="Provider sync" on={data.syncEnabled} />
+            <div>
+              <dt>File storage</dt>
+              <dd className={!storage.reachable ? "danger" : ""}>
+                {!storage.configured
+                  ? "Not configured"
+                  : storage.reachable
+                    ? `Ready (${storage.location})`
+                    : "Not answering"}
+              </dd>
+            </div>
+          </dl>
+        </section>
+        <section className="panel stack">
+          <SectionTitle title="Host settings" icon={Server} tone="cyan">
+            <span className="badge">Read-only</span>
+          </SectionTitle>
+          <dl className="admin-host" aria-label="Host settings">
+            {[
+              ["Browser address", deployment.webOrigin],
+              ["Assistant address", deployment.mcpOrigin],
+            ].map(([label, address]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  <code>{address || "—"}</code>
+                  {address && <CopyButton label={label.toLowerCase()} value={address} />}
+                </dd>
               </div>
-              <div>
-                <dt>Assistant address</dt>
-                <dd>{data.deployment.mcpOrigin}</dd>
-              </div>
-              <div>
-                <dt>Private assistant port</dt>
-                <dd>{data.deployment.mcpPort}</dd>
-              </div>
-            </dl>
-            <ContextHint>
-              The addresses, the port and the storage keys belong to the host, so they need a
-              restart or a new tunnel. Change them with the daybyday command on the host computer.
-            </ContextHint>
-          </>
-        )}
-      </State>
-    </section>
+            ))}
+            <div>
+              <dt>Private assistant port</dt>
+              <dd>
+                <code>{deployment.mcpPort}</code>
+              </dd>
+            </div>
+          </dl>
+          <p className="hint">
+            Change these values on the host using the <code>daybyday</code> command.
+          </p>
+        </section>
+      </div>
+    </State>
   );
 }

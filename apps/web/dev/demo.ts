@@ -1,5 +1,6 @@
 import { demoQuestions } from "./questions";
 import { demoActivity } from "./activity";
+import { demoAdmin } from "./admin";
 import { demoBatch, demoOperations } from "./operations";
 import { demoSearch } from "./search";
 import { eventDefaults } from "../src/domains/planning/calendar";
@@ -17,7 +18,6 @@ import type {
   TaskRecord,
   Session,
   CalendarRecord,
-  OpenAiStatus,
 } from "../src/shared/types/contracts";
 
 // No request leaves the demo. Each full reload starts a new sample session. Text messages and mailboxes are simulated
@@ -330,9 +330,11 @@ export function createDemo(today: string, { messages = false, email = false } = 
     role: "admin",
     providers: [{ id: "google", name: "Google" }],
   };
+  const admin = demoAdmin(today, session, messages);
   const communication = demoMessages(today, planner, activity.recordChange, session.email!, {
     messages,
     email,
+    host: admin.host,
   });
   async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -382,14 +384,9 @@ export function createDemo(today: string, { messages = false, email = false } = 
       return assistants(request);
     if (path === "/api/encryption") return Response.json(encryption);
     if (path === "/api/encryption/key" && request.method === "POST") return changeKey();
-    if (path === "/api/openai" && request.method === "GET") {
-      const ready = { ready: true, problem: null, model: "sample-model", effort: "low" };
-      return Response.json({ email: ready, sms: ready } satisfies OpenAiStatus);
-    }
+    if (/^\/api\/(admin|users|openai)(\/|$)/.test(path)) return admin.handle(request);
     if (path === "/api/messages" || path.startsWith("/api/messages/"))
-      return communication.handle(request);
-    if (/^\/api\/admin\/(messages\/sms|variables)(\/|$)/.test(path) && messages)
-      return communication.admin(request);
+      return communication(request);
     if (path.startsWith("/api/questions")) return questions(request);
     if (path === "/api/activity") return activity(request);
 

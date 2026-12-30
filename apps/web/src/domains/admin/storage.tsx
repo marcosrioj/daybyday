@@ -1,78 +1,148 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Eraser } from "lucide-react";
-import { useSession, useWrite } from "../../providers/session";
+import { Archive, Database, Eraser, Files, Folder, Mail, Paperclip } from "lucide-react";
+import { useWrite } from "../../providers/session";
 import { fileSize } from "../../shared/lib/files";
-import { ContextHint, State } from "../../shared/ui/controls";
+import type { Schema } from "../../shared/types/contracts";
+import { Dialog, EmptyState, State } from "../../shared/ui/controls";
+import { SectionTitle } from "../../shared/ui/section-title";
 
-const titles = new Map([
-  ["attachments", "Attachments"],
-  ["backups", "Backups"],
+const areas = new Map([
+  ["attachments", { name: "Attachments", icon: Paperclip }],
+  ["backups", { name: "Backups", icon: Archive }],
+  ["messages", { name: "Pending email", icon: Mail }],
 ]);
 
-// Where attachments and backups live. The store speaks the S3 API, so the same page serves MinIO, Amazon S3 and any other
-// store that does. The keys stay with the host and are never shown.
+// An unavailable store can report zero for every area. Its actual usage is unknown.
+export function storageTotals(storage: Schema["StorageDto"]) {
+  const bytes = storage.areas.reduce((sum, item) => sum + Number(item.bytes), 0);
+  const files = storage.areas.reduce((sum, item) => sum + Number(item.objects), 0);
+  const unused = storage.areas.reduce((sum, item) => sum + Number(item.unreferenced), 0);
+  const online = storage.configured && storage.reachable;
+  return { online, files, unused, bytes, size: online ? fileSize(bytes) : "—" };
+}
+
 export function Storage() {
-  const { api } = useSession();
-  const { write, busy, error } = useWrite();
+  const { api, write, busy, error } = useWrite();
+  const [cleaning, setCleaning] = useState<string>();
   const storage = useQuery({ queryKey: ["admin", "storage"], queryFn: api.adminStorage });
   const data = storage.data;
+  if (!data)
+    return <State pending={storage.isPending} error={storage.isError} retry={storage.refetch} />;
+  const { online, bytes, files, unused, size } = storageTotals(data);
+  const target = data.areas.find((area) => area.name === cleaning);
+  const close = () => setCleaning(undefined);
   return (
-    <section className="panel stack" aria-label="Storage">
-      <div>
-        <h2>Storage</h2>
-        <p>
-          Attachments and backups are kept in an S3-compatible object store, not in files on the app
-          server. It runs beside the app in Docker and can later move to Amazon S3 or Azure.
+    <State pending={storage.isPending} error={storage.isError} retry={storage.refetch}>
+      <section className="panel stack">
+        <SectionTitle title="Object store" icon={Database} tone="cyan">
+          <span className={online ? "badge green" : "badge amber"}>
+            {online ? "Connected" : data.configured ? "Unavailable" : "Not configured"}
+          </span>
+        </SectionTitle>
+        <p role="status">
+          {!data.configured
+            ? "No store is configured. Attachments and backups are unavailable."
+            : online
+              ? `Connected to ${data.location}, bucket ${data.bucket}.`
+              : `The store at ${data.location} is not answering. Attachments and backups are unavailable until it does.`}
         </p>
-      </div>
-      <State pending={storage.isPending} error={storage.isError} retry={storage.refetch}>
-        {data && (
-          <>
-            <p role="status">
-              {data.provider === "none"
-                ? "No store is configured, so attachments and backups are unavailable."
-                : data.reachable
-                  ? `Connected to ${data.location}, bucket ${data.bucket}.`
-                  : `The store at ${data.location} is not answering. Attachments and backups are unavailable until it does.`}
-            </p>
-            <ul className="stack">
-              {data.areas.map((raw) => {
-                const area = {
-                  ...raw,
-                  objects: Number(raw.objects),
-                  bytes: Number(raw.bytes),
-                  unreferenced: Number(raw.unreferenced),
-                };
-                return (
-                  <li key={area.name} className="between">
-                    <div>
-                      <h3>{titles.get(area.name) ?? area.name}</h3>
-                      <small>
-                        {area.objects} files, {fileSize(area.bytes)} stored.
-                        {area.unreferenced > 0 && ` ${area.unreferenced} that nothing uses.`}
-                      </small>
+        <dl className="data storage-totals">
+          <div>
+            <dt>Space used</dt>
+            <dd>{size}</dd>
+          </div>
+          <div>
+            <dt>Total files</dt>
+            <dd>{online ? files : "—"}</dd>
+          </div>
+          <div>
+            <dt>Unused files</dt>
+            <dd>{online ? unused : "—"}</dd>
+          </div>
+        </dl>
+      </section>
+      <section className="panel stack">
+        <SectionTitle title="Usage by area" icon={Files} />
+        {data.areas.length ? (
+          <ul className="admin-rows">
+            {data.areas.map((area) => {
+              const { name, icon: Icon } = areas.get(area.name) ?? {
+                name: area.name,
+                icon: Folder,
+              };
+              const count = Number(area.objects);
+              const unreferenced = Number(area.unreferenced);
+              return (
+                <li key={area.name} className="storage-area">
+                  <div>
+                    <div className="between">
+                      <strong>
+                        <Icon aria-hidden />
+                        {name}
+                      </strong>
+                      <strong>{online ? fileSize(Number(area.bytes)) : "—"}</strong>
                     </div>
-                    <div className="actions">
-                      <button
-                        disabled={busy || area.unreferenced === 0 || !data.reachable}
-                        onClick={() => void write(() => api.sweepStorage(area.name))}
-                      >
-                        <Eraser />
-                        Remove unused files
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
+                    {online && bytes > 0 && (
+                      <progress
+                        className="day-progress"
+                        aria-label={name + " share of stored bytes"}
+                        value={Number(area.bytes)}
+                        max={bytes}
+                      />
+                    )}
+                    <small>
+                      {online
+                        ? `${count} ${count === 1 ? "file" : "files"} · ${unreferenced} unused`
+                        : "Usage unavailable"}
+                    </small>
+                  </div>
+                  <button
+                    className={online && unreferenced ? "danger" : ""}
+                    disabled={busy || !online || !unreferenced}
+                    onClick={() => setCleaning(area.name)}
+                  >
+                    <Eraser aria-hidden /> Remove unused files
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <EmptyState title="No storage areas to display" />
         )}
-      </State>
-      <ContextHint>
-        Unused files are what a write that failed half way leaves behind. The store address, bucket
-        and keys are host settings.
-      </ContextHint>
-      {error && <p role="alert">{error}</p>}
-    </section>
+        <p className="hint">
+          An interrupted save can leave files that no record uses. Cleanup affects only unused files
+          in the area you choose.
+        </p>
+        {error && <p role="alert">{error}</p>}
+      </section>
+      {target && (
+        <Dialog title="Remove unused files?" close={close}>
+          <div className="stack">
+            <p>
+              Remove all unused files in{" "}
+              <strong>{areas.get(target.name)?.name ?? target.name}</strong> across all accounts?
+              The last check found {target.unreferenced}. This cannot be undone.
+            </p>
+            <div className="actions">
+              <button data-focus onClick={close}>
+                Cancel
+              </button>
+              <button
+                className="danger"
+                disabled={busy || !online || !Number(target.unreferenced)}
+                onClick={() => {
+                  close();
+                  void write(() => api.sweepStorage(target.name));
+                }}
+              >
+                Remove unused files
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </State>
   );
 }

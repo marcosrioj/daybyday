@@ -43,11 +43,17 @@ The [router](../../apps/web/src/shared/lib/route.ts) uses the address fragment, 
 | Messages | `#/messages`, `#/messages/view/{conversationId}` with `/link`, `/person`, `/reply/{messageId}`, `/forward/{messageId}` or `/draft/{draftId}`, and `/messages`, `/messages/text` or `/messages/email` after a task or an event |
 | Activity | `#/activity/view/{interactionId}`                                                                                                                                                                                             |
 | Settings | `#/settings/integrations`, `messages` with `/sms`, `/ai` or `/activity`, `mcp`, `encryption`, `backups`, `privacy`, `preferences`                                                                                             |
-| Admin    | `#/admin/overview`, `variables`, `people`, `storage`, `openai`, `sms`                                                                                                                                                         |
+| Admin    | `#/admin/overview`, `people`, `variables`, `storage`, `openai`, `sms`                                                                                                                                                         |
 
 Add `/edit` to a record for its editor. A task is found by its ID alone, because the list in its address is where it was when the link was made. **Memory** is the name of the page and of the [module](../architecture/README.md#who-owns-what) behind it. Its records are questions, so the addresses, the routes and the buttons say question.
 
 The [privacy statement and the terms of service](../security/privacy.md) have public addresses, `/privacy` and `/terms`. They open with or without a session, also from a link on another site. [public-page.tsx](../../apps/web/src/domains/settings/public-page.tsx) shows them, the [build](../../apps/web/vite.config.ts) writes each one as an HTML file that can be read without scripts, and [PublicPages.cs](../../dotnet/DayByDay.Api.Host/Configuration/PublicPages.cs) serves the files.
+
+## Admin pages
+
+[AdminPage](../../apps/web/src/domains/admin/admin.tsx) defines the order, icon, title and description of the [six tabs](../operations/admin.md). Keep every destination visible. The navigation fits in two rows on narrow screens. Mark the current page with `aria-current` and keep navigation separate from actions that write data.
+
+Use `SectionTitle` for each panel and the shared search, filter, pagination and confirmation controls. [VariableList](../../apps/web/src/domains/admin/variables.tsx) renders the same settings on Variables, OpenAI and SMS. Keep editors mounted while filtering, key each by its variable name and preserve drafts across refreshes. A changed value needs an explicit choice before saving.
 
 ## Run and test
 
@@ -57,7 +63,7 @@ npm ci --strict-peer-deps
 npm run dev
 ```
 
-The demo opens at `http://127.0.0.1:5173/`. It keeps sample records in memory and needs no backend. Signing in, connecting an account and MCP need the installed host.
+The demo opens at `http://127.0.0.1:5173/`. It keeps sample records in memory and needs no backend. Open [Admin](http://127.0.0.1:5173/#/admin/overview) for sample accounts, storage, a selection of variables and simulated services. Reloading resets the demo. Signing in, connecting an account and MCP need the installed host.
 
 ```sh
 npm run lint

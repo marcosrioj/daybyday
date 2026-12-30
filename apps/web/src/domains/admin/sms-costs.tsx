@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { Receipt } from "lucide-react";
+import { Receipt, Wallet } from "lucide-react";
 import { smsProviderName } from "../../platform/providers";
+import { useLocale } from "../../providers/preferences";
 import { useWrite } from "../../providers/session";
 import type { SmsAdmin } from "../../shared/types/contracts";
 import { ContextHint } from "../../shared/ui/controls";
 import { Field } from "../../shared/ui/form-fields";
+import { SectionTitle } from "../../shared/ui/section-title";
 import { useMoney } from "../sms/use-sms";
 
 const categories = new Map([
@@ -39,15 +41,15 @@ function Invoice({ admin }: { admin: SmsAdmin }) {
     );
   }
   return (
-    <details>
+    <details className="sms-invoice">
       <summary>Record an amount of an invoice</summary>
       <form className="stack field-form" onSubmit={save} autoComplete="off">
         <p>
-          The amount takes the place of the estimate of that month, and it counts against the
-          budget. Write the whole amount of the month, not a part of it.
+          Enter the full monthly total for one category. It replaces the estimate for that category
+          and counts against the budget.
         </p>
         <div className="grid">
-          <Field label="Month" description="The month of the invoice.">
+          <Field label="Month" description="Enter the invoice month in YYYY-MM format.">
             <input
               type="month"
               required
@@ -58,7 +60,7 @@ function Invoice({ admin }: { admin: SmsAdmin }) {
               onChange={(event) => setMonth(event.target.value)}
             />
           </Field>
-          <Field label="What for" description="The line of the invoice.">
+          <Field label="Category" description="Choose the matching line on the invoice.">
             <select
               value={category}
               disabled={busy}
@@ -73,7 +75,7 @@ function Invoice({ admin }: { admin: SmsAdmin }) {
           </Field>
           <Field
             label={`Amount in ${currency}`}
-            description="Before tax, in the currency of the settings below."
+            description="Use the amount before tax in the configured currency."
           >
             <input
               type="number"
@@ -101,42 +103,55 @@ function Invoice({ admin }: { admin: SmsAdmin }) {
 
 // What messages cost. Everything is an estimate from the settings until the provider or an invoice says the real amount.
 export function SmsCosts({ admin }: { admin: SmsAdmin }) {
+  const { intl } = useLocale();
   const money = useMoney();
   const { spending, usage } = admin;
   const limit = Number(spending.limitMicros);
   const spent = Number(spending.spentMicros);
-  const months = [...new Set(usage.map((row) => row.month))];
+  const months = [...new Set(usage.map((row) => row.month))].map((month) => ({
+    month,
+    title:
+      "Usage in " +
+      intl.formatDate(month + "-01", { month: "long", year: "numeric", timeZone: "UTC" }),
+  }));
   return (
-    <section className="panel stack" aria-label="Costs">
-      <div className="between">
-        <div>
-          <h2>Costs</h2>
+    <section className="panel stack" id="sms-costs" tabIndex={-1} aria-label="Costs">
+      <SectionTitle icon={Wallet} title="Costs" tone="green">
+        {spending.exhausted && <span className="badge red">Budget used up</span>}
+      </SectionTitle>
+      <div className="sms-budget">
+        <div className="between">
+          <h4>Monthly budget</h4>
           <p>
-            {money(spent, spending.currency)} of {money(limit, spending.currency)} is used this
-            month.
+            <strong>{money(spent, spending.currency)}</strong> of {money(limit, spending.currency)}{" "}
+            used
           </p>
         </div>
-        {spending.exhausted && <span className="badge red">Budget used up</span>}
+        <progress
+          className="day-progress"
+          value={Math.min(spent, limit)}
+          max={limit}
+          aria-label="Budget used this month"
+        />
       </div>
-      <progress
-        className="day-progress"
-        value={Math.min(spent, limit)}
-        max={limit}
-        aria-label="Budget used this month"
-      />
       {spending.exhausted && (
         <p role="alert">
-          No message is sent until next month, or until you raise ENV_SMS_BUDGET. Someone who texts
-          STOP is still heard.
+          Raise ENV_SMS_BUDGET or wait until next month to send more messages. Opt-outs still work.
         </p>
       )}
-      {months.map((month) => (
-        <div key={month} className="sms-usage" role="group" aria-label={"Usage in " + month}>
-          <h3>{month}</h3>
-          <table>
+      <ContextHint>
+        Estimates use the prices in Settings before tax. Confirmed costs come from the provider or
+        an invoice. Simulated messages count separately and cost nothing. Carrier charges for each
+        person are separate.
+      </ContextHint>
+      {!months.length && <p>No usage to report in the last six months.</p>}
+      {months.map(({ month, title }, index) => (
+        <details key={month} className="sms-usage" open={index === 0} aria-label={title}>
+          <summary>{title}</summary>
+          <table aria-label={title}>
             <thead>
               <tr>
-                <th scope="col">What</th>
+                <th scope="col">Category</th>
                 <th scope="col">Units</th>
                 <th scope="col">Estimate</th>
                 <th scope="col">Confirmed</th>
@@ -164,13 +179,9 @@ export function SmsCosts({ admin }: { admin: SmsAdmin }) {
                 })}
             </tbody>
           </table>
-        </div>
+        </details>
       ))}
       <Invoice admin={admin} />
-      <ContextHint>
-        The estimates use the prices under Settings below, before tax. Simulated messages cost
-        nothing and are counted apart. The people pay their own carriers separately.
-      </ContextHint>
     </section>
   );
 }

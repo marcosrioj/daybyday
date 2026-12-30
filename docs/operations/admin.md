@@ -2,20 +2,34 @@
 
 Admin appears for people with the `admin` role. It manages the installation, never other people's content. The questions and answers of others are also [encrypted](../security/encryption.md) in the database. The [first admin](../setup.md#4-make-the-first-admin) is made in the database, and any admin can give the role to others. Everyone else gets `admin_only` (403) from these routes.
 
-| Page          | What it does                                                                                                                                  |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Overview**  | Accounts, assistant connections, switches, the store and the read-only host settings                                                          |
-| **Variables** | Settings that change while DayByDay runs                                                                                                      |
-| **People**    | Give or take the admin role, block or unblock sign-in, and remove an account with everything it holds                                         |
-| **Storage**   | Where files live and how much they use, also those of email that waits, and **Remove unused files**                                           |
-| **OpenAI**    | Whether the [key](../integrations/openai.md) is set, the models and reasoning levels for email and for text messages, and the limits of a day |
-| **SMS**       | Readiness, numbers and who has each, problems, costs, the [settings](#text-messages) and the switch that stops every [text message](sms.md)   |
+Open **Admin** to start on **Overview**. All six tabs are visible on a phone too. Each has its own [address](../frontend/README.md#routes), so you can bookmark the page you use most.
 
-Blocking or removing someone ends their sessions, assistants, sync and messages at once. The last active admin cannot be blocked, demoted or removed (`last_admin`). Admin changes are recorded in the admin's own activity.
+| Tab           | What you can do                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overview**  | Open People, Variables or Storage from the totals. Check sign-up, assistant connections, sync and storage. Copy the read-only host addresses. |
+| **People**    | Search the listed accounts by email and filter by role or sign-in status. Change a role, disable or enable sign-in, or remove an account.     |
+| **Variables** | Find a [setting](#variables) by name or description. Filter by group or by where the current value comes from.                                |
+| **Storage**   | Check the connection, compare file usage and [remove unused files](#storage) in one area.                                                     |
+| **OpenAI**    | Check whether email and texts are ready. Choose their [models, reasoning levels and daily limits](../integrations/openai.md).                 |
+| **SMS**       | Check delivery and stop or resume sending. Jump to **Readiness**, **Numbers**, **Costs** or **Settings** on the [SMS page](sms.md).           |
+
+## People
+
+**Overview** counts all accounts. **People** lists up to the first 500 in order of creation. Search, filters and pagination work within that list. **Edit in Variables** opens the settings for sign-up and limits.
+
+**Disable** ends the person's sessions, assistant access, sync and messages. **Enable** lets them sign in again. **Remove** asks for confirmation and deletes the account and its data permanently. The last active admin cannot be disabled, demoted or removed (`last_admin`). Admin changes appear in the activity of the admin who made them.
+
+## Storage
+
+Each bar shows the area's share of the stored bytes. **Pending email** includes the files of drafts and messages waiting to be sent. The [object store](../backend/object-storage.md) counts them together as one file per email. A dash means usage is unknown.
+
+Choose **Remove unused files** beside an area, review the area and count, then confirm or cancel. Cleanup removes unreferenced files in that area across all accounts. It is unavailable while the store is offline or the area has no unused files.
 
 ## Variables
 
-A saved value wins over an environment variable of the same name, which wins over the default. A change applies within a few seconds, without a restart. **Reset** goes back.
+Search for a label, description or name such as `ENV_MAX_USERS`. **Save** applies one setting to the installation within a few seconds, without a restart. **Saved here** takes precedence over **From the host environment**, which takes precedence over **Built-in default**. **Reset** removes the saved value. The OpenAI and SMS tabs edit the same settings.
+
+Filtering keeps your edits. If a refresh finds a different value, choose **Use current value** to discard your edit or **Keep my edit** to review it before saving. Switching tabs asks before discarding unsaved variable edits.
 
 | Variable                                                                 | Default       | Effect                                                                                                                                                                           |
 | ------------------------------------------------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

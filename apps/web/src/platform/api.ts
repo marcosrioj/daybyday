@@ -145,6 +145,14 @@ export function codeText(code?: string): string | undefined {
       return "That account is already connected to another user of this installation.";
     case "admin_only":
       return "Only an admin can do this.";
+    case "variable_invalid":
+      return "Check the format and limits for this variable, then save again.";
+    case "variable_missing":
+      return "This variable is no longer available. Refresh the list.";
+    case "storage_area_missing":
+      return "This storage area is no longer available. Refresh the list.";
+    case "storage_unavailable":
+      return "File storage is unavailable. Try again when the store reconnects.";
     case "last_admin":
       return "This is the only admin. Make someone else an admin first.";
     case "invalid_role":

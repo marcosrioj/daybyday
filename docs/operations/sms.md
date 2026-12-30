@@ -53,7 +53,7 @@ DayByDay cannot see a registration or the opt-out settings at Twilio. It believe
 
 ## Watch it
 
-Look at **Admin → SMS** every day during the pilot, and once a week afterwards.
+Look at **Admin → SMS** every day during the pilot, and once a week afterwards. Under **Costs**, the latest month with usage opens first. Expand an earlier month to compare estimates with confirmed charges.
 
 | Look at                                        | Act when                                                                                                                                                                                                                                                                                        |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
