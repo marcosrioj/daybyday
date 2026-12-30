@@ -1003,6 +1003,13 @@ test("an admin stops every message and sees no text, person or whole number", as
   await state.getByRole("button", { name: "Resume messages" }).click();
   await expect(state.getByRole("alert")).toHaveCount(0);
 
+  await page
+    .getByRole("navigation", { name: "SMS sections" })
+    .getByRole("button", { name: "Costs" })
+    .click();
+  await expect(region(page, "Costs")).toBeFocused();
+  await expect(page).toHaveURL(/#\/admin\/sms$/);
+
   const numbers = region(page, "Service numbers");
   await numbers.getByRole("button", { name: "Add number" }).click();
   const add = page.getByRole("dialog", { name: "Add a service number" });

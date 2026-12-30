@@ -85,6 +85,28 @@ test("the last admin stays an admin", async ({ page, context }) => {
   await expect(row.getByText("Admin", { exact: true })).toBeVisible();
 });
 
+test("people can be filtered by role, sign-in and email without changing access", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context, { role: "admin" });
+  const calls = await people(page);
+  await page.goto("/#/admin/people");
+  const panel = page.getByRole("region", { name: "People" });
+  await panel.getByRole("button", { name: "Filters" }).click();
+  await panel.getByRole("combobox", { name: "Role" }).selectOption("admin");
+  await expect(panel.getByText(admin.email)).toBeVisible();
+  await expect(panel.getByText(person.email)).toHaveCount(0);
+  await panel.getByRole("combobox", { name: "Sign-in" }).selectOption("disabled");
+  await expect(panel.getByText("No matching accounts")).toBeVisible();
+  await panel.getByRole("button", { name: /Clear/ }).click();
+  await panel.getByRole("textbox", { name: "Search accounts" }).fill("ALEX");
+  await expect(panel.getByText(person.email)).toBeVisible();
+  await expect(panel.getByText(admin.email)).toHaveCount(0);
+  expect(page.url()).not.toContain("ALEX");
+  expect(calls).toEqual([]);
+});
+
 test("People states the limits of the installation", async ({ page, context }) => {
   await fixtures(context, { role: "admin" });
   await people(page, { signupOpen: false, maxUsers: 25, signupsPerHour: 10 });

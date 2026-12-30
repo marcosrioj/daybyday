@@ -240,7 +240,9 @@ export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
         ? path.slice(0, messageSections.includes(path[1]) ? 2 : 1).join("/")
         : page === "messages"
           ? path.slice(0, 2).join("/")
-          : "";
+          : page === "admin"
+            ? (path[0] ?? "overview")
+            : "";
   const lastView = useRef<{
     page: Page;
     section: string;

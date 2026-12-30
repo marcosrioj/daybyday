@@ -8,7 +8,6 @@ import type {
   Schema,
 } from "../src/shared/types/contracts";
 import { demoAi } from "./message-ai";
-import { demoSmsAdmin } from "./message-admin";
 import {
   demoClock,
   effect,
@@ -40,7 +39,11 @@ export function demoMessages(
   planner: Planner,
   record: Room["record"],
   own: string,
-  { messages: texts, email }: { messages: boolean; email: boolean },
+  {
+    messages: texts,
+    email,
+    host,
+  }: { messages: boolean; email: boolean; host: { mode: string; stopped: boolean } },
 ) {
   const clock = demoClock(today);
   const { at, now } = clock;
@@ -58,8 +61,7 @@ export function demoMessages(
     })),
   );
   const room: Room = { ...clock, conversations, reviews, planner, record, ai, sort };
-  const admin = demoSmsAdmin(today, clock, texts);
-  const sms = demoSms(room, texts, admin.host);
+  const sms = demoSms(room, texts, host);
   const mail = demoEmail(room, email, { own, second, waiting: written.waiting });
   const allowed = { allowedUtc: at(-3, "17:00") };
   const chosen = { sorting: true, linking: true, suggestions: true };
@@ -594,14 +596,5 @@ export function demoMessages(
     return single(request, [area, ...parts]);
   }
 
-  return {
-    handle,
-    // The routes of an admin, after api/admin.
-    admin(request: Request) {
-      const [, , area, ...parts] = new URL(request.url).pathname.split("/").filter(Boolean);
-      return area === "variables"
-        ? admin.configure(request, parts[0])
-        : admin.handle(request, parts.slice(1));
-    },
-  };
+  return handle;
 }

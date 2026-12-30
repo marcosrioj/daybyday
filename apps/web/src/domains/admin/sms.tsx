@@ -1,16 +1,28 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CircleCheck, CircleDashed, OctagonX, Play, RefreshCw } from "lucide-react";
+import {
+  ArrowDown,
+  CircleCheck,
+  CircleDashed,
+  ClipboardCheck,
+  MessageSquareText,
+  OctagonX,
+  Play,
+  RefreshCw,
+  SlidersHorizontal,
+  TriangleAlert,
+} from "lucide-react";
 import { smsProvider } from "../../platform/providers";
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import type { SmsAdmin } from "../../shared/types/contracts";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
 import { CopyRow } from "../../shared/ui/copy-row";
+import { SectionTitle } from "../../shared/ui/section-title";
 import { reasonText } from "../messages/message-text";
 import { SmsCosts } from "./sms-costs";
 import { SmsLines } from "./sms-lines";
-import { useVariables, VariableRow } from "./variables";
+import { useVariables, VariableList } from "./variables";
 
 const stopVariable = "ENV_SMS_STOP";
 const modes = new Map([
@@ -18,6 +30,32 @@ const modes = new Map([
   ["simulation", ["Simulation", "badge blue"]],
   ["live", ["Live", "badge green"]],
 ]);
+
+// The address fragment belongs to the router. Move focus with the viewport within this page.
+function SmsShortcuts() {
+  return (
+    <nav className="sms-shortcuts" aria-label="SMS sections">
+      {["Readiness", "Numbers", "Costs", "Settings"].map((name) => {
+        const id = "sms-" + name.toLowerCase();
+        return (
+          <button
+            key={id}
+            className="quiet"
+            aria-controls={id}
+            onClick={() => {
+              const section = document.getElementById(id);
+              section?.focus({ preventScroll: true });
+              section?.scrollIntoView({ block: "start" });
+            }}
+          >
+            {name}
+            <ArrowDown aria-hidden />
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
 
 // The state of the whole installation and the switch that stops every message at once.
 function Installation({ admin }: { admin: SmsAdmin }) {
@@ -28,19 +66,14 @@ function Installation({ admin }: { admin: SmsAdmin }) {
   const { backlog } = admin;
   return (
     <section className="panel stack" aria-label="Text messages">
-      <div className="between">
-        <div>
-          <h2>Text messages</h2>
-          <p>
-            Reminders on people’s own phones, and messages to others about a task or an event. This
-            page shows counts and settings. It never shows a text, a person who is texted or a
-            password.
-          </p>
-        </div>
+      <SectionTitle icon={MessageSquareText} title="Text messages">
         <span className={badge}>{mode}</span>
-      </div>
+      </SectionTitle>
       {admin.stopped && (
-        <p role="alert">Every message is stopped. What arrives is still read, also a STOP.</p>
+        <p role="alert" className="notice">
+          <OctagonX aria-hidden />
+          Every message is stopped. Incoming texts and opt-outs still reach DayByDay.
+        </p>
       )}
       {admin.held && (
         <div role="alert" className="problem-card amber">
@@ -48,9 +81,9 @@ function Installation({ admin }: { admin: SmsAdmin }) {
           <div>
             <strong>This installation sends nothing until you confirm it</strong>
             <p>
-              Its data came from another installation or from a copy. What waited to be sent was
-              cancelled, and each phone has to be connected again. Confirm only when the earlier
-              installation no longer sends, or people get messages twice.
+              This copy has cancelled pending messages. Each person must reconnect their phone.
+              Confirm only after the previous installation stops sending to avoid duplicate
+              messages.
             </p>
             <button disabled={busy} onClick={() => setReleasing(true)}>
               Let this installation send
@@ -58,23 +91,7 @@ function Installation({ admin }: { admin: SmsAdmin }) {
           </div>
         </div>
       )}
-      <div className="actions">
-        <button
-          className={admin.stopped ? "primary" : "danger"}
-          disabled={busy}
-          onClick={() =>
-            void write(() => api.saveVariable(stopVariable, admin.stopped ? "0" : "1"))
-          }
-        >
-          {admin.stopped ? <Play aria-hidden /> : <OctagonX aria-hidden />}
-          {admin.stopped ? "Resume messages" : "Stop every message"}
-        </button>
-        <button disabled={busy} onClick={() => void write(() => api.maintainSms())}>
-          <RefreshCw aria-hidden />
-          Check with the provider
-        </button>
-      </div>
-      <dl className="data">
+      <dl className="data sms-backlog">
         <div>
           <dt>Waiting to be sent</dt>
           <dd>{Number(backlog.queued)}</dd>
@@ -92,13 +109,30 @@ function Installation({ admin }: { admin: SmsAdmin }) {
           <dd>{backlog.oldestUtc ? stamp(backlog.oldestUtc) : "None"}</dd>
         </div>
       </dl>
+      <div className="actions sms-controls">
+        <button disabled={busy} onClick={() => void write(() => api.maintainSms())}>
+          <RefreshCw aria-hidden />
+          Check with the provider
+        </button>
+        <button
+          className={admin.stopped ? "primary" : "danger"}
+          disabled={busy}
+          onClick={() =>
+            void write(() => api.saveVariable(stopVariable, admin.stopped ? "0" : "1"))
+          }
+        >
+          {admin.stopped ? <Play aria-hidden /> : <OctagonX aria-hidden />}
+          {admin.stopped ? "Resume messages" : "Stop every message"}
+        </button>
+      </div>
       {error && <p role="alert">{error}</p>}
+      <SmsShortcuts />
       {releasing && (
         <Dialog title="Let this installation send" close={() => setReleasing(false)}>
           <div className="stack">
             <p>
-              DayByDay first reads what arrived at the provider meanwhile, so that no STOP is lost.
-              Nothing old is sent. Make sure that no other installation uses the same numbers.
+              Make sure no other installation uses these numbers. DayByDay checks for missed
+              opt-outs before sending anything new. Old messages stay cancelled.
             </p>
             <div className="actions">
               <button data-focus onClick={() => setReleasing(false)}>
@@ -126,55 +160,53 @@ function Readiness({ admin }: { admin: SmsAdmin }) {
   const { checks, endpoints } = admin;
   const missing = checks.filter((check) => !check.ready).length;
   return (
-    <section className="panel stack" aria-label="Readiness for live messages">
-      <div>
-        <h2>Readiness for live messages</h2>
-        <p>
-          {missing
-            ? `${missing} of ${checks.length} are still missing. Simulation needs none of them.`
-            : "Everything is in place. Turn on each kind of message under Settings below."}
-        </p>
-      </div>
-      <ul className="failure-list">
+    <section
+      className="panel stack"
+      id="sms-readiness"
+      tabIndex={-1}
+      aria-label="Readiness for live messages"
+    >
+      <SectionTitle icon={ClipboardCheck} title="Readiness for live messages" tone="cyan">
+        <span className={missing ? "badge amber" : "badge green"}>
+          {missing ? `${missing} of ${checks.length} missing` : "All checks passed"}
+        </span>
+      </SectionTitle>
+      <p>
+        {missing
+          ? "Live messaging requires all checks to pass. Simulation can run without them."
+          : "Choose which messages to allow under Settings."}
+      </p>
+      <ul className="sms-checks">
         {checks.map((check) => (
-          <li key={check.code}>
-            <div>
-              <span className="sms-check" data-ready={check.ready}>
-                {check.ready ? <CircleCheck aria-hidden /> : <CircleDashed aria-hidden />}
-                {check.summary}
-              </span>
-            </div>
+          <li key={check.code} className="sms-check" data-ready={check.ready}>
             <span className={check.ready ? "badge green" : "badge amber"}>
+              {check.ready ? <CircleCheck aria-hidden /> : <CircleDashed aria-hidden />}
               {check.ready ? "Ready" : "Missing"}
             </span>
+            {check.summary}
           </li>
         ))}
       </ul>
-      <h3>Addresses for {smsProvider}</h3>
+      <h4>Addresses for {smsProvider}</h4>
       {endpoints.inboundUrl ? (
         <>
-          <p>
-            Enter this address in the messaging service, under Integration, as the webhook for
-            incoming messages:
-          </p>
-          <CopyRow label="address for incoming messages" value={endpoints.inboundUrl} />
+          <div>
+            <p>Under Integration, use this webhook for incoming messages.</p>
+            <CopyRow label="address for incoming messages" value={endpoints.inboundUrl} />
+          </div>
           {endpoints.statusUrl && (
             <p>
-              DayByDay names the address for delivery reports with each message, so there is nothing
-              to enter: <code>{endpoints.statusUrl}</code>
+              DayByDay includes the delivery report address automatically with each message.{" "}
+              <code>{endpoints.statusUrl}</code>
             </p>
           )}
         </>
       ) : (
-        <p>
-          The installation has no public address yet. It gets one with the same tunnel that
-          assistants use.
-        </p>
+        <p>Set up the tunnel for assistants to give this installation a public address.</p>
       )}
       <ContextHint>
-        The account ID, the API key and the signing secret belong to the host. Set them there with{" "}
-        <code>./daybyday twilio configure</code> and restart DayByDay. Nobody types them into the
-        browser.
+        Set the account ID, API key and signing secret on the host with{" "}
+        <code>./daybyday twilio configure</code> and restart DayByDay.
       </ContextHint>
     </section>
   );
@@ -185,8 +217,8 @@ function Failures({ admin }: { admin: SmsAdmin }) {
   if (!admin.errors.length) return null;
   return (
     <section className="panel stack" aria-label="Delivery problems">
-      <h2>Delivery problems of the last week</h2>
-      <ul className="failure-list">
+      <SectionTitle icon={TriangleAlert} title="Delivery problems of the last week" tone="amber" />
+      <ul className="failure-list sms-failures">
         {admin.errors.map((error) => (
           <li key={error.reason + (error.code ?? "")}>
             <div>
@@ -206,22 +238,24 @@ function Failures({ admin }: { admin: SmsAdmin }) {
 function SmsVariables() {
   const { query, items } = useVariables();
   return (
-    <section className="panel stack" aria-label="Settings for text messages">
-      <div>
-        <h2>Settings</h2>
-        <p>
-          A change applies at once, without a restart. Live mode sends nothing by itself: each kind
-          of message has a switch of its own.
-        </p>
-      </div>
-      <State pending={query.isPending} error={query.isError} retry={query.refetch}>
-        <ul className="stack">
-          {items
-            .filter((item) => item.group === "Text messages")
-            .map((item) => (
-              <VariableRow key={item.name + ":" + item.value + ":" + item.source} item={item} />
-            ))}
-        </ul>
+    <section
+      className="panel stack"
+      id="sms-settings"
+      tabIndex={-1}
+      aria-label="Settings for text messages"
+    >
+      <SectionTitle icon={SlidersHorizontal} title="Settings" tone="violet" />
+      <p>
+        Changing modes cancels pending texts. In live mode, enable each kind of message separately.
+        Verification codes and replies to STOP and HELP can still go out.
+      </p>
+      <State
+        pending={query.isPending}
+        error={query.isError}
+        retry={query.refetch}
+        keep={!!query.data}
+      >
+        <VariableList items={items.filter((item) => item.group === "Text messages")} />
       </State>
     </section>
   );
@@ -236,7 +270,12 @@ export function SmsAdminPage() {
     refetchInterval: 30_000,
   });
   return (
-    <State pending={query.isPending} error={query.isError} retry={query.refetch}>
+    <State
+      pending={query.isPending}
+      error={query.isError}
+      retry={query.refetch}
+      keep={!!query.data}
+    >
       {query.data && (
         <>
           <Installation admin={query.data} />

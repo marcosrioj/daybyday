@@ -54,7 +54,7 @@ export const screens = {
     title: "Admin",
     icon: ServerCog,
     group: "Administration",
-    detail: "Run this installation: variables, people and where files are stored.",
+    detail: "Manage people, variables, file storage, OpenAI and SMS for this installation.",
   },
   settings: {
     title: "Settings",

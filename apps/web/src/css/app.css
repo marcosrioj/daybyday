@@ -25,6 +25,8 @@
 @import "reading-list.css";
 @import "reading-table.css";
 @import "messages.css";
+@import "admin.css";
+@import "admin-sms.css";
 @source "..";
 
 @font-face {
