@@ -15,7 +15,7 @@ internal sealed class MailTools
         "A new file has a fileName and either text, in UTF-8, or base64. "
         + "A saved one has only its attachmentId from attachments_list, or the messageId and partId of a file in mail_get.";
 
-    // A file of a task or event needs planning:read, as attachment_get does, and one of a question also knowledge:read.
+    // A file of a task or event needs planning:read, as attachment_get does, and one of a question also memory:read.
     // The answer is the scope for a question that the connection does not hold, or null.
     private static string? FileScope(McpInvocation call, MailAttachmentDto[]? files)
     {
@@ -26,7 +26,7 @@ internal sealed class MailTools
         {
             throw ApiErrorException.MissingScope(McpScopes.PlanningRead);
         }
-        return call.Scopes.Contains(McpScopes.KnowledgeRead) ? null : McpScopes.KnowledgeRead;
+        return call.Scopes.Contains(McpScopes.MemoryRead) ? null : McpScopes.MemoryRead;
     }
 
     [McpServerTool(

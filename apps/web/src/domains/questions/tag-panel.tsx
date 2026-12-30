@@ -5,7 +5,7 @@ import { useSession } from "../../providers/session";
 import { SearchField, State } from "../../shared/ui/controls";
 import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shared/ui/pagination";
 import { tagName, useSearchTerm } from "./filters";
-import { KnowledgeActions, questionCount } from "./knowledge-actions";
+import { MemoryActions, questionCount } from "./memory-actions";
 
 type Props = { selected: string; select: (tag: string) => void };
 
@@ -106,7 +106,7 @@ export function TagPanel({ selected, select }: Props) {
                       {item.count}
                     </span>
                   </button>
-                  <KnowledgeActions item={item} fetching={fetching} />
+                  <MemoryActions item={item} fetching={fetching} />
                 </li>
               ))}
             </ul>

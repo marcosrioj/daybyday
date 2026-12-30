@@ -11,16 +11,16 @@ async function fits(page: Page) {
 const rows = (page: Page) => page.getByRole("list", { name: "Questions and answers" });
 const tagRegion = (page: Page) => page.getByRole("region", { name: "Browse and manage tags" });
 
-test("Knowledge is the one place for questions and tags", async ({ context, page }) => {
+test("Memory is the one place for questions and tags", async ({ context, page }) => {
   await fixtures(context);
   await page.goto("/#/questions");
   const menu = page.getByRole("navigation", { name: "Main" });
-  await expect(menu.getByRole("button", { name: "Knowledge", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Knowledge");
-  // The page says what the knowledge base is made of, without opening a hint.
+  await expect(menu.getByRole("button", { name: "Memory", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Memory");
+  // The page says what the memory is made of, without opening a hint.
   await expect(page.getByRole("heading", { name: "Questions and answers" })).toBeVisible();
   await expect(
-    page.getByText(/^Your knowledge base, with one answer per question\./),
+    page.getByText(/^Your memory, with one answer per question and tags that group them\./),
   ).toBeVisible();
   await expect(menu.getByRole("button", { name: "Tags", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Manage tags" })).toHaveCount(0);
@@ -48,16 +48,16 @@ test("Knowledge is the one place for questions and tags", async ({ context, page
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
 });
 
-test("the search finds Knowledge by its name and by what it keeps", async ({ context, page }) => {
+test("the search finds Memory by its name and by what it keeps", async ({ context, page }) => {
   await fixtures(context);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Knowledge", exact: true })).toBeVisible();
-  for (const term of ["knowl", "Questions"]) {
+  await expect(page.getByRole("button", { name: "Memory", exact: true })).toBeVisible();
+  for (const term of ["memo", "Questions"]) {
     await page.keyboard.press("Control+k");
     const dialog = page.getByRole("dialog", { name: "Search" });
     await dialog.getByRole("combobox").fill(term);
     const pages = dialog.getByRole("navigation", { name: "Go to page" }).getByRole("button");
-    await expect(pages).toHaveText(["Knowledge"]);
+    await expect(pages).toHaveText(["Memory"]);
     await pages.click();
     await expect(page).toHaveURL(/#\/questions$/);
     await page.goto("/#/today");

@@ -53,20 +53,20 @@ public static class McpAccess
     internal static readonly string[] OverviewScopes =
     [
         McpScopes.PlanningRead,
-        McpScopes.KnowledgeRead,
+        McpScopes.MemoryRead,
         McpScopes.MailRead,
     ];
 
     private static readonly Dictionary<string, Tool> Tools = new(StringComparer.Ordinal)
     {
-        ["question_tags"] = new(McpScopes.KnowledgeRead),
-        ["questions_list"] = new(McpScopes.KnowledgeRead),
-        ["question_get"] = new(McpScopes.KnowledgeRead),
-        ["question_create"] = new(McpScopes.KnowledgeWrite),
-        ["question_update"] = new(McpScopes.KnowledgeWrite),
-        ["questions_batch_create"] = new(McpScopes.KnowledgeWrite),
-        ["questions_batch_update"] = new(McpScopes.KnowledgeWrite),
-        ["question_delete"] = new(McpScopes.KnowledgeWrite),
+        ["question_tags"] = new(McpScopes.MemoryRead),
+        ["questions_list"] = new(McpScopes.MemoryRead),
+        ["question_get"] = new(McpScopes.MemoryRead),
+        ["question_create"] = new(McpScopes.MemoryWrite),
+        ["question_update"] = new(McpScopes.MemoryWrite),
+        ["questions_batch_create"] = new(McpScopes.MemoryWrite),
+        ["questions_batch_update"] = new(McpScopes.MemoryWrite),
+        ["question_delete"] = new(McpScopes.MemoryWrite),
         ["tasks_list"] = new(McpScopes.PlanningRead),
         ["task_get"] = new(McpScopes.PlanningRead),
         ["task_occurrences"] = new(McpScopes.PlanningRead),
@@ -143,7 +143,7 @@ public static class McpAccess
     // get past the refusal, so it is left alone.
     private static bool NeedsMemory(Tool tool, McpPrincipal principal) =>
         principal.CentralMemory == true
-        && tool.Scope is McpScopes.PlanningWrite or McpScopes.KnowledgeWrite
+        && tool.Scope is McpScopes.PlanningWrite or McpScopes.MemoryWrite
         && Allows(principal.Scopes, McpInvocation.MemoryTool);
 
     internal static bool Allows(string[] scopes, string? name) =>
@@ -205,7 +205,7 @@ public static class McpAccess
         // Authenticate before raising the bound. The tool named in the body must then fit its own bound.
         var limit =
             scopes.Contains(McpScopes.MailSend) || scopes.Contains(McpScopes.MailWrite) ? MaxMailBody
-            : scopes.Contains(McpScopes.KnowledgeWrite) || scopes.Contains(McpScopes.PlanningWrite)
+            : scopes.Contains(McpScopes.MemoryWrite) || scopes.Contains(McpScopes.PlanningWrite)
                 ? MaxBatchBody
             : MaxBody;
         if (

@@ -1,10 +1,10 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Knowledge.Business.Question.Abstractions;
+using DayByDay.Memory.Business.Question.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 
 namespace DayByDay.Api.Host.Configuration;
 
-// Lets planning attachments check that a question exists without planning knowing about the knowledge module.
+// Lets planning attachments check that a question exists without planning knowing about the memory module.
 internal sealed class QuestionAttachmentOwners(IQuestionService questions) : IAttachmentOwners
 {
     public async Task<bool> Exists(string kind, Guid id, CancellationToken ct)

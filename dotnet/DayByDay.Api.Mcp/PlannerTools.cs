@@ -11,15 +11,15 @@ namespace DayByDay.Api.Mcp;
 // Checklists, history and undo, and attachments for tasks, events and questions.
 internal sealed class PlannerTools
 {
-    // An attachment or a history step on a question needs the matching knowledge scope on top of the planning one. This is
+    // An attachment or a history step on a question needs the matching memory scope on top of the planning one. This is
     // the one that the connection does not hold, or null.
     private static string? MissingScope(McpInvocation call, bool write)
     {
-        var scope = write ? McpScopes.KnowledgeWrite : McpScopes.KnowledgeRead;
+        var scope = write ? McpScopes.MemoryWrite : McpScopes.MemoryRead;
         return call.Scopes.Contains(scope) ? null : scope;
     }
 
-    private static void RequireKnowledge(McpInvocation call, string? kind, bool write)
+    private static void RequireMemory(McpInvocation call, string? kind, bool write)
     {
         if (kind == "question" && MissingScope(call, write) is { } scope)
         {
@@ -174,7 +174,7 @@ internal sealed class PlannerTools
         string? detail = null
     )
     {
-        RequireKnowledge(call, kind, false);
+        RequireMemory(call, kind, false);
         var page = await service.List(kind, recordId, offset, limit, ct);
         call.Outcome = $"Returned {page.Versions.Length} history steps.";
         return page;
@@ -203,7 +203,7 @@ internal sealed class PlannerTools
         [Description("An operation from record_history.")] string? operation = null
     )
     {
-        RequireKnowledge(call, kind, true);
+        RequireMemory(call, kind, true);
         var result = await service.Undo(kind, recordId, operation, ct);
         call.Outcome = $"Undid {result.Restored.Length} record(s).";
         return result;
@@ -228,7 +228,7 @@ internal sealed class PlannerTools
         string? detail = null
     )
     {
-        RequireKnowledge(call, kind, false);
+        RequireMemory(call, kind, false);
         var files = await service.List(kind, ownerId, ct);
         call.Outcome = $"Returned {files.Length} attachments.";
         return files;
@@ -274,7 +274,7 @@ internal sealed class PlannerTools
         string? idempotencyKey = null
     )
     {
-        RequireKnowledge(call, kind, true);
+        RequireMemory(call, kind, true);
         if ((file.ContentBase64?.Length ?? 0) > 1_400_000 || (file.Text?.Length ?? 0) > 1_048_576)
         {
             throw ApiErrorException.Rejected(

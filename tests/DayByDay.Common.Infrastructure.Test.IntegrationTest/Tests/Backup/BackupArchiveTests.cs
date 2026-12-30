@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Knowledge.Common.Persistence.Entities;
+using DayByDay.Memory.Common.Persistence.Entities;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Persistence.Activity;

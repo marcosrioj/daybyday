@@ -197,8 +197,8 @@ export function OAuthConnections() {
       <h2>Connected assistants</h2>
       <p>
         Assistants that sign in with OAuth appear here. Tokens last 15 minutes and renew until you
-        disconnect them. Central memory says if an assistant should look in your questions and
-        answers first and save there what you tell it.
+        disconnect them. Central memory says if an assistant should look first in Memory, your
+        questions and answers, and save there what you tell it.
       </p>
       <State
         pending={connections.isPending}

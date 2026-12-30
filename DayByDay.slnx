@@ -26,13 +26,13 @@
   <Folder Name="/Common/Infrastructure/Test/IntegrationTest/">
     <Project Path="tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/DayByDay.Common.Infrastructure.Test.IntegrationTest.csproj" />
   </Folder>
-  <Folder Name="/Knowledge/" />
-  <Folder Name="/Knowledge/Business/">
-    <Project Path="dotnet/DayByDay.Knowledge.Business.Question/DayByDay.Knowledge.Business.Question.csproj" />
+  <Folder Name="/Memory/" />
+  <Folder Name="/Memory/Business/">
+    <Project Path="dotnet/DayByDay.Memory.Business.Question/DayByDay.Memory.Business.Question.csproj" />
   </Folder>
-  <Folder Name="/Knowledge/Common/" />
-  <Folder Name="/Knowledge/Common/Persistence/">
-    <Project Path="dotnet/DayByDay.Knowledge.Common.Persistence/DayByDay.Knowledge.Common.Persistence.csproj" />
+  <Folder Name="/Memory/Common/" />
+  <Folder Name="/Memory/Common/Persistence/">
+    <Project Path="dotnet/DayByDay.Memory.Common.Persistence/DayByDay.Memory.Common.Persistence.csproj" />
   </Folder>
   <Folder Name="/Mail/" />
   <Folder Name="/Mail/Business/">
@@ -40,7 +40,7 @@
   </Folder>
   <Folder Name="/Models/">
     <Project Path="dotnet/DayByDay.Models.Assistant/DayByDay.Models.Assistant.csproj" />
-    <Project Path="dotnet/DayByDay.Models.Knowledge/DayByDay.Models.Knowledge.csproj" />
+    <Project Path="dotnet/DayByDay.Models.Memory/DayByDay.Models.Memory.csproj" />
     <Project Path="dotnet/DayByDay.Models.Mail/DayByDay.Models.Mail.csproj" />
     <Project Path="dotnet/DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
     <Project Path="dotnet/DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />

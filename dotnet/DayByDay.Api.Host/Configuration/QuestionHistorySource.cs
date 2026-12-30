@@ -1,5 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Knowledge.Business.Question.Abstractions;
+using DayByDay.Memory.Business.Question.Abstractions;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 

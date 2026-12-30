@@ -1,10 +1,11 @@
 using System.ComponentModel;
-using DayByDay.Knowledge.Business.Question.Abstractions;
-using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Memory.Business.Question.Abstractions;
+using DayByDay.Models.Memory.Dtos.Question;
 using ModelContextProtocol.Server;
 
 namespace DayByDay.Api.Mcp;
 
+// The user's memory: questions, each with one answer or none yet, and the tags that group them.
 internal sealed class QuestionTools
 {
     [McpServerTool(
@@ -14,7 +15,9 @@ internal sealed class QuestionTools
         OpenWorld = false,
         UseStructuredContent = true
     )]
-    [Description("Find the tags of the saved questions, each with its number of questions.")]
+    [Description(
+        "Find the tags that group the questions of the user's memory, each with its number of questions."
+    )]
     public static async Task<QuestionTagPageDto> Tags(
         IQuestionService service,
         McpInvocation call,
@@ -38,7 +41,8 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Search the user's memory, their saved questions and answers, by text or tag before you answer, plan or act."
+        "Search the user's memory by text or tag before you answer, plan or act. "
+            + "The memory is their saved questions and answers, grouped by tags."
     )]
     public static async Task<QuestionPageDto> List(
         IQuestionService service,
@@ -65,7 +69,8 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Read one question with its current answer, version and source. A null answer is an open question."
+        "Read one question of the user's memory with its current answer, version and source. "
+            + "A null answer is an open question."
     )]
     public static async Task<QuestionDto> Get(
         IQuestionService service,
@@ -88,8 +93,9 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Save a lasting fact, preference or decision of the user as a question with its answer, or with a null answer "
-            + "while they gave none. When the question is already saved, it returns that one and creates nothing."
+        "Save a lasting fact, preference or decision in the user's memory as a question with its answer and tags, or "
+            + "with a null answer while they gave none. When the question is already saved, it returns that one and "
+            + "creates nothing."
     )]
     public static async Task<Guid> Create(
         IQuestionService service,
@@ -108,9 +114,9 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Answer, correct or retag a question when the user says something new about it, sending its latest version and "
-            + "only the fields to change. answerAppend adds text after the answer, tags replaces the whole list and a "
-            + "null answer reopens the question."
+        "Answer, correct or retag a question in the memory when the user says something new about it, sending its "
+            + "latest version and only the fields to change. answerAppend adds text after the answer, tags replaces the "
+            + "whole list and a null answer reopens the question."
     )]
     public static Task<bool> Update(
         IQuestionPatchService service,
@@ -133,7 +139,8 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Save 1 to 100 questions in one call. " + "Each item is {entry} with the fields of question_create."
+        "Save 1 to 100 questions in the user's memory in one call. "
+            + "Each item is {entry} with the fields of question_create."
     )]
     public static async Task<BatchOutcome<QuestionBatchResultDto>> CreateMany(
         IQuestionService service,
@@ -158,7 +165,7 @@ internal sealed class QuestionTools
         UseStructuredContent = true
     )]
     [Description(
-        "Edit 1 to 100 questions in one call. "
+        "Edit 1 to 100 questions of the user's memory in one call. "
             + "Each item is {id, entry}, where entry is the whole question with its latest version."
     )]
     public static async Task<BatchOutcome<QuestionBatchResultDto>> UpdateMany(
@@ -176,7 +183,9 @@ internal sealed class QuestionTools
         OpenWorld = false,
         UseStructuredContent = true
     )]
-    [Description("Delete a question and its answer after the user confirms, sending its latest version.")]
+    [Description(
+        "Delete a question and its answer from the user's memory after they confirm, sending its latest version."
+    )]
     public static Task<bool> Delete(
         IQuestionService service,
         McpInvocation call,

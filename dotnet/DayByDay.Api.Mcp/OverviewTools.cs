@@ -15,7 +15,7 @@ internal sealed class OverviewTools
         {
             (McpScopes.PlanningRead, "tasks"),
             (McpScopes.PlanningRead, "events"),
-            (McpScopes.KnowledgeRead, "questions"),
+            (McpScopes.MemoryRead, "questions"),
             (McpScopes.MailRead, "mail"),
             (McpScopes.ActivityRead, "activity"),
         }

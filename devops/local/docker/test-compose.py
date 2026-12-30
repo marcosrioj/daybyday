@@ -39,10 +39,10 @@ TWILIO = dict(
 )
 # An address in the right shape that belongs to nobody in this installation.
 OTHER_ADDRESS = "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22"
-# Every tool that the planning, activity and knowledge scopes open.
+# Every tool that the planning, activity and memory scopes open.
 TOOLS = 43
 SCOPES = tuple(
-    f"{name}:{mode}" for name in ("planning", "activity", "knowledge") for mode in ("read", "write")
+    f"{name}:{mode}" for name in ("planning", "activity", "memory") for mode in ("read", "write")
 )
 
 

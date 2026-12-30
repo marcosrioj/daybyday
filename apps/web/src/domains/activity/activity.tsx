@@ -32,7 +32,7 @@ import { RouteLink } from "../../shared/ui/route-link";
 import { SectionTitle } from "../../shared/ui/section-title";
 import { activityRecord, recordDestination } from "../planning/record-route";
 import { ActionIcon } from "../../shared/ui/action-icon";
-import { knowledgeActivity } from "../questions/knowledge-route";
+import { memoryActivity } from "../questions/memory-route";
 import { EncryptionNote } from "../settings/encryption-notice";
 import { ActivityDiff } from "./activity-diff";
 import { actionIcon, actions } from "./activity-labels";
@@ -363,7 +363,7 @@ export function ActivityPage() {
 }
 
 function RelatedRecord({ entry, interactionId }: { entry: Activity; interactionId: string }) {
-  const linked = knowledgeActivity(entry);
+  const linked = memoryActivity(entry);
   if (linked) {
     const Icon = linked.kind === "question" ? MessagesSquare : Tags;
     return (

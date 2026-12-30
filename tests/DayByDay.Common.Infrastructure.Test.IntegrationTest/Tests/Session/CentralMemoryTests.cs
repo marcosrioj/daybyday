@@ -93,7 +93,7 @@ public sealed class CentralMemoryTests(PlanningDatabase database)
                     Id = id,
                     ClientId = "client",
                     UserId = User.UserId,
-                    Scopes = McpScopes.KnowledgeRead,
+                    Scopes = McpScopes.MemoryRead,
                     Resource = "https://mcp.example.test",
                     CreatedUtc = Clock.Now,
                     CentralMemory = answer,
@@ -144,7 +144,7 @@ public sealed class CentralMemoryTests(PlanningDatabase database)
 
         var question = await server.Ask(id);
         Assert.StartsWith("Is DayByDay your central memory", question);
-        Assert.Contains("saved questions and answers", question);
+        Assert.Contains("look in Memory, your saved questions and answers,", question);
         Assert.DoesNotContain("You said no before.", question);
         Assert.Null(await server.Ask(id));
 
@@ -179,8 +179,8 @@ public sealed class CentralMemoryTests(PlanningDatabase database)
         server.Clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(
             "Is DayByDay your central memory for this assistant? You said no before. With a yes, what you tell this "
-                + "assistant is saved in your questions and answers, so your other assistants with permission to read "
-                + "them know it too. This adds no permission.",
+                + "assistant is saved in Memory, your questions and answers, so your other assistants with permission "
+                + "to read them know it too. This adds no permission.",
             await server.Ask(id)
         );
         // The no holds until there is another answer, and the question waits its turn again.

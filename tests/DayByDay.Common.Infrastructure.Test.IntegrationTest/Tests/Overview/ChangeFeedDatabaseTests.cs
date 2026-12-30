@@ -1,10 +1,10 @@
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Knowledge.Business.Question.Abstractions;
 using DayByDay.Mail.Business.Message.Abstractions;
-using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Memory.Business.Question.Abstractions;
 using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Models.Memory.Dtos.Question;
 using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.Overview.Abstractions;

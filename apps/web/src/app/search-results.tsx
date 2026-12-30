@@ -4,7 +4,7 @@ import { CalendarClock, ListChecks, RefreshCw, type LucideIcon } from "lucide-re
 import { useCalendar } from "../domains/planning/calendar-data";
 import { RecordLink } from "../domains/planning/record-link";
 import { Rows, type PlanningProps } from "../domains/planning/rows";
-import { knowledgePath } from "../domains/questions/knowledge-route";
+import { memoryPath } from "../domains/questions/memory-route";
 import { message, searchLimit } from "../platform/api";
 import { useLocale } from "../providers/preferences";
 import { useSession } from "../providers/session";
@@ -144,7 +144,7 @@ export function SearchResults({
             <RouteLink
               className="title record-title"
               page="questions"
-              path={[...knowledgePath("question", id)]}
+              path={[...memoryPath("question", id)]}
               replace
             >
               <strong>{title}</strong>

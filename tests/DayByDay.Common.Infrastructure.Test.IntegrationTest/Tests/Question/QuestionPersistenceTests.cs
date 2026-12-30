@@ -1,13 +1,13 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
-using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
-using DayByDay.Knowledge.Business.Question.Persistence;
-using DayByDay.Knowledge.Business.Question.Projections;
-using DayByDay.Knowledge.Business.Question.Queries.ListQuestions;
-using DayByDay.Knowledge.Business.Question.Queries.ListTags;
-using DayByDay.Knowledge.Common.Persistence.DbContext;
-using DayByDay.Knowledge.Common.Persistence.Entities;
+using DayByDay.Memory.Business.Question.Commands.CreateQuestion;
+using DayByDay.Memory.Business.Question.Persistence;
+using DayByDay.Memory.Business.Question.Projections;
+using DayByDay.Memory.Business.Question.Queries.ListQuestions;
+using DayByDay.Memory.Business.Question.Queries.ListTags;
+using DayByDay.Memory.Common.Persistence.DbContext;
+using DayByDay.Memory.Common.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
@@ -115,7 +115,7 @@ public sealed class QuestionPersistenceTests
         var handler = new ListTagsQueryHandler(db);
         var sql = handler.Build(new("fo_cus", 25, 25)).ToQueryString();
         Assert.Contains("question_tags", sql);
-        Assert.Contains("FROM knowledge.tags", sql);
+        Assert.Contains("FROM memory.tags", sql);
         Assert.Contains("user_id = @ef_filter__UserScope", sql);
         Assert.Contains("GROUP BY", sql);
         Assert.Contains("ORDER BY", sql);
@@ -236,14 +236,14 @@ public sealed class QuestionPersistenceTests
         Invalid(() => tags.Build(new("bad\0input", 0, 25)));
     }
 
-    private static ListQuestionsQueryHandler Questions(KnowledgeDbContext db) => new(db, TestKeys.Encrypted);
+    private static ListQuestionsQueryHandler Questions(MemoryDbContext db) => new(db, TestKeys.Encrypted);
 
     // What the database is asked for: the filtered rows in their order.
-    private static string Sql(KnowledgeDbContext db, ListQuestionsQuery query) =>
+    private static string Sql(MemoryDbContext db, ListQuestionsQuery query) =>
         ListQuestionsQueryHandler.Order(Questions(db).Filter(query), query.Sort).ToQueryString();
 
     // Refused before the database is asked for anything.
-    private static async Task Invalid(KnowledgeDbContext db, ListQuestionsQuery query)
+    private static async Task Invalid(MemoryDbContext db, ListQuestionsQuery query)
     {
         var error = await Assert.ThrowsAsync<ApiErrorException>(() => Questions(db).Handle(query, default));
         Assert.Equal("invalid_question_filter", error.Message);
@@ -255,10 +255,10 @@ public sealed class QuestionPersistenceTests
         Assert.Equal("invalid_question_filter", error.Message);
     }
 
-    private static KnowledgeDbContext OfflineDatabase(bool conflict = false) =>
+    private static MemoryDbContext OfflineDatabase(bool conflict = false) =>
         new(
-            new DbContextOptionsBuilder<KnowledgeDbContext>()
-                .UseNpgsql(KnowledgeDbContext.ConfigurePostgres)
+            new DbContextOptionsBuilder<MemoryDbContext>()
+                .UseNpgsql(MemoryDbContext.ConfigurePostgres)
                 .AddInterceptors(new OfflineSave(conflict))
                 .Options
         );

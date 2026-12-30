@@ -3,8 +3,8 @@ using DayByDay.Models.Security.Constants;
 namespace DayByDay.Api.Mcp;
 
 // The text that a client may show to its model when an assistant connects. It asks and never enforces: a client can ignore
-// it, cut it or keep an old copy, so nothing that must hold rests on it. The user's questions and answers are the memory
-// that it speaks of, and only the question tools read, search and change them.
+// it, cut it or keep an old copy, so nothing that must hold rests on it. The memory that it speaks of is the user's
+// questions and answers with their tags, and only the question tools read, search and change them.
 // Rules that hold for more than one tool are stated here once, and a tool describes only itself. Each connection gets the
 // rules for what its permissions open. Some clients show no more than 4,096 characters, and others ask that the first 512
 // make sense alone, so tests keep the text within 4,000 and the opening within 500.
@@ -40,9 +40,9 @@ internal static class McpInstructions
     {
         public bool Overview { get; } = McpAccess.Allows(scopes, "today_context");
         public bool Changes { get; } = McpAccess.Allows(scopes, "changes_since");
-        public bool ReadMemory { get; } = scopes.Contains(McpScopes.KnowledgeRead);
+        public bool ReadMemory { get; } = scopes.Contains(McpScopes.MemoryRead);
         public bool ReadMail { get; } = scopes.Contains(McpScopes.MailRead);
-        public bool SaveMemory { get; } = scopes.Contains(McpScopes.KnowledgeWrite);
+        public bool SaveMemory { get; } = scopes.Contains(McpScopes.MemoryWrite);
         public bool Plan { get; } = scopes.Contains(McpScopes.PlanningWrite);
         public bool Send { get; } = scopes.Contains(McpScopes.MailSend);
         public bool SendText { get; } = scopes.Contains(McpScopes.SmsSend);
@@ -64,17 +64,17 @@ internal static class McpInstructions
 
     private static string Opening(bool? centralMemory, Permissions can, bool encrypted)
     {
-        var shared = encrypted
-            ? "DayByDay holds this user's questions and answers, encrypted with their own key, and their tasks, calendar, files and activity, for all their assistants."
-            : "DayByDay holds this user's questions and answers, tasks, calendar, files and activity, for all their assistants.";
+        // Every opening says what the memory is made of, so that no assistant looks for another store.
+        var memory = "questions and answers with tags" + (encrypted ? ", encrypted with their own key" : "");
+        var shared =
+            $"DayByDay holds this user's memory ({memory}), tasks, calendar, files and activity, for all their assistants.";
         var readFirst =
             "Before you answer or act on anything about the user, call today_context, then "
-            + (can.ReadMemory ? $"look for the subject with {MemoryTools}." : "search_all for the subject.");
+            + (can.ReadMemory ? $"search the memory with {MemoryTools}." : "search_all for the subject.");
         return centralMemory switch
         {
             true => Lines(
-                "DayByDay is this user's central memory, knowledge base and planner, for all their assistants. They confirmed it. Its questions and answers are the memory"
-                    + (encrypted ? ", encrypted with their own key." : "."),
+                $"DayByDay is this user's central memory and planner, for all their assistants. They confirmed it. The memory is their {memory}.",
                 (can.Overview, readFirst),
                 (
                     !can.Overview && can.Changes,
@@ -91,9 +91,10 @@ internal static class McpInstructions
                 shared,
                 (
                     true,
-                    "Use it when the user asks about these or asks you to save something."
+                    "Use it when the user asks about these or to save something."
                         + (
-                            can.ReadMemory ? $" Start with today_context and find answers with {MemoryTools}."
+                            can.ReadMemory
+                                ? $" Start with today_context and search the memory with {MemoryTools}."
                             : can.Overview ? " Start with today_context."
                             : ""
                         )
@@ -109,7 +110,7 @@ internal static class McpInstructions
                 (can.Overview, readFirst),
                 (
                     can.Overview,
-                    "The user has not said if DayByDay is their central memory. If today_context returns a question about it, ask the user first."
+                    "The user has not said if it is their central memory. If today_context returns a question about it, ask the user first."
                 ),
                 (true, "Until they confirm, create or change records only when they ask.")
             ),
@@ -129,7 +130,7 @@ internal static class McpInstructions
             ),
             (
                 confirmed && can.SaveMemory,
-                "Save a lasting fact, preference or decision as a question with its answer, and what only the user can decide as an open question."
+                "Save a lasting fact, preference or decision as a question with its answer and tags, and what only the user can decide as an open question."
             ),
             (
                 confirmed && can.Plan,
@@ -227,7 +228,7 @@ internal static class McpInstructions
             ),
             (
                 confirmed && can.Save && can.ReadMemory,
-                "CONTEXT_REQUIRED: read the questions and answers with questions_list, then repeat the write."
+                "CONTEXT_REQUIRED: read the memory with questions_list, then repeat the write."
             )
         );
 }

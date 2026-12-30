@@ -1,7 +1,7 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
-using DayByDay.Knowledge.Common.Persistence.DbContext;
-using DayByDay.Knowledge.Common.Persistence.Encryption;
+using DayByDay.Memory.Common.Persistence.DbContext;
+using DayByDay.Memory.Common.Persistence.Encryption;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.Entities;
@@ -16,7 +16,7 @@ namespace DayByDay.Operations.Business.Backup.Persistence;
 // Reads what a backup holds of one user, in the caller's transaction. A backup and the safety copy of a restore share it.
 // The rows are opened with the key of the user, so an archive can be restored after that key changed and on another
 // installation. The archive itself is encrypted before it is stored.
-internal sealed class BackupCapture(KnowledgeDbContext knowledge, IObjectStore store, TimeProvider clock)
+internal sealed class BackupCapture(MemoryDbContext memory, IObjectStore store, TimeProvider clock)
 {
     public async Task<BackupSnapshot> Read(
         IDbContextTransaction tx,
@@ -26,18 +26,18 @@ internal sealed class BackupCapture(KnowledgeDbContext knowledge, IObjectStore s
         CancellationToken ct
     )
     {
-        await using var security = await knowledge.Join<SecurityDbContext>(tx, ct);
-        await using var planning = await knowledge.Join<PlanningDbContext>(tx, ct);
+        await using var security = await memory.Join<SecurityDbContext>(tx, ct);
+        await using var planning = await memory.Join<PlanningDbContext>(tx, ct);
         // Planning rows have no query filter, so the backup names its user. A backup covers one user's records.
-        var user = knowledge.UserScope;
+        var user = memory.UserScope;
         var reader = new SnapshotReader();
         return new BackupSnapshot(
             clock.GetUtcNow(),
             await reader.Read(security.Activity, ct, row => key.Open(row)),
-            await reader.Read(knowledge.Questions, ct, row => key.Open(row)),
-            await reader.Read(knowledge.Tags, ct),
-            await reader.Read(knowledge.QuestionTags, ct),
-            await reader.Read(knowledge.QuestionVersions, ct, row => key.Open(row)),
+            await reader.Read(memory.Questions, ct, row => key.Open(row)),
+            await reader.Read(memory.Tags, ct),
+            await reader.Read(memory.QuestionTags, ct),
+            await reader.Read(memory.QuestionVersions, ct, row => key.Open(row)),
             new PlanningBackup(
                 await planning
                     .SyncCursors.AsNoTracking()
@@ -69,7 +69,7 @@ internal sealed class BackupCapture(KnowledgeDbContext knowledge, IObjectStore s
     {
         var rows = await planning
             .Attachments.AsNoTracking()
-            .Where(row => row.UserId == knowledge.UserScope)
+            .Where(row => row.UserId == memory.UserScope)
             .OrderBy(row => row.CreatedUtc)
             .ThenBy(row => row.Id)
             .ToArrayAsync(ct);

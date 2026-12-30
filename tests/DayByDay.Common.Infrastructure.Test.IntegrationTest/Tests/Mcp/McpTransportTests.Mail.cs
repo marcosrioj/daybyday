@@ -107,7 +107,7 @@ public sealed partial class McpTransportTests
             },
             400
         );
-        Configure(McpScopes.PlanningWrite, McpScopes.KnowledgeWrite);
+        Configure(McpScopes.PlanningWrite, McpScopes.MemoryWrite);
         await Tool("mail_send", new { email, detail }, 400);
 
         // An attachment the rules reject is explained to the client and logged as failed.
@@ -145,9 +145,9 @@ public sealed partial class McpTransportTests
         await Tool("mail_send", new { email = saved, detail });
         Assert.Equal("8f7f7a52-5f0f-4a53-9d0a-0f3f3a1b2c4d", mail.Sent!.Attachments![0].AttachmentId);
         Assert.Null(mail.Sent.Attachments[0].FileName);
-        Assert.Equal(McpScopes.KnowledgeRead, mail.MissingScope);
+        Assert.Equal(McpScopes.MemoryRead, mail.MissingScope);
 
-        Configure(McpScopes.MailSend, McpScopes.PlanningRead, McpScopes.KnowledgeRead);
+        Configure(McpScopes.MailSend, McpScopes.PlanningRead, McpScopes.MemoryRead);
         await Tool("mail_send", new { email = saved, detail });
         Assert.Null(mail.MissingScope);
 
@@ -207,7 +207,7 @@ public sealed partial class McpTransportTests
         Assert.Equal(MailWriteTools.Order(StringComparer.Ordinal), await ToolNames());
         Configure(McpScopes.MailSend);
         Assert.Equal(MailSendTools.Order(StringComparer.Ordinal), await ToolNames());
-        Configure(McpScopes.PlanningWrite, McpScopes.KnowledgeRead);
+        Configure(McpScopes.PlanningWrite, McpScopes.MemoryRead);
         Assert.Empty(await ToolNames());
     }
 

@@ -21,7 +21,7 @@ import { Dialog } from "../shared/ui/controls";
 import { PageHeader } from "../shared/layout/page-layouts";
 
 import { TagFilter } from "../domains/questions/tag-filter";
-import { knowledgeRoute, legacyQuestion } from "../domains/questions/knowledge-route";
+import { memoryRoute, legacyQuestion } from "../domains/questions/memory-route";
 import { RecordTrail } from "../domains/planning/record-trail";
 import { recordDestination, recordRoute } from "../domains/planning/record-route";
 import { calendarSection, editorPath, planningRoute } from "../domains/planning/planning-route";
@@ -77,7 +77,7 @@ const Questions = lazy(() =>
   import("../domains/questions/questions").then((mod) => ({ default: mod.QuestionsPage })),
 );
 
-const KnowledgeDetails = lazy(() => import("../domains/questions/knowledge-details"));
+const MemoryDetails = lazy(() => import("../domains/questions/memory-details"));
 
 const Activity = lazy(() =>
   import("../domains/activity/activity").then((mod) => ({ default: mod.ActivityPage })),
@@ -129,8 +129,8 @@ export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
   }, [page, admin]);
   const { base, editor } = planningRoute(page, path);
   const planningRecord = recordRoute(page, path);
-  const knowledge = knowledgeRoute(page, path);
-  const record = planningRecord ?? knowledge;
+  const memory = memoryRoute(page, path);
+  const record = planningRecord ?? memory;
   // Accept saved links from the previous editor without opening a second view.
   useLayoutEffect(() => {
     const legacy = page === "questions" && legacyQuestion(path);
@@ -446,7 +446,7 @@ export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
                   page={page}
                   title={screens[page].title}
                   base={record.base}
-                  parent={knowledge?.parent}
+                  parent={memory?.parent}
                   details={editing ? { label: detailTitle, path: record.root } : undefined}
                   today={today}
                 />
@@ -454,7 +454,7 @@ export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
             }
             detail={
               editing
-                ? knowledge
+                ? memory
                   ? "Save changes or cancel to return to the previous view."
                   : "Save or cancel to return to the previous view. Changes to a recurring event apply only to the selected date."
                 : record
@@ -495,7 +495,7 @@ export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
                       {...planning}
                     />
                   )}
-                  {knowledge && <KnowledgeDetails key={knowledge.target} route={knowledge} />}
+                  {memory && <MemoryDetails key={memory.target} route={memory} />}
                 </Suspense>
               )}
             </div>

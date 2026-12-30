@@ -67,16 +67,16 @@ SELECT bool_and(
     has_table_privilege(relation, 'DELETE') = editable
     AND NOT has_table_privilege(relation, 'TRUNCATE')
 )
-  AND has_column_privilege('knowledge.tags', 'name', 'UPDATE')
-  AND NOT has_column_privilege('knowledge.tags', 'id', 'UPDATE')
-  AND NOT has_table_privilege('knowledge.question_tags', 'UPDATE')
+  AND has_column_privilege('memory.tags', 'name', 'UPDATE')
+  AND NOT has_column_privilege('memory.tags', 'id', 'UPDATE')
+  AND NOT has_table_privilege('memory.question_tags', 'UPDATE')
   AND has_column_privilege('security.activity', 'changes_json', 'UPDATE')
   AND has_column_privilege('security.activity', 'detail', 'UPDATE')
   AND NOT has_column_privilege('security.activity', 'action', 'UPDATE')
-  AND has_column_privilege('knowledge.questions', 'digest', 'UPDATE')
-  AND NOT has_column_privilege('knowledge.questions', 'user_id', 'UPDATE')
-  AND has_column_privilege('knowledge.question_versions', 'before_json', 'UPDATE')
-  AND NOT has_column_privilege('knowledge.question_versions', 'question_id', 'UPDATE')
+  AND has_column_privilege('memory.questions', 'digest', 'UPDATE')
+  AND NOT has_column_privilege('memory.questions', 'user_id', 'UPDATE')
+  AND has_column_privilege('memory.question_versions', 'before_json', 'UPDATE')
+  AND NOT has_column_privilege('memory.question_versions', 'question_id', 'UPDATE')
   AND has_column_privilege('planning.tasks', 'title', 'UPDATE')
   AND NOT has_column_privilege('planning.tasks', 'user_id', 'UPDATE')
   AND NOT has_column_privilege('planning.tasks', 'created_utc', 'UPDATE')
@@ -127,8 +127,8 @@ SELECT bool_and(
   AND NOT has_column_privilege('sms.lines', 'phone', 'UPDATE')
   AND NOT has_column_privilege('sms.suppressions', 'recipient', 'UPDATE')
 FROM (VALUES
-    ('knowledge.questions', true), ('knowledge.tags', true), ('knowledge.question_tags', true),
-    ('security.activity', true), ('knowledge.question_versions', true),
+    ('memory.questions', true), ('memory.tags', true), ('memory.question_tags', true),
+    ('security.activity', true), ('memory.question_versions', true),
     ('planning.task_lists', true), ('planning.tasks', true), ('planning.task_items', true),
     ('planning.calendars', true), ('planning.events', true), ('planning.attachments', true),
     ('planning.record_versions', true), ('planning.sync_queue', true), ('planning.sync_cursors', true),
@@ -138,7 +138,7 @@ FROM (VALUES
     ('security.integrations', true), ('security.user_documents', true),
     ('security.mcp_idempotency', true),
     ('security.variables', true),
-    ('knowledge.ef_migrations', false), ('knowledge.migrations', false),
+    ('memory.ef_migrations', false), ('memory.migrations', false),
     ('planning.ef_migrations', false), ('planning.migrations', false),
     ('security.ef_migrations', false), ('security.migrations', false),
     ('sms.phones', true), ('sms.verifications', true), ('sms.participants', true), ('sms.consents', true),

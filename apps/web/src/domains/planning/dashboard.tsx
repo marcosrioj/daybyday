@@ -129,7 +129,7 @@ export function Overview({
     },
     {
       key: "question",
-      label: "Knowledge",
+      label: "Memory",
       icon: MessagesSquare,
       readouts: [
         {

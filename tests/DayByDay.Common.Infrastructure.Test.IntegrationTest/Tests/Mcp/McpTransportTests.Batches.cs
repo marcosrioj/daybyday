@@ -71,7 +71,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task BatchesReachTheServicesForCreatesAndQuestions()
     {
-        Configure("planning:write", "knowledge:write");
+        Configure("planning:write", "memory:write");
         var created = await Call(
             "tools/call",
             new
@@ -181,7 +181,7 @@ public sealed partial class McpTransportTests
             "tasks_batch_delete",
             "tasks_batch_update",
         ];
-        Configure("planning:read", "knowledge:read");
+        Configure("planning:read", "memory:read");
         var hidden = (await Call("tools/list", new { }))
             .GetProperty("tools")
             .EnumerateArray()
@@ -192,7 +192,7 @@ public sealed partial class McpTransportTests
             await Tool(name, new { }, 403);
         }
 
-        Configure("planning:write", "knowledge:write");
+        Configure("planning:write", "memory:write");
         var tools = (await Call("tools/list", new { })).GetProperty("tools").EnumerateArray().ToArray();
         foreach (var name in batches)
         {

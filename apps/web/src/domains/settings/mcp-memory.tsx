@@ -9,7 +9,7 @@ import { Field } from "../../shared/ui/form-fields";
 type Connection = Schema["OAuthConnectionDto"];
 
 // The questions and answers are the memory, so an assistant needs both permissions to use them.
-const memoryPermissions = ["knowledge:read", "knowledge:write"];
+const memoryPermissions = ["memory:read", "memory:write"];
 const reachesMemory = (scopes: string[]) =>
   memoryPermissions.every((scope) => scopes.includes(scope));
 
@@ -19,7 +19,7 @@ const choices = [
     short: "Yes",
     title: "Yes, it is my central memory",
     detail:
-      "The assistant is told to look in your questions and answers before it replies, and to save there what you tell it.",
+      "The assistant is told to look in Memory, your questions and answers, before it replies, and to save there what you tell it.",
   },
   {
     value: false,

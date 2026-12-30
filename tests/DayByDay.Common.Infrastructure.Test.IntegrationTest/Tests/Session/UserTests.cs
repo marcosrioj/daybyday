@@ -2,10 +2,10 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Knowledge.Business.Question.Persistence;
-using DayByDay.Knowledge.Common.Persistence.DbContext;
-using DayByDay.Knowledge.Common.Persistence.Entities;
-using DayByDay.Knowledge.Common.Persistence.Extensions;
+using DayByDay.Memory.Business.Question.Persistence;
+using DayByDay.Memory.Common.Persistence.DbContext;
+using DayByDay.Memory.Common.Persistence.Entities;
+using DayByDay.Memory.Common.Persistence.Extensions;
 using DayByDay.Security.Business.Session.Encryption;
 using DayByDay.Security.Business.Session.Users;
 using DayByDay.Security.Business.Session.Users.Abstractions;
@@ -75,9 +75,9 @@ public sealed class UserTests(PlanningDatabase database)
                 .AddSingleton<IChangeLog>(Log)
                 .AddSingleton<IUserDataEraser>(Spy)
                 .AddSingleton<IUserDataEraser, UserEraser>()
-                .AddSingleton<IUserDataEraser, KnowledgeEraser>()
+                .AddSingleton<IUserDataEraser, MemoryEraser>()
                 .AddSecurityPersistence()
-                .AddKnowledgePersistence()
+                .AddMemoryPersistence()
                 .AddMediatR(config => config.RegisterServicesFromAssemblyContaining<UserService>())
                 .AddSingleton(GrantCipher.FromEnvironment())
                 .AddSingleton<UserKeys>()
@@ -358,7 +358,7 @@ public sealed class UserTests(PlanningDatabase database)
     }
 
     [PlanningFact]
-    public async Task KnowledgeStaysWithItsUserAndSharedTagNamesDoNotClash()
+    public async Task MemoryStaysWithItsUserAndSharedTagNamesDoNotClash()
     {
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
@@ -394,7 +394,7 @@ public sealed class UserTests(PlanningDatabase database)
             Assert.Single(await db.Questions.ToListAsync());
         }
         // A context nobody scoped matches nothing.
-        await using var unscoped = PlanningDatabase.KnowledgeContext(database.Source!);
+        await using var unscoped = PlanningDatabase.MemoryContext(database.Source!);
         Assert.Empty(
             await unscoped.Questions.Where(row => row.Question == "Private question?").ToListAsync()
         );
@@ -451,9 +451,9 @@ public sealed class UserTests(PlanningDatabase database)
         Assert.Single(await check.Activity.ToListAsync());
     }
 
-    private KnowledgeDbContext Scoped(Guid user)
+    private MemoryDbContext Scoped(Guid user)
     {
-        var db = PlanningDatabase.KnowledgeContext(database.Source!);
+        var db = PlanningDatabase.MemoryContext(database.Source!);
         db.UserScope = user;
         return db;
     }

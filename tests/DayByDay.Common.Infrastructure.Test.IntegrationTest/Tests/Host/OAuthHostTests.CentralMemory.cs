@@ -125,8 +125,8 @@ public sealed partial class OAuthHostTests
             true,
             McpScopes.PlanningRead,
             McpScopes.PlanningWrite,
-            McpScopes.KnowledgeRead,
-            McpScopes.KnowledgeWrite
+            McpScopes.MemoryRead,
+            McpScopes.MemoryWrite
         );
         var assistant = (user, token);
         var question = new
@@ -185,7 +185,7 @@ public sealed partial class OAuthHostTests
     public async Task AnExistingConnectionIsAskedOnceAndItsAnswerHolds()
     {
         var user = Guid.NewGuid();
-        var token = await AccessTokenFor(user, false, McpScopes.PlanningRead, McpScopes.KnowledgeRead);
+        var token = await AccessTokenFor(user, false, McpScopes.PlanningRead, McpScopes.MemoryRead);
         var assistant = (user, token);
         Assert.Equal(1, await ForgetTheAnswer(user));
 
@@ -262,12 +262,7 @@ public sealed partial class OAuthHostTests
             var user = Guid.NewGuid();
             var confirmed = index % 2 == 0;
             var rules = $"Rule of the user {index}.";
-            var token = await AccessTokenFor(
-                user,
-                confirmed,
-                McpScopes.PlanningRead,
-                McpScopes.KnowledgeRead
-            );
+            var token = await AccessTokenFor(user, confirmed, McpScopes.PlanningRead, McpScopes.MemoryRead);
             await As(user, services =>
                 services
                     .GetRequiredService<IMcpAccessService>()

@@ -1,7 +1,7 @@
 using DayByDay.Common.EntityFramework.Core.DbContext;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
-using DayByDay.Knowledge.Common.Persistence.DbContext;
+using DayByDay.Memory.Common.Persistence.DbContext;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Persistence;
 using DayByDay.Operations.Business.Backup.Settings;
@@ -25,7 +25,7 @@ internal sealed class RestoreBackupCommandHandler(
     BackupFiles files,
     BackupCapture capture,
     BackupConfiguration configuration,
-    KnowledgeDbContext knowledge,
+    MemoryDbContext memory,
     IUserKeys keys,
     IObjectStore store,
     UserLimits limits,
@@ -50,8 +50,8 @@ internal sealed class RestoreBackupCommandHandler(
         var key = await keys.Get(user.UserId, ct);
         // The host gate excludes this user's API calls and sync runs. Share the user's question write lock through the
         // safety snapshot and replacement so tag associations stay consistent. Other users' writes do not wait.
-        await using var tx = await knowledge.Database.BeginTransactionAsync(ct);
-        await knowledge.AcquireLock(7443003, knowledge.UserScope, ct);
+        await using var tx = await memory.Database.BeginTransactionAsync(ct);
+        await memory.AcquireLock(7443003, memory.UserScope, ct);
         // The safety copy keeps what can still be read. A file that is already lost from the store must not stop the
         // restore that would bring it back from an older archive.
         var before = await capture.Read(tx, key, current, strict: false, ct);
@@ -100,30 +100,30 @@ internal sealed class RestoreBackupCommandHandler(
         CancellationToken ct
     )
     {
-        RestoreRules.Assign(snapshot, knowledge.UserScope);
+        RestoreRules.Assign(snapshot, memory.UserScope);
         RestoreRules.Seal(snapshot, key);
-        await using var security = await knowledge.Join<SecurityDbContext>(tx, ct);
-        await using var planning = await knowledge.Join<PlanningDbContext>(tx, ct);
+        await using var security = await memory.Join<SecurityDbContext>(tx, ct);
+        await using var planning = await memory.Join<PlanningDbContext>(tx, ct);
 
         await security.Activity.Where(row => row.InteractionId != null).ExecuteDeleteAsync(ct);
         await security.Activity.ExecuteDeleteAsync(ct);
-        await knowledge.QuestionTags.ExecuteDeleteAsync(ct);
-        await knowledge.Questions.ExecuteDeleteAsync(ct);
-        await knowledge.Tags.ExecuteDeleteAsync(ct);
-        await knowledge.QuestionVersions.ExecuteDeleteAsync(ct);
-        await PlanningRows.Clear(planning, knowledge.UserScope, ct);
+        await memory.QuestionTags.ExecuteDeleteAsync(ct);
+        await memory.Questions.ExecuteDeleteAsync(ct);
+        await memory.Tags.ExecuteDeleteAsync(ct);
+        await memory.QuestionVersions.ExecuteDeleteAsync(ct);
+        await PlanningRows.Clear(planning, memory.UserScope, ct);
         // Work that was planned about the records above ends with them.
         foreach (var listener in listeners)
         {
-            await listener.Reset(knowledge.UserScope, tx.GetDbTransaction(), ct);
+            await listener.Reset(memory.UserScope, tx.GetDbTransaction(), ct);
         }
 
-        await Insert(knowledge, snapshot.Questions, ct);
-        await Insert(knowledge, snapshot.Tags, ct);
-        await Insert(knowledge, snapshot.QuestionTags, ct);
+        await Insert(memory, snapshot.Questions, ct);
+        await Insert(memory, snapshot.Tags, ct);
+        await Insert(memory, snapshot.QuestionTags, ct);
         await Insert(security, snapshot.Activity.Where(row => row.InteractionId == null), ct);
         await Insert(security, snapshot.Activity.Where(row => row.InteractionId != null), ct);
-        await Insert(knowledge, snapshot.QuestionVersions, ct);
+        await Insert(memory, snapshot.QuestionVersions, ct);
         var data = snapshot.Planning;
         RestoreRules.Rebuild(data);
         await Insert(planning, Accounts(data.Accounts), ct);
@@ -144,12 +144,12 @@ internal sealed class RestoreBackupCommandHandler(
         for (var index = 0; index < files.Length; index++)
         {
             var file = files[index];
-            var key = AttachmentKeys.For(knowledge.UserScope, file.Id);
+            var key = AttachmentKeys.For(memory.UserScope, file.Id);
             await store.Put(key, file.Content, file.ContentType, ct);
             rows[index] = new AttachmentEntry
             {
                 Id = file.Id,
-                UserId = knowledge.UserScope,
+                UserId = memory.UserScope,
                 OwnerKind = file.OwnerKind,
                 OwnerId = file.OwnerId,
                 FileName = file.FileName,
@@ -167,7 +167,7 @@ internal sealed class RestoreBackupCommandHandler(
     private IEnumerable<SyncCursorEntry> Accounts(LinkedAccountBackup[] accounts) =>
         accounts.Select(row => new SyncCursorEntry
         {
-            UserId = knowledge.UserScope,
+            UserId = memory.UserScope,
             Provider = row.Provider,
             Name = SyncCursorEntry.Account,
             Value = row.Account,
@@ -178,10 +178,10 @@ internal sealed class RestoreBackupCommandHandler(
     // the storage check in Admin and never undoes the restore.
     private async Task Forget(AttachmentBackup[] restored, CancellationToken ct)
     {
-        var kept = restored.Select(row => AttachmentKeys.For(knowledge.UserScope, row.Id)).ToHashSet();
+        var kept = restored.Select(row => AttachmentKeys.For(memory.UserScope, row.Id)).ToHashSet();
         try
         {
-            foreach (var item in await store.List(AttachmentKeys.Prefix(knowledge.UserScope), ct))
+            foreach (var item in await store.List(AttachmentKeys.Prefix(memory.UserScope), ct))
             {
                 if (!kept.Contains(item.Key))
                 {

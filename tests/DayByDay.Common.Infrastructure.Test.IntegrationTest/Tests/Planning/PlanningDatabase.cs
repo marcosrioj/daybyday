@@ -1,12 +1,14 @@
 using System.Diagnostics;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
-using DayByDay.Knowledge.Common.Persistence.DbContext;
+using DayByDay.Memory.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Domain;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.Entities;
 using DayByDay.Sms.Common.Persistence.DbContext;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using Xunit;
 
@@ -121,8 +123,8 @@ public sealed class PlanningDatabase : IAsyncLifetime
     {
         await using var planning = Context(owner);
         await planning.Database.MigrateAsync();
-        await using var knowledge = KnowledgeContext(owner);
-        await knowledge.Database.MigrateAsync();
+        await using var memory = MemoryContext(owner);
+        await memory.Database.MigrateAsync();
         await using var security = SecurityContext(owner);
         await security.Database.MigrateAsync();
         await using var sms = SmsContext(owner);
@@ -199,12 +201,27 @@ public sealed class PlanningDatabase : IAsyncLifetime
                 .Options
         );
 
-    public static KnowledgeDbContext KnowledgeContext(NpgsqlDataSource source) =>
+    public static MemoryDbContext MemoryContext(NpgsqlDataSource source) =>
         new(
-            new DbContextOptionsBuilder<KnowledgeDbContext>()
-                .UseNpgsql(source, KnowledgeDbContext.ConfigurePostgres)
+            new DbContextOptionsBuilder<MemoryDbContext>()
+                .UseNpgsql(source, MemoryDbContext.ConfigurePostgres)
                 .Options
         );
+
+    // The memory module as an installation from before December 30, 2026 has it. It was called Knowledge, and its tables and
+    // the history of its migrations were in a schema of that name.
+    public static async Task MigrateFormerMemory(
+        NpgsqlDataSource owner,
+        string migration = "20261224082016_Encryption"
+    )
+    {
+        await using var memory = new MemoryDbContext(
+            new DbContextOptionsBuilder<MemoryDbContext>()
+                .UseNpgsql(owner, options => options.MigrationsHistoryTable("ef_migrations", "knowledge"))
+                .Options
+        );
+        await memory.GetService<IMigrator>().MigrateAsync(migration);
+    }
 
     public static PlanningDbContext Context(NpgsqlDataSource source) =>
         new(

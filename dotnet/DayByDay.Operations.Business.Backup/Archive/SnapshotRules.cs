@@ -15,7 +15,7 @@ internal static class SnapshotRules
         try
         {
             Activity(snapshot);
-            Knowledge(snapshot);
+            Memory(snapshot);
             History(snapshot);
             Planning(snapshot);
             Settings(snapshot.Settings);
@@ -81,7 +81,7 @@ internal static class SnapshotRules
         }
     }
 
-    private static void Knowledge(BackupSnapshot snapshot)
+    private static void Memory(BackupSnapshot snapshot)
     {
         var questions = new HashSet<Guid>();
         foreach (var row in snapshot.Questions)

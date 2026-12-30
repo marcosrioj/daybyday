@@ -123,8 +123,8 @@ public sealed partial class McpTransportTests
         Configure(
             McpScopes.PlanningRead,
             McpScopes.PlanningWrite,
-            McpScopes.KnowledgeRead,
-            McpScopes.KnowledgeWrite
+            McpScopes.MemoryRead,
+            McpScopes.MemoryWrite
         );
         Assert.Equal(reason, await Refused(tool, arguments, field));
         Assert.Equal(0, tasks.Creates);

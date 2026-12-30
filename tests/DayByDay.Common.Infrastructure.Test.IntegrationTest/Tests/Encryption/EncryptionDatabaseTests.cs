@@ -3,9 +3,9 @@ using System.Security.Cryptography;
 using System.Text;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Knowledge.Business.Question.Abstractions;
-using DayByDay.Knowledge.Common.Persistence.Encryption;
-using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Memory.Business.Question.Abstractions;
+using DayByDay.Memory.Common.Persistence.Encryption;
+using DayByDay.Models.Memory.Dtos.Question;
 using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Operations.Business.Backup.Abstractions;
 using DayByDay.Operations.Business.Backup.Persistence;
@@ -80,10 +80,10 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
         await Then<IQuestionService, bool>(service => service.Delete(gone, 1, default));
 
         var action = await Then<IActivityService, Guid>(service =>
-            service.Start("question_get", "knowledge", $"Reads where the {word} lives.", default)
+            service.Start("question_get", "memory", $"Reads where the {word} lives.", default)
         );
         await Then<IActivityService, bool>(service =>
-            service.Finish(action, "succeeded", "knowledge", "Found.", default)
+            service.Finish(action, "succeeded", "memory", "Found.", default)
         );
         await Then<IActivityService, Guid>(service =>
             service.Append(new(action, $"Answered that the {word} lives in the house."), null, default)
@@ -215,10 +215,10 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
         Assert.False(stored.Intersect(changed).Any());
         Assert.Equal(reads, await WithoutTheKeyChange(app, user));
         var next = (await keys.Get(user, default))!;
-        await using (var knowledge = PlanningDatabase.KnowledgeContext(app.Database.Source))
+        await using (var memory = PlanningDatabase.MemoryContext(app.Database.Source))
         {
-            knowledge.UserScope = user;
-            var rows = await knowledge.Questions.AsNoTracking().ToArrayAsync();
+            memory.UserScope = user;
+            var rows = await memory.Questions.AsNoTracking().ToArrayAsync();
             Assert.True(rows.Length > 300);
             Assert.All(rows, row =>
                 Assert.Throws<ApiErrorException>(() => earlier.OpenQuestion(row.Id, row.Question))
@@ -339,13 +339,13 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
         // Someone who can write to the database gives this user the text of the other one, and then the key too.
         var mine = await app.Ask(user, "Is this mine?", "Yes.");
         var their = await app.Ask(other, "Is this theirs?", "Yes.");
-        await using var knowledge = PlanningDatabase.KnowledgeContext(app.Database.Source);
-        var text = await knowledge
+        await using var memory = PlanningDatabase.MemoryContext(app.Database.Source);
+        var text = await memory
             .Questions.IgnoreQueryFilters()
             .Where(row => row.Id == their)
             .Select(row => row.Question)
             .SingleAsync();
-        await knowledge
+        await memory
             .Questions.IgnoreQueryFilters()
             .Where(row => row.Id == mine)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Question, text));
@@ -360,7 +360,7 @@ public sealed class EncryptionDatabaseTests(PlanningDatabase database)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.EncryptionKey, key));
         await Refused("encryption_unavailable", 503, () => app.Question(user, mine));
         // A plain text is not taken either, so nobody can plant an answer.
-        await knowledge
+        await memory
             .Questions.IgnoreQueryFilters()
             .Where(row => row.Id == their)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Answer, "Planted."));

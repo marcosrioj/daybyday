@@ -49,7 +49,7 @@ dotnet restore DayByDay.slnx --locked-mode
 dotnet build DayByDay.slnx -c Release --no-restore
 dotnet test DayByDay.slnx -c Release --no-build
 ./ef migrations-check Security
-./ef migrations-check Knowledge
+./ef migrations-check Memory
 ./ef migrations-check Planning
 ./ef migrations-check Sms
 python3 -B devops/local/docker/test_ops.py

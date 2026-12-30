@@ -93,16 +93,6 @@
       "daybyday.common.infrastructure.telemetry": {
         "type": "Project"
       },
-      "daybyday.knowledge.common.persistence": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
-          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
-        }
-      },
       "daybyday.mail.business.message": {
         "type": "Project",
         "dependencies": {
@@ -115,6 +105,16 @@
           "MediatR": "[12.5.0, )",
           "Microsoft.Bcl.Cryptography": "[11.0.1, )",
           "Microsoft.IdentityModel.JsonWebTokens": "[8.25.0, )"
+        }
+      },
+      "daybyday.memory.common.persistence": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
+          "DayByDay.Security.Common.Domain": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
       "daybyday.models.assistant": {

@@ -1,5 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
-using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Models.Memory.Dtos.Question;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.OAuth;

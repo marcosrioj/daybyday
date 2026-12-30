@@ -2,8 +2,8 @@
 export const permissions = new Map([
   ["planning:read", "Read tasks and events"],
   ["planning:write", "Create, edit and delete tasks and events"],
-  ["knowledge:read", "Read questions, answers and tags for decisions"],
-  ["knowledge:write", "Create, edit and delete questions, answers and shared tags"],
+  ["memory:read", "Read questions, answers and tags in your memory"],
+  ["memory:write", "Create, edit and delete questions, answers and shared tags in your memory"],
   ["activity:read", "Read the activity log"],
   ["activity:write", "Add details to logged interactions"],
   ["mail:read", "Search and read messages, conversations, drafts, labels and files"],

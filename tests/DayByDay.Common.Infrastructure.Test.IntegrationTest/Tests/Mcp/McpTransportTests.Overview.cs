@@ -10,7 +10,7 @@ public sealed partial class McpTransportTests
 
     private async Task SaveQuestion()
     {
-        Configure(McpScopes.KnowledgeWrite);
+        Configure(McpScopes.MemoryWrite);
         await Tool(
             "question_create",
             new
@@ -39,7 +39,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task OverviewToolsAppearForAnyReadScopeThatTheyCover()
     {
-        foreach (var scope in new[] { McpScopes.PlanningRead, McpScopes.KnowledgeRead, McpScopes.MailRead })
+        foreach (var scope in new[] { McpScopes.PlanningRead, McpScopes.MemoryRead, McpScopes.MailRead })
         {
             Assert.Subset((await Discovered(scope)).ToHashSet(), OverviewTools.ToHashSet());
         }
@@ -52,7 +52,7 @@ public sealed partial class McpTransportTests
             var scope in new[]
             {
                 McpScopes.PlanningWrite,
-                McpScopes.KnowledgeWrite,
+                McpScopes.MemoryWrite,
                 McpScopes.MailSend,
                 McpScopes.ActivityWrite,
             }
@@ -80,7 +80,7 @@ public sealed partial class McpTransportTests
         Assert.Empty(mail.Calls);
 
         await SaveQuestion();
-        Configure(McpScopes.PlanningRead, McpScopes.KnowledgeRead, McpScopes.MailRead);
+        Configure(McpScopes.PlanningRead, McpScopes.MemoryRead, McpScopes.MailRead);
         var rawAll = await Tool("today_context", new { zone = "UTC", date = "2026-12-21" });
         Assert.True(rawAll.TryGetProperty("structuredContent", out var all), rawAll.ToString());
         Assert.Equal("2026-12-21", all.GetProperty("date").GetString());
@@ -117,7 +117,7 @@ public sealed partial class McpTransportTests
     public async Task SearchAllChecksItsArgumentsAndNamesTheAreasItSkipped()
     {
         await SaveQuestion();
-        Configure(McpScopes.KnowledgeRead);
+        Configure(McpScopes.MemoryRead);
         var found = (
             await Tool("search_all", new { query = "vendor", types = new[] { "questions", "tasks" } })
         ).GetProperty("structuredContent");

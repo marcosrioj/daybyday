@@ -1,9 +1,9 @@
 using System.Net;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Knowledge.Business.Question.Abstractions;
-using DayByDay.Knowledge.Common.Persistence.Encryption;
-using DayByDay.Knowledge.Common.Persistence.Entities;
+using DayByDay.Memory.Business.Question.Abstractions;
+using DayByDay.Memory.Common.Persistence.Encryption;
+using DayByDay.Memory.Common.Persistence.Entities;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Business.Session.Encryption.Abstractions;
@@ -44,7 +44,7 @@ public sealed partial class OAuthHostTests
     // Enough text for a new key to take longer than several calls.
     private async Task Fill(Guid user)
     {
-        await using var db = PlanningDatabase.KnowledgeContext(database.Source!);
+        await using var db = PlanningDatabase.MemoryContext(database.Source!);
         db.UserScope = user;
         var key = await As(user, services => services.GetRequiredService<IUserKeys>().Get(user, default));
         foreach (var index in Enumerable.Range(0, 2_000))
@@ -72,7 +72,7 @@ public sealed partial class OAuthHostTests
         const int workers = 4;
         const int boxes = 20;
         var user = Guid.NewGuid();
-        var token = await AccessTokenFor(user, McpScopes.KnowledgeRead, McpScopes.KnowledgeWrite);
+        var token = await AccessTokenFor(user, McpScopes.MemoryRead, McpScopes.MemoryWrite);
         await Fill(user);
 
         using (await app.Services.GetRequiredService<IUserWork>().Pause(user, default))

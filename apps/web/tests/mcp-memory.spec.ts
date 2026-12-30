@@ -5,7 +5,7 @@ const id = "11111111-1111-4111-8111-111111111111";
 const connection = (changes: object = {}) => ({
   id,
   clientName: "Planner assistant",
-  scopes: ["planning:read", "planning:write", "knowledge:read", "knowledge:write"],
+  scopes: ["planning:read", "planning:write", "memory:read", "memory:write"],
   createdUtc: "2026-12-16T20:00:00Z",
   lastUsedUtc: "2026-12-17T19:50:00Z",
   centralMemory: null as boolean | null,
@@ -24,7 +24,7 @@ const noOverflow = (page: Page) =>
 async function approval(context: BrowserContext, page: Page, refuse?: string) {
   await fixtures(context);
   const decisions: unknown[] = [];
-  const scopes = ["planning:read", "knowledge:read", "knowledge:write"];
+  const scopes = ["planning:read", "memory:read", "memory:write"];
   await page.route("**/api/oauth/requests/abc123", async (route) => {
     if (route.request().method() === "POST") {
       decisions.push(route.request().postDataJSON());
@@ -59,6 +59,8 @@ test("an approval waits for an answer about the central memory, and nothing is s
   await expect(question.getByRole("radio")).toHaveCount(2);
   for (const radio of await question.getByRole("radio").all())
     await expect(radio).not.toBeChecked();
+  // The page is called Memory, so the answer says that this is where the assistant looks.
+  await expect(question).toContainText("look in Memory, your questions and answers,");
   await expect(allow).toBeDisabled();
   await expect(page.getByText("Answer the question above to allow the connection.")).toBeVisible();
 
@@ -78,7 +80,7 @@ test("an approval waits for an answer about the central memory, and nothing is s
     .toEqual([
       {
         approve: true,
-        scopes: ["planning:read", "knowledge:write", "knowledge:read"],
+        scopes: ["planning:read", "memory:write", "memory:read"],
         centralMemory: true,
       },
     ]);

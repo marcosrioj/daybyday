@@ -1,7 +1,7 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Models.Knowledge.Dtos.Question;
 using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Models.Memory.Dtos.Question;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.Overview;
 using DayByDay.Models.Planning.Dtos.TaskItem;

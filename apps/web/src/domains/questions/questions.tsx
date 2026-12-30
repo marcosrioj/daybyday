@@ -190,8 +190,8 @@ export function QuestionsPage({
               Questions and answers
             </h2>
             <p>
-              Your knowledge base, with one answer per question. Assistants read it before they
-              decide.
+              Your memory, with one answer per question and tags that group them. Assistants read it
+              before they decide.
             </p>
           </div>
           <div className="overview-bar question-overview">

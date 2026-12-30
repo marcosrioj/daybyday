@@ -72,7 +72,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task TheSameKeyWithADifferentRequestOrToolIsRejectedAndCreatesNothing()
     {
-        Configure(McpScopes.PlanningWrite, McpScopes.KnowledgeWrite);
+        Configure(McpScopes.PlanningWrite, McpScopes.MemoryWrite);
         await Tool(
             "task_create",
             new
@@ -128,7 +128,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task EverySupportedCreateReplaysInsteadOfCreatingAgain()
     {
-        Configure(McpScopes.PlanningWrite, McpScopes.KnowledgeWrite, McpScopes.MailSend);
+        Configure(McpScopes.PlanningWrite, McpScopes.MemoryWrite, McpScopes.MailSend);
         var email = new
         {
             to = new[] { "recipient@example.test" },

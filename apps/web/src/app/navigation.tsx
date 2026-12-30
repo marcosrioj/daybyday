@@ -39,7 +39,7 @@ export const screens = {
     detail: "Text messages about your tasks and events, with each person who shares them.",
   },
   questions: {
-    title: "Knowledge",
+    title: "Memory",
     icon: MessagesSquare,
     group: "Modules",
     detail: "Keep what assistants should know as questions and answers, grouped by tags.",

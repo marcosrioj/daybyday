@@ -5,9 +5,9 @@ using DayByDay.Api.Host.Extensions;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Knowledge.Business.Question.Abstractions;
-using DayByDay.Knowledge.Common.Persistence.Entities;
-using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Memory.Business.Question.Abstractions;
+using DayByDay.Memory.Common.Persistence.Entities;
+using DayByDay.Models.Memory.Dtos.Question;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Models.Security.Dtos.Encryption;
 using DayByDay.Operations.Business.Backup.Abstractions;
@@ -145,14 +145,12 @@ internal sealed class EncryptionHarness : IAsyncDisposable
     // Every text that the database holds of this user, exactly as it is stored.
     public async Task<string[]> Stored(Guid user)
     {
-        await using var knowledge = PlanningDatabase.KnowledgeContext(Database.Source);
-        knowledge.UserScope = user;
+        await using var memory = PlanningDatabase.MemoryContext(Database.Source);
+        memory.UserScope = user;
         await using var security = PlanningDatabase.SecurityContext(Database.Source);
         security.UserScope = user;
-        QuestionEntry[] questions = await knowledge.Questions.OrderBy(row => row.Id).ToArrayAsync();
-        QuestionVersionEntry[] versions = await knowledge
-            .QuestionVersions.OrderBy(row => row.Id)
-            .ToArrayAsync();
+        QuestionEntry[] questions = await memory.Questions.OrderBy(row => row.Id).ToArrayAsync();
+        QuestionVersionEntry[] versions = await memory.QuestionVersions.OrderBy(row => row.Id).ToArrayAsync();
         ActivityEntry[] activity = await security.Activity.OrderBy(row => row.Id).ToArrayAsync();
         return questions
             .SelectMany(row => new[] { row.Question, row.Answer })

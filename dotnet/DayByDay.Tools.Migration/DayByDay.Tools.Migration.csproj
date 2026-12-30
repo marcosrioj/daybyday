@@ -3,7 +3,7 @@
     <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../DayByDay.Knowledge.Common.Persistence/DayByDay.Knowledge.Common.Persistence.csproj" />
+    <ProjectReference Include="../DayByDay.Memory.Common.Persistence/DayByDay.Memory.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Planning.Common.Persistence/DayByDay.Planning.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
     <ProjectReference Include="../DayByDay.Sms.Common.Persistence/DayByDay.Sms.Common.Persistence.csproj" />

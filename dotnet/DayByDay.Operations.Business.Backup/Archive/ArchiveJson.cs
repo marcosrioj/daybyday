@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using DayByDay.Knowledge.Common.Persistence.Entities;
+using DayByDay.Memory.Common.Persistence.Entities;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Persistence.Entities;
 

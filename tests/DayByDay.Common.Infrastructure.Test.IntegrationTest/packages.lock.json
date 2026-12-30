@@ -375,8 +375,8 @@
           "DayByDay.Api.Mcp": "[1.0.0, )",
           "DayByDay.Assistant.Business.OpenAi": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
-          "DayByDay.Knowledge.Business.Question": "[1.0.0, )",
           "DayByDay.Mail.Business.Message": "[1.0.0, )",
+          "DayByDay.Memory.Business.Question": "[1.0.0, )",
           "DayByDay.Models.Planning": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
           "DayByDay.Operations.Business.Backup": "[1.0.0, )",
@@ -397,8 +397,8 @@
       "daybyday.api.mcp": {
         "type": "Project",
         "dependencies": {
-          "DayByDay.Knowledge.Business.Question": "[1.0.0, )",
           "DayByDay.Mail.Business.Message": "[1.0.0, )",
+          "DayByDay.Memory.Business.Question": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
           "DayByDay.Planning.Business.Overview": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
@@ -439,27 +439,6 @@
       "daybyday.common.infrastructure.telemetry": {
         "type": "Project"
       },
-      "daybyday.knowledge.business.question": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
-          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Knowledge.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Models.Knowledge": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "MediatR": "[12.5.0, )"
-        }
-      },
-      "daybyday.knowledge.common.persistence": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
-          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
-        }
-      },
       "daybyday.mail.business.message": {
         "type": "Project",
         "dependencies": {
@@ -474,13 +453,34 @@
           "Microsoft.IdentityModel.JsonWebTokens": "[8.25.0, )"
         }
       },
+      "daybyday.memory.business.question": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
+          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
+          "DayByDay.Memory.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Models.Memory": "[1.0.0, )",
+          "DayByDay.Security.Common.Domain": "[1.0.0, )",
+          "MediatR": "[12.5.0, )"
+        }
+      },
+      "daybyday.memory.common.persistence": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
+          "DayByDay.Security.Common.Domain": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
+        }
+      },
       "daybyday.models.assistant": {
         "type": "Project"
       },
-      "daybyday.models.knowledge": {
+      "daybyday.models.mail": {
         "type": "Project"
       },
-      "daybyday.models.mail": {
+      "daybyday.models.memory": {
         "type": "Project"
       },
       "daybyday.models.operations": {
@@ -504,8 +504,8 @@
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Storage": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Knowledge.Common.Persistence": "[1.0.0, )",
           "DayByDay.Mail.Business.Message": "[1.0.0, )",
+          "DayByDay.Memory.Common.Persistence": "[1.0.0, )",
           "DayByDay.Models.Operations": "[1.0.0, )",
           "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
           "DayByDay.Security.Business.Session": "[1.0.0, )",
@@ -519,8 +519,8 @@
         "dependencies": {
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Knowledge.Business.Question": "[1.0.0, )",
           "DayByDay.Mail.Business.Message": "[1.0.0, )",
+          "DayByDay.Memory.Business.Question": "[1.0.0, )",
           "DayByDay.Models.Planning": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
           "DayByDay.Security.Business.Session": "[1.0.0, )",
@@ -605,7 +605,7 @@
         "type": "Project",
         "dependencies": {
           "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
-          "DayByDay.Knowledge.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Memory.Common.Persistence": "[1.0.0, )",
           "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
           "DayByDay.Sms.Common.Persistence": "[1.0.0, )",

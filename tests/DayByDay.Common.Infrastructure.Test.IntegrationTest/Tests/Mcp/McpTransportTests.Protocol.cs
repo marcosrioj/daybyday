@@ -69,9 +69,9 @@ public sealed partial class McpTransportTests
         );
 
     [Theory]
-    [InlineData(null, "", "planning:read planning:write knowledge:read knowledge:write activity:write", true)]
-    [InlineData(true, "Speak French.", "planning:read planning:write knowledge:read knowledge:write", true)]
-    [InlineData(true, "", "knowledge:read knowledge:write", false)]
+    [InlineData(null, "", "planning:read planning:write memory:read memory:write activity:write", true)]
+    [InlineData(true, "Speak French.", "planning:read planning:write memory:read memory:write", true)]
+    [InlineData(true, "", "memory:read memory:write", false)]
     [InlineData(true, "", "mail:read mail:send", true)]
     [InlineData(false, "Speak French.", "planning:read", false)]
     [InlineData(null, "Speak French.", "activity:read", true)]
@@ -109,15 +109,14 @@ public sealed partial class McpTransportTests
 
     // What a client shows about this server, before any tool is used.
     [Fact]
-    public async Task TheServerNamesItselfAndSaysThatItEncryptsTheAnswers()
+    public async Task TheServerNamesItselfAndSaysWhatTheMemoryIsAndThatItEncryptsTheAnswers()
     {
-        Configure("knowledge:read");
+        Configure("memory:read");
         var about = (await Initialize()).GetProperty("serverInfo");
         Assert.Equal("DayByDay", about.GetProperty("name").GetString());
-        Assert.Contains(
-            "encrypts questions and answers with a key for each user",
-            about.GetProperty("description").GetString()
-        );
+        var description = about.GetProperty("description").GetString();
+        Assert.Contains("The memory is their questions and answers, grouped by tags.", description);
+        Assert.Contains("encrypts questions and answers with a key for each user", description);
     }
 
     [Fact]

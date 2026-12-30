@@ -1,11 +1,11 @@
 using System.Data.Common;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Knowledge.Business.Question.Abstractions;
-using DayByDay.Knowledge.Business.Question.Extensions;
-using DayByDay.Knowledge.Common.Persistence.DbContext;
-using DayByDay.Knowledge.Common.Persistence.Entities;
-using DayByDay.Knowledge.Common.Persistence.Retention;
+using DayByDay.Memory.Business.Question.Abstractions;
+using DayByDay.Memory.Business.Question.Extensions;
+using DayByDay.Memory.Common.Persistence.DbContext;
+using DayByDay.Memory.Common.Persistence.Entities;
+using DayByDay.Memory.Common.Persistence.Retention;
 using DayByDay.Security.Common.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -61,21 +61,21 @@ public sealed class QuestionHistoryRetentionTests(PlanningDatabase database) : I
 
     private async Task<int> Steps(Guid who, Guid question)
     {
-        await using var db = PlanningDatabase.KnowledgeContext(database.Source!);
+        await using var db = PlanningDatabase.MemoryContext(database.Source!);
         db.UserScope = who;
         return await db.QuestionVersions.CountAsync(row => row.QuestionId == question);
     }
 
     private async Task<int> Stored(Guid operation)
     {
-        await using var db = PlanningDatabase.KnowledgeContext(database.Source!);
+        await using var db = PlanningDatabase.MemoryContext(database.Source!);
         return await db.QuestionVersions.IgnoreQueryFilters().CountAsync(row => row.OperationId == operation);
     }
 
     // A step written directly, so that its age, owner and operation are the ones the test needs.
     private async Task Step(Guid who, Guid operation, DateTimeOffset created)
     {
-        await using var db = PlanningDatabase.KnowledgeContext(database.Source!);
+        await using var db = PlanningDatabase.MemoryContext(database.Source!);
         db.UserScope = who;
         db.QuestionVersions.Add(
             new QuestionVersionEntry
@@ -197,7 +197,7 @@ public sealed class QuestionHistoryRetentionTests(PlanningDatabase database) : I
             InterceptionResult<int> result,
             CancellationToken cancellationToken = default
         ) =>
-            Fail && command.CommandText.StartsWith("DELETE FROM knowledge.question_versions")
+            Fail && command.CommandText.StartsWith("DELETE FROM memory.question_versions")
                 ? throw new InvalidOperationException("The question was: where is the secret key?")
                 : ValueTask.FromResult(result);
     }
@@ -227,8 +227,8 @@ public sealed class QuestionHistoryRetentionTests(PlanningDatabase database) : I
         var log = new Capture();
         var retention = new QuestionHistoryRetention(clock, log);
         var failing = new FailingDelete();
-        var options = new DbContextOptionsBuilder<KnowledgeDbContext>()
-            .UseNpgsql(database.Source!, KnowledgeDbContext.ConfigurePostgres)
+        var options = new DbContextOptionsBuilder<MemoryDbContext>()
+            .UseNpgsql(database.Source!, MemoryDbContext.ConfigurePostgres)
             .AddInterceptors(retention, failing)
             .Options;
         var operation = Guid.NewGuid();
@@ -236,7 +236,7 @@ public sealed class QuestionHistoryRetentionTests(PlanningDatabase database) : I
 
         async Task Save()
         {
-            await using var db = new KnowledgeDbContext(options) { UserScope = user };
+            await using var db = new MemoryDbContext(options) { UserScope = user };
             db.Questions.Add(
                 new QuestionEntry
                 {

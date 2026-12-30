@@ -29,8 +29,8 @@ public sealed class McpAccessTests
             McpScopes.PlanningWrite,
             McpScopes.ActivityRead,
             McpScopes.ActivityWrite,
-            McpScopes.KnowledgeRead,
-            McpScopes.KnowledgeWrite,
+            McpScopes.MemoryRead,
+            McpScopes.MemoryWrite,
             McpScopes.MailRead,
             McpScopes.MailSend,
             McpScopes.MailWrite,
@@ -41,8 +41,8 @@ public sealed class McpAccessTests
         Assert.True(McpScopes.IsValid(scopes));
         Assert.True(McpScopes.IsValid([McpScopes.MailRead]));
         Assert.False(McpScopes.IsValid([.. scopes, McpScopes.MailRead]));
-        Assert.False(McpScopes.IsValid([McpScopes.KnowledgeRead, McpScopes.KnowledgeRead]));
-        Assert.False(McpScopes.IsValid(["knowledge:admin"]));
+        Assert.False(McpScopes.IsValid([McpScopes.MemoryRead, McpScopes.MemoryRead]));
+        Assert.False(McpScopes.IsValid(["memory:admin"]));
         Assert.False(McpScopes.IsValid(["planning:read", "automation:write"]));
         Assert.False(McpScopes.IsValid(["mail:admin"]));
         Assert.False(McpScopes.IsValid(["sms:admin"]));

@@ -1,10 +1,10 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Knowledge.Business.Question.Commands.CreateQuestion;
-using DayByDay.Knowledge.Business.Question.Commands.CreateQuestions;
-using DayByDay.Knowledge.Business.Question.Commands.UpdateQuestion;
-using DayByDay.Knowledge.Business.Question.Commands.UpdateQuestions;
-using DayByDay.Knowledge.Business.Question.Persistence;
-using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Memory.Business.Question.Commands.CreateQuestion;
+using DayByDay.Memory.Business.Question.Commands.CreateQuestions;
+using DayByDay.Memory.Business.Question.Commands.UpdateQuestion;
+using DayByDay.Memory.Business.Question.Commands.UpdateQuestions;
+using DayByDay.Memory.Business.Question.Persistence;
+using DayByDay.Models.Memory.Dtos.Question;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 using Xunit;

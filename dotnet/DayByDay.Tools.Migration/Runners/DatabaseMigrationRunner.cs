@@ -1,8 +1,9 @@
 using DayByDay.Common.EntityFramework.Core.DbContext;
-using DayByDay.Knowledge.Common.Persistence.DbContext;
+using DayByDay.Memory.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.DbContext;
 using DayByDay.Sms.Common.Persistence.DbContext;
+using DayByDay.Tools.Migration.Migrations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
@@ -15,9 +16,10 @@ public static class DatabaseMigrationRunner
     {
         await using var connection = await db.OpenConnectionAsync(ct);
         await using var security = ModuleDbContext.Create<SecurityDbContext>(connection);
-        await using var knowledge = ModuleDbContext.Create<KnowledgeDbContext>(connection);
+        await using var memory = ModuleDbContext.Create<MemoryDbContext>(connection);
         await using var planning = ModuleDbContext.Create<PlanningDbContext>(connection);
         await using var sms = ModuleDbContext.Create<SmsDbContext>(connection);
+        await using var former = ModuleDbContext.Create<FormerMemoryDbContext>(connection);
         await using var catalog = new SchemaCatalogDbContext(
             new DbContextOptionsBuilder<SchemaCatalogDbContext>().UseNpgsql(connection).Options
         );
@@ -25,17 +27,24 @@ public static class DatabaseMigrationRunner
         // Serialize concurrent deployments before inspecting schema history.
         await using var transaction = await security.Database.BeginTransactionAsync(ct);
         await security.AcquireLock(7443001, ct);
-        await knowledge.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
+        await memory.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
         await planning.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
         await sms.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
+        await former.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
         await catalog.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
 
         // The first modules are installed together, so a database with only some of them is not one of ours to change. A
         // later module is added to a database that has all of those before it.
-        ModuleDbContext[] first = [security, knowledge, planning];
+        ModuleDbContext[] first = [security, memory, planning];
         ModuleDbContext[] modules = [.. first, sms];
-        var installed = await catalog.Inspect([.. modules.Select(context => context.Schema)], ct);
-        if (installed.Count > 0 && !first.All(context => installed.Contains(context.Schema)))
+        var installed = await catalog.Inspect(
+            [.. modules.Select(context => context.Schema), former.Schema],
+            ct
+        );
+        var renamed = installed.Contains(former.Schema) && !installed.Contains(memory.Schema);
+        // Where a module is before its migrations run.
+        ModuleDbContext Current(ModuleDbContext context) => renamed && context == memory ? former : context;
+        if (installed.Count > 0 && !first.All(context => installed.Contains(Current(context).Schema)))
         {
             throw new InvalidOperationException(
                 "Incomplete database. Check the installation before migrating."
@@ -52,14 +61,19 @@ public static class DatabaseMigrationRunner
             }
 
             var known = context.Database.GetMigrations().ToArray();
-            if (installed.Contains(context.Schema))
+            var current = Current(context);
+            if (installed.Contains(current.Schema))
             {
-                await VerifyVersion(context, ct);
-                var applied = await History(context, ct);
+                await VerifyVersion(current, ct);
+                var applied = await History(current, ct);
                 if (applied.Length == 0 || !applied.SequenceEqual(known.Take(applied.Length)))
                 {
                     // Also a database of an earlier product version, which is not upgraded.
-                    throw new InvalidOperationException($"Unsupported {context.Schema} migration history.");
+                    throw new InvalidOperationException($"Unsupported {current.Schema} migration history.");
+                }
+                if (current == former)
+                {
+                    await former.MoveHistory(memory, ct);
                 }
             }
 
@@ -71,6 +85,10 @@ public static class DatabaseMigrationRunner
             }
         }
 
+        if (renamed)
+        {
+            await FormerMemoryDbContext.RenamePermissions(security, ct);
+        }
         await transaction.CommitAsync(ct);
         Console.WriteLine("Database migrations complete.");
     }

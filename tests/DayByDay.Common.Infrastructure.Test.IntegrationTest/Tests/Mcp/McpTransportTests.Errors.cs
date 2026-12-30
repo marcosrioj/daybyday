@@ -39,12 +39,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task ToolFailuresCarryAStableCodeAMessageAndOptionalDetails()
     {
-        Configure(
-            McpScopes.PlanningWrite,
-            McpScopes.MailSend,
-            McpScopes.KnowledgeWrite,
-            McpScopes.PlanningRead
-        );
+        Configure(McpScopes.PlanningWrite, McpScopes.MailSend, McpScopes.MemoryWrite, McpScopes.PlanningRead);
         var update = new
         {
             id = "t",

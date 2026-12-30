@@ -139,7 +139,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task OnlyTodayContextAsksAndOnlyWithValidArguments()
     {
-        Configure(McpScopes.PlanningRead, McpScopes.KnowledgeRead);
+        Configure(McpScopes.PlanningRead, McpScopes.MemoryRead);
         oauth.Question = Due;
         foreach (var name in new[] { "tasks_list", "questions_list" })
         {
@@ -186,7 +186,7 @@ public sealed partial class McpTransportTests
     public async Task TodayContextSaysHowTheAnswersAreKept(bool encrypted, string text)
     {
         encryption.Encrypted = encrypted;
-        Configure(McpScopes.KnowledgeRead);
+        Configure(McpScopes.MemoryRead);
         Assert.Contains(text, Assistant(await Today(null)).GetProperty("encryption").GetString());
     }
 
@@ -208,8 +208,8 @@ public sealed partial class McpTransportTests
         Configure(
             McpScopes.PlanningRead,
             McpScopes.PlanningWrite,
-            McpScopes.KnowledgeRead,
-            McpScopes.KnowledgeWrite
+            McpScopes.MemoryRead,
+            McpScopes.MemoryWrite
         );
         var refused = await CreateTask();
         Assert.True(refused.GetProperty("isError").GetBoolean());
@@ -251,8 +251,8 @@ public sealed partial class McpTransportTests
     }
 
     [Theory]
-    [InlineData(null, "planning:read planning:write knowledge:read")]
-    [InlineData(false, "planning:read planning:write knowledge:read")]
+    [InlineData(null, "planning:read planning:write memory:read")]
+    [InlineData(false, "planning:read planning:write memory:read")]
     [InlineData(true, "planning:read planning:write")]
     [InlineData(true, "planning:write")]
     public async Task OtherConnectionsWriteAsBefore(bool? confirmed, string permissions)

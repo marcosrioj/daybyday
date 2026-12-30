@@ -437,8 +437,7 @@ public sealed class SmsRecoveryTests(PlanningDatabase database)
     {
         await using var planning = PlanningDatabase.Context(owner);
         await planning.Database.MigrateAsync();
-        await using var knowledge = PlanningDatabase.KnowledgeContext(owner);
-        await knowledge.Database.MigrateAsync();
+        await PlanningDatabase.MigrateFormerMemory(owner);
         await using var security = PlanningDatabase.SecurityContext(owner);
         await security.Database.MigrateAsync();
     }

@@ -22,7 +22,7 @@ public sealed class EncryptionHostTests(PlanningDatabase database)
 
     private static async Task<(string Question, string? Answer)> Stored(BrowserHost host)
     {
-        await using var db = PlanningDatabase.KnowledgeContext(host.Rows);
+        await using var db = PlanningDatabase.MemoryContext(host.Rows);
         var row = await db.Questions.IgnoreQueryFilters().AsNoTracking().SingleAsync();
         return (row.Question, row.Answer);
     }

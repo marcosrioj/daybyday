@@ -589,7 +589,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
             McpScopes.SmsWrite,
             McpScopes.SmsSend,
             McpScopes.PlanningRead,
-            McpScopes.KnowledgeRead,
+            McpScopes.MemoryRead,
             McpScopes.ActivityRead
         );
         var cursor = (await Tool(host, id, assistant, "changes_since", new { }))

@@ -70,4 +70,21 @@ public sealed partial class McpTransportTests
             }
         }
     }
+
+    // A client can hide the instructions but not the tools, so the tools of the questions name the memory themselves.
+    [Fact]
+    public async Task TheQuestionToolsSayThatTheyAreTheMemory()
+    {
+        var tools = (await AllTools()).ToDictionary(
+            tool => tool.GetProperty("name").GetString()!,
+            tool => tool.GetProperty("description").GetString()!
+        );
+        var memory = tools.Where(tool => tool.Key.StartsWith("question", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(8, memory.Length);
+        Assert.All(memory, tool => Assert.Contains("memory", tool.Value));
+        Assert.Contains(
+            "The memory is their saved questions and answers, grouped by tags.",
+            tools["questions_list"]
+        );
+    }
 }

@@ -100,7 +100,7 @@ public static class McpServerExtensions
             Title = "DayByDay",
             Version = typeof(McpServerExtensions).Assembly.GetName().Version!.ToString(),
             Description =
-                "The memory, knowledge base and planner that a person shares with their assistants. It encrypts questions and answers with a key for each user.",
+                "The memory and planner that a person shares with their assistants. The memory is their questions and answers, grouped by tags. DayByDay encrypts questions and answers with a key for each user.",
         };
 
     // Each connection gets the text for its user, its answer and its permissions. The SDK runs this for every request, and

@@ -1,14 +1,14 @@
 \set ON_ERROR_STOP on
 BEGIN;
 SELECT pg_catalog.pg_advisory_xact_lock(7443001);
-GRANT USAGE ON SCHEMA security, knowledge, planning, sms TO dayapp;
+GRANT USAGE ON SCHEMA security, memory, planning, sms TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (question, answer, digest, version, updated_utc, source, agent)
-    ON knowledge.questions TO dayapp;
-GRANT SELECT, INSERT, DELETE ON knowledge.tags, knowledge.question_tags TO dayapp;
-GRANT UPDATE (name) ON knowledge.tags TO dayapp;
+    ON memory.questions TO dayapp;
+GRANT SELECT, INSERT, DELETE ON memory.tags, memory.question_tags TO dayapp;
+GRANT UPDATE (name) ON memory.tags TO dayapp;
 -- Question history is append-only, except that an undo marks the step it reversed and a new key of the user encrypts its
 -- text again. The same is true of the detail of an activity entry.
-GRANT SELECT, INSERT, DELETE, UPDATE (undone_utc, before_json, after_json) ON knowledge.question_versions TO dayapp;
+GRANT SELECT, INSERT, DELETE, UPDATE (undone_utc, before_json, after_json) ON memory.question_versions TO dayapp;
 GRANT SELECT, INSERT, UPDATE (status, outcome, finished_utc, target, interaction_id, detail, changes_json)
     ON security.activity TO dayapp;
 -- A confirmed Settings restore replaces local records in one transaction.

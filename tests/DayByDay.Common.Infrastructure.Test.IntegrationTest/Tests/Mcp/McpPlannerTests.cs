@@ -9,7 +9,7 @@ using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Knowledge.Business.Question.Extensions;
+using DayByDay.Memory.Business.Question.Extensions;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.TaskItem.Extensions;
@@ -478,7 +478,7 @@ public sealed class McpPlannerTests : IAsyncLifetime
     [PlanningFact]
     public async Task AQuestionAndItsHistoryNameTheAssistantThatWroteThem()
     {
-        Configure(McpScopes.KnowledgeWrite, McpScopes.KnowledgeRead, McpScopes.PlanningRead);
+        Configure(McpScopes.MemoryWrite, McpScopes.MemoryRead, McpScopes.PlanningRead);
         await Tool(
             "question_create",
             new
@@ -555,7 +555,7 @@ public sealed class McpPlannerTests : IAsyncLifetime
     }
 
     [PlanningFact]
-    public async Task AttachmentsRoundTripAndQuestionsNeedTheKnowledgeScope()
+    public async Task AttachmentsRoundTripAndQuestionsNeedTheMemoryScope()
     {
         Configure(McpScopes.PlanningWrite, McpScopes.PlanningRead);
         var id = await NewTask();
@@ -606,7 +606,7 @@ public sealed class McpPlannerTests : IAsyncLifetime
         );
         Assert.True(question.GetProperty("isError").GetBoolean());
         Assert.Contains("FORBIDDEN", question.ToString());
-        Assert.Contains("knowledge:write", question.ToString());
+        Assert.Contains("memory:write", question.ToString());
 
         Data(await Tool("attachment_delete", new { id = fileId, detail = Detail }));
         Assert.Empty(
@@ -685,8 +685,8 @@ public sealed class McpPlannerTests : IAsyncLifetime
         Configure(
             McpScopes.PlanningRead,
             McpScopes.PlanningWrite,
-            McpScopes.KnowledgeRead,
-            McpScopes.KnowledgeWrite
+            McpScopes.MemoryRead,
+            McpScopes.MemoryWrite
         );
         async Task Refused(string tool, object arguments, string field, string rule)
         {
@@ -1145,8 +1145,8 @@ public sealed class McpPlannerTests : IAsyncLifetime
     public async Task AQuestionPatchKeepsAbsentFieldsAndItsHistoryUndoesOverMcp()
     {
         Configure(
-            McpScopes.KnowledgeRead,
-            McpScopes.KnowledgeWrite,
+            McpScopes.MemoryRead,
+            McpScopes.MemoryWrite,
             McpScopes.PlanningRead,
             McpScopes.PlanningWrite
         );
@@ -1202,7 +1202,7 @@ public sealed class McpPlannerTests : IAsyncLifetime
     }
 
     [PlanningFact]
-    public async Task QuestionHistoryNeedsTheKnowledgeScope()
+    public async Task QuestionHistoryNeedsTheMemoryScope()
     {
         Configure(McpScopes.PlanningRead);
         var denied = await Tool(

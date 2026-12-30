@@ -254,7 +254,7 @@ for path in (address, "/api/mcp"):
     request(path, 401, rpc, machine=True)
 metadata = request("/.well-known/oauth-protected-resource" + address, machine=True)
 assert metadata["resource"] == access["address"]
-assistant("planning:read", "activity:read", "activity:write", "knowledge:read", "knowledge:write")
+assistant("planning:read", "activity:read", "activity:write", "memory:read", "memory:write")
 bearer = {"Authorization": "Bearer " + token}
 request(address, 200, rpc, **bearer)
 request(other, 401, rpc, **bearer)
@@ -291,9 +291,7 @@ assert page["total"] == len(items) and not page["hasMore"]
 check_questions(request, invoke, local)
 check_backups(request, local, bearer, endpoint, root)
 disconnect()
-assistant(
-    "planning:read", "planning:write", "knowledge:read", "knowledge:write", central_memory=True
-)
+assistant("planning:read", "planning:write", "memory:read", "memory:write", central_memory=True)
 check_memory(request, address, token, invoke, local)
 disconnect()
 # Attempts with no mail account and unknown records give the disposable host real targets.

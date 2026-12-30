@@ -4,11 +4,11 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Knowledge.Business.Question.Abstractions;
-using DayByDay.Knowledge.Business.Question.Extensions;
-using DayByDay.Knowledge.Common.Persistence.Encryption;
-using DayByDay.Knowledge.Common.Persistence.Entities;
-using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Memory.Business.Question.Abstractions;
+using DayByDay.Memory.Business.Question.Extensions;
+using DayByDay.Memory.Common.Persistence.Encryption;
+using DayByDay.Memory.Common.Persistence.Entities;
+using DayByDay.Models.Memory.Dtos.Question;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -349,7 +349,7 @@ public sealed class ScaleMeasurementTests(PlanningDatabase database, ITestOutput
         var random = new Random(7);
         var now = DateTimeOffset.UtcNow;
         var tagCount = 2_000;
-        await using var db = PlanningDatabase.KnowledgeContext(source);
+        await using var db = PlanningDatabase.MemoryContext(source);
         db.ChangeTracker.AutoDetectChangesEnabled = false;
         var tags = Enumerable
             .Range(0, tagCount)

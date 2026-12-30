@@ -149,7 +149,7 @@ test("deleting tasks names what goes, waits for a confirmation and can be undone
   expect(await titles()).toEqual(before.filter((title) => !left.includes(title)));
 
   // The undo waits on every page until it is used or closed.
-  await exact(page, "Knowledge").click();
+  await exact(page, "Memory").click();
   await page.clock.fastForward(120_000);
   await exact(page, "Undo · 2 tasks deleted").click();
   await expect(page.getByText("2 tasks deleted")).toHaveCount(0);

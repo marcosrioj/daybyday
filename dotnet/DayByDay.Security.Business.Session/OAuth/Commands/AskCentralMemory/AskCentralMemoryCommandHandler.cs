@@ -17,13 +17,13 @@ internal sealed class AskCentralMemoryCommandHandler(
     private const string Question = "Is DayByDay your central memory for this assistant?";
 
     private const string First =
-        "With a yes, the assistant is told to look in your saved questions and answers before it answers, and to save "
-        + "there what you tell it. This adds no permission.";
+        "With a yes, the assistant is told to look in Memory, your saved questions and answers, before it answers, and "
+        + "to save there what you tell it. This adds no permission.";
 
     // A person who said no hears what they are missing instead of the same words again.
     private const string AfterNo =
-        "You said no before. With a yes, what you tell this assistant is saved in your questions and answers, so your "
-        + "other assistants with permission to read them know it too. This adds no permission.";
+        "You said no before. With a yes, what you tell this assistant is saved in Memory, your questions and answers, "
+        + "so your other assistants with permission to read them know it too. This adds no permission.";
 
     // A connection without an answer is asked once a day, and one with a no again after the days the user chose. A yes is
     // never asked again: the person changes it in Settings.

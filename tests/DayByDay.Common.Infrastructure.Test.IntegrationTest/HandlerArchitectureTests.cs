@@ -140,7 +140,7 @@ public sealed partial class HandlerArchitectureTests
         ["Removes everything of one user, one class for each module"] =
         [
             "BackupEraser",
-            "KnowledgeEraser",
+            "MemoryEraser",
             "PlanningEraser",
             "PlanningRows",
             "SmsRows",

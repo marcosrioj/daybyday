@@ -4,7 +4,7 @@ import { RouteLink } from "../../shared/ui/route-link";
 import { RowCheck } from "../../shared/ui/selection";
 import { UpdatedTag } from "../../shared/ui/updated-tag";
 import { questionUpdated } from "../../shared/lib/recent";
-import { KnowledgeActions } from "./knowledge-actions";
+import { MemoryActions } from "./memory-actions";
 import { Revision } from "./revision";
 
 type Selection = { selected: string; select: (tag: string) => void };
@@ -96,7 +96,7 @@ export function QuestionRows({ items, selection, selected, select, typing, fetch
               <QuestionTags tags={item.tags} selected={selected} select={select} />
             </div>
             <Revision item={item} />
-            <KnowledgeActions item={item} fetching={fetching || typing} />
+            <MemoryActions item={item} fetching={fetching || typing} />
           </li>
         );
       })}

@@ -90,7 +90,7 @@ test("Today marks recently edited tasks and questions but not new ones", async (
   await expect(updated(week.getByRole("link", { name: /Book the studio/ }))).toHaveCount(0);
   await expect(updated(week.getByRole("link", { name: /Water the plants/ }))).toHaveCount(0);
 
-  const board = page.getByRole("region", { name: "Knowledge this week" });
+  const board = page.getByRole("region", { name: "Memory this week" });
   await expect(board.getByRole("heading", { name: /Updated this week/ })).toContainText("3");
   await expect(updated(board.locator("li", { hasText: "Edited half an hour ago" }))).toHaveText(
     "Updated",
@@ -101,9 +101,7 @@ test("Today marks recently edited tasks and questions but not new ones", async (
   await expect(updated(board.locator("li", { hasText: "Edited yesterday" }))).toHaveCount(0);
 });
 
-test("Knowledge marks a question edited in the last 2 hours but not a new one", async ({
-  page,
-}) => {
+test("Memory marks a question edited in the last 2 hours but not a new one", async ({ page }) => {
   await page.goto("/#/questions");
   const list = page.getByRole("list", { name: "Questions and answers" });
   const row = (title: string) => list.getByRole("listitem").filter({ hasText: title });

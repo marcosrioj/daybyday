@@ -6,8 +6,11 @@ public static class McpScopes
     public const string ActivityWrite = "activity:write";
     public const string PlanningRead = "planning:read";
     public const string PlanningWrite = "planning:write";
-    public const string KnowledgeRead = "knowledge:read";
-    public const string KnowledgeWrite = "knowledge:write";
+
+    // The memory: questions, answers and tags.
+    public const string MemoryRead = "memory:read";
+    public const string MemoryWrite = "memory:write";
+
     public const string MailRead = "mail:read";
     public const string MailSend = "mail:send";
     public const string MailWrite = "mail:write";
@@ -23,8 +26,8 @@ public static class McpScopes
                     or ActivityWrite
                     or PlanningRead
                     or PlanningWrite
-                    or KnowledgeRead
-                    or KnowledgeWrite
+                    or MemoryRead
+                    or MemoryWrite
                     or MailRead
                     or MailSend
                     or MailWrite

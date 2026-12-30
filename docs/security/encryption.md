@@ -68,7 +68,7 @@ The design follows the [OWASP guidance](https://cheatsheetseries.owasp.org/cheat
 
 ## Protect another text
 
-1. Read and write the column only through a cipher of its module, like [QuestionCipher](../../dotnet/DayByDay.Knowledge.Common.Persistence/Encryption/QuestionCipher.cs) or [ActivityCipher](../../dotnet/DayByDay.Security.Common.Persistence/Activity/ActivityCipher.cs), with the key from [IUserKeys](../../dotnet/DayByDay.Security.Common.Domain/IUserKeys.cs). Never filter or sort by it in SQL.
+1. Read and write the column only through a cipher of its module, like [QuestionCipher](../../dotnet/DayByDay.Memory.Common.Persistence/Encryption/QuestionCipher.cs) or [ActivityCipher](../../dotnet/DayByDay.Security.Common.Persistence/Activity/ActivityCipher.cs), with the key from [IUserKeys](../../dotnet/DayByDay.Security.Common.Domain/IUserKeys.cs). Never filter or sort by it in SQL.
 2. Add it to the [IUserDataSealer](../../dotnet/DayByDay.Security.Common.Domain/IUserDataSealer.cs) of the module, which every new key runs, and let `dayapp` update the column in [permissions.sql](../../devops/local/docker/permissions.sql).
 3. Open it when a backup is made and encrypt it when one is restored.
 4. Change what people are told: **Settings → Encryption**, the [privacy statement](privacy.md) and the table above.

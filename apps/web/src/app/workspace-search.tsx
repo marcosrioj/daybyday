@@ -20,7 +20,7 @@ export default function WorkspaceSearch({ planning, go, close, showQuestions }: 
   const [query, setQuery] = useState("");
   const completion = questionSearch(query);
   const { session } = useSession();
-  // A page also answers to its address, so "questions" finds Knowledge.
+  // A page also answers to its address, so "questions" finds Memory.
   const messages = smsOn(useSms().data);
   const destinations = visiblePages(session.role === "admin", messages).filter((page) =>
     [page, screens[page].title.toLowerCase()].some((name) =>

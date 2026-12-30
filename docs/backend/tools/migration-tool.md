@@ -2,18 +2,18 @@
 
 One PostgreSQL database holds four schemas. Each has its own EF Core context and history. The application never changes a schema when it starts.
 
-| Module    | Context                                                                                                     | Migrations                                                                    |
-| --------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Security  | [SecurityDbContext](../../../dotnet/DayByDay.Security.Common.Persistence/DbContext/SecurityDbContext.cs)    | [Security](../../../dotnet/DayByDay.Security.Common.Persistence/Migrations)   |
-| Knowledge | [KnowledgeDbContext](../../../dotnet/DayByDay.Knowledge.Common.Persistence/DbContext/KnowledgeDbContext.cs) | [Knowledge](../../../dotnet/DayByDay.Knowledge.Common.Persistence/Migrations) |
-| Planning  | [PlanningDbContext](../../../dotnet/DayByDay.Planning.Common.Persistence/DbContext/PlanningDbContext.cs)    | [Planning](../../../dotnet/DayByDay.Planning.Common.Persistence/Migrations)   |
-| Sms       | [SmsDbContext](../../../dotnet/DayByDay.Sms.Common.Persistence/DbContext/SmsDbContext.cs)                   | [Sms](../../../dotnet/DayByDay.Sms.Common.Persistence/Migrations)             |
+| Module   | Context                                                                                                  | Migrations                                                                  |
+| -------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Security | [SecurityDbContext](../../../dotnet/DayByDay.Security.Common.Persistence/DbContext/SecurityDbContext.cs) | [Security](../../../dotnet/DayByDay.Security.Common.Persistence/Migrations) |
+| Memory   | [MemoryDbContext](../../../dotnet/DayByDay.Memory.Common.Persistence/DbContext/MemoryDbContext.cs)       | [Memory](../../../dotnet/DayByDay.Memory.Common.Persistence/Migrations)     |
+| Planning | [PlanningDbContext](../../../dotnet/DayByDay.Planning.Common.Persistence/DbContext/PlanningDbContext.cs) | [Planning](../../../dotnet/DayByDay.Planning.Common.Persistence/Migrations) |
+| Sms      | [SmsDbContext](../../../dotnet/DayByDay.Sms.Common.Persistence/DbContext/SmsDbContext.cs)                | [Sms](../../../dotnet/DayByDay.Sms.Common.Persistence/Migrations)           |
 
 Each history starts with one `Initial` migration. Databases from before it are not supported.
 
 ## Use the EF tool
 
-Restore once with `dotnet tool restore` and `dotnet restore DayByDay.slnx --locked-mode`. The design commands need no database. `Module` is `Security` (the default), `Knowledge`, `Planning` or `Sms`.
+Restore once with `dotnet tool restore` and `dotnet restore DayByDay.slnx --locked-mode`. The design commands need no database. `Module` is `Security` (the default), `Memory`, `Planning` or `Sms`.
 
 | Command                               | Result                                                |
 | ------------------------------------- | ----------------------------------------------------- |
@@ -34,3 +34,5 @@ Restore once with `dotnet tool restore` and `dotnet restore DayByDay.slnx --lock
 ## How it runs
 
 `./daybyday up` runs the `migrate` service with the `migrator` role and then the `permissions` service. The [runner](../../../dotnet/DayByDay.Tools.Migration/Runners/DatabaseMigrationRunner.cs) applies all four histories in one transaction under an advisory lock, and stops on an unknown or partial history. The app then signs in as `dayapp`, which cannot change a schema.
+
+Until December 30, 2026 the memory module and its schema were called Knowledge. Its first migrations still create that schema, and `MemorySchema` moves the tables and drops it. In a database from before then, also a restored export, the runner moves the history of the migrations too and gives the connected assistants the new names of their permissions. [FormerMemoryDbContext](../../../dotnet/DayByDay.Tools.Migration/Migrations/FormerMemoryDbContext.cs) does this, and nothing else needs it.

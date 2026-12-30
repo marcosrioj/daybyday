@@ -4,7 +4,7 @@ import { useWrite } from "../../providers/session";
 import { EditPage } from "../../shared/layout/edit-page";
 import { Dialog } from "../../shared/ui/controls";
 import { Field, FormSection } from "../../shared/ui/form-fields";
-import { EditActions, questionCount } from "./knowledge-actions";
+import { EditActions, questionCount } from "./memory-actions";
 import { parseTags, tagName } from "./filters";
 import { FormattedText } from "../../shared/ui/formatted-text";
 import type { Question, TagDetails } from "../../shared/types/contracts";

@@ -22,8 +22,8 @@ test("desktop navigation opens settings directly and search preserves the page t
   await button("Collapse sidebar").click();
   await page.reload();
   await expect(button("Expand sidebar")).toBeVisible();
-  await button("Knowledge").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Knowledge");
+  await button("Memory").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Memory");
   await expect(trail).toContainText("Modules");
   await button("About Page").focus();
   await expect(page.getByRole("tooltip")).toContainText("questions and answers");

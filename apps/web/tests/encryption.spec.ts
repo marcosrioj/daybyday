@@ -48,7 +48,7 @@ test("an account from before encryption is told where its questions are and crea
   await backupFixture(context, 1);
   for (const [path, heading] of [
     ["today", "Today"],
-    ["questions", "Knowledge"],
+    ["questions", "Memory"],
     ["activity", "Activity"],
     ["settings/mcp", "Settings"],
     ["settings/backups", "Settings"],
@@ -100,7 +100,7 @@ test("an account from before encryption is told where its questions are and crea
 
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("button", { name: "Knowledge" })
+    .getByRole("button", { name: "Memory" })
     .click();
   await expect(page.getByRole("link", { name: "Encrypted", exact: true })).toBeVisible();
   await expect(alert(page)).toHaveCount(0);

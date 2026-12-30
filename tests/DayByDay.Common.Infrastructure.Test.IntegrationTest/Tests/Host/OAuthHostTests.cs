@@ -613,7 +613,7 @@ public sealed partial class OAuthHostTests(PlanningDatabase database) : IAsyncLi
     [PlanningFact]
     public async Task AnAccessTokenOpensNoRouteOfTheBrowser()
     {
-        var token = await AccessTokenFor(Guid.NewGuid(), McpScopes.KnowledgeRead, McpScopes.ActivityRead);
+        var token = await AccessTokenFor(Guid.NewGuid(), McpScopes.MemoryRead, McpScopes.ActivityRead);
         using var questions = await Send(Local, "/api/questions", bearer: token);
         Assert.Equal(HttpStatusCode.Unauthorized, questions.StatusCode);
         // An assistant cannot save the rules that it follows, or answer for the user outside the form.

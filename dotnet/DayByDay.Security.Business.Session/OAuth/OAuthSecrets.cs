@@ -45,7 +45,7 @@ internal static class OAuthSecrets
     public static readonly string[] ReadScopes =
     [
         McpScopes.PlanningRead,
-        McpScopes.KnowledgeRead,
+        McpScopes.MemoryRead,
         McpScopes.MailRead,
         McpScopes.ActivityRead,
     ];
@@ -56,8 +56,8 @@ internal static class OAuthSecrets
         McpScopes.ActivityWrite,
         McpScopes.PlanningRead,
         McpScopes.PlanningWrite,
-        McpScopes.KnowledgeRead,
-        McpScopes.KnowledgeWrite,
+        McpScopes.MemoryRead,
+        McpScopes.MemoryWrite,
         McpScopes.MailRead,
         McpScopes.MailSend,
         McpScopes.MailWrite,

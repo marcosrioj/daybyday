@@ -4,11 +4,11 @@ using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Knowledge.Business.Question.Abstractions;
-using DayByDay.Knowledge.Business.Question.Extensions;
-using DayByDay.Knowledge.Common.Persistence.DbContext;
-using DayByDay.Knowledge.Common.Persistence.Encryption;
 using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Memory.Business.Question.Abstractions;
+using DayByDay.Memory.Business.Question.Extensions;
+using DayByDay.Memory.Common.Persistence.DbContext;
+using DayByDay.Memory.Common.Persistence.Encryption;
 using DayByDay.Models.Mail.Dtos.Mail;
 using DayByDay.Models.Security.Dtos.McpAccess;
 using DayByDay.Operations.Business.Backup.Archive;
@@ -109,7 +109,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
 
     // The backup handlers of one user, as one request uses them.
     private sealed class Requests(
-        KnowledgeDbContext knowledge,
+        MemoryDbContext memory,
         BackupFiles files,
         MemoryObjectStore store,
         TimeProvider clock,
@@ -117,8 +117,8 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
     )
     {
         private readonly BackupGate gate = new(TimeSpan.FromSeconds(5));
-        private readonly BackupCapture capture = new(knowledge, store, clock);
-        private readonly TestUser user = new(knowledge.UserScope);
+        private readonly BackupCapture capture = new(memory, store, clock);
+        private readonly TestUser user = new(memory.UserScope);
 
         public Task<Guid> Create() =>
             new CreateBackupCommandHandler(
@@ -126,7 +126,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
                 files,
                 capture,
                 Configuration,
-                knowledge,
+                memory,
                 TestKeys.Encrypted,
                 user
             ).Handle(new(), default);
@@ -143,7 +143,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
                 files,
                 capture,
                 Configuration,
-                knowledge,
+                memory,
                 TestKeys.Encrypted,
                 store,
                 limits ?? new UserLimits(),
@@ -159,10 +159,10 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         UserLimits? limits = null
     )
     {
-        await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
-        knowledge.UserScope = who;
+        await using var memory = PlanningDatabase.MemoryContext(database.Source!);
+        memory.UserScope = who;
         var files = new BackupFiles(store, TestKeys.Files, who, TimeProvider.System);
-        return await action(new Requests(knowledge, files, store, TimeProvider.System, limits), files);
+        return await action(new Requests(memory, files, store, TimeProvider.System, limits), files);
     }
 
     private async Task Question(Guid who, string title)
@@ -209,20 +209,20 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
     private async Task<string> Fingerprint(Guid who)
     {
         UserKey? key = TestKeys.Of(who);
-        await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
-        knowledge.UserScope = who;
+        await using var memory = PlanningDatabase.MemoryContext(database.Source!);
+        memory.UserScope = who;
         await using var planning = PlanningDatabase.Context(database.Source!);
         var parts = new List<string>
         {
             string.Join(
                 ",",
-                (await knowledge.Questions.AsNoTracking().OrderBy(row => row.Id).ToListAsync()).Select(row =>
+                (await memory.Questions.AsNoTracking().OrderBy(row => row.Id).ToListAsync()).Select(row =>
                     row.Id + key.OpenQuestion(row.Id, row.Question) + key.OpenAnswer(row.Id, row.Answer)
                 )
             ),
             string.Join(
                 ",",
-                await knowledge.Tags.OrderBy(row => row.Id).Select(row => row.Id + row.Name).ToListAsync()
+                await memory.Tags.OrderBy(row => row.Id).Select(row => row.Id + row.Name).ToListAsync()
             ),
             string.Join(
                 ",",
@@ -270,7 +270,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
             Assert.NotEmpty(own);
             Assert.Equal(own.Order(), snapshot.Planning.Tasks.Select(row => row.Id).Order());
         }
-        await using (var reader = PlanningDatabase.KnowledgeContext(database.Source!))
+        await using (var reader = PlanningDatabase.MemoryContext(database.Source!))
         {
             reader.UserScope = kept;
             var keptQuestions = await reader.Questions.Select(row => row.Id).ToListAsync();
@@ -404,10 +404,10 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
         await Seed(user, "M", 2);
         await Seed(other, "O", 2);
         var clock = new TestClock(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
-        await using var knowledge = PlanningDatabase.KnowledgeContext(database.Source!);
-        knowledge.UserScope = user;
+        await using var memory = PlanningDatabase.MemoryContext(database.Source!);
+        memory.UserScope = user;
         var files = new BackupFiles(store, TestKeys.Files, user, clock, 3);
-        var db = new Requests(knowledge, files, store, clock);
+        var db = new Requests(memory, files, store, clock);
 
         var ids = new List<Guid>();
         for (var index = 0; index < 3; index++)
@@ -585,7 +585,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
     {
         var restored = Guid.NewGuid();
         var other = Guid.NewGuid();
-        await using var holder = PlanningDatabase.KnowledgeContext(database.Source!);
+        await using var holder = PlanningDatabase.MemoryContext(database.Source!);
         holder.UserScope = restored;
         await using var tx = await holder.Database.BeginTransactionAsync();
         await holder.AcquireLock(7443003, holder.UserScope, default);

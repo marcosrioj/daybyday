@@ -1,6 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Knowledge.Business.Question.BusinessRules;
-using DayByDay.Knowledge.Common.Persistence.Text;
+using DayByDay.Memory.Business.Question.BusinessRules;
+using DayByDay.Memory.Common.Persistence.Text;
 using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Question;

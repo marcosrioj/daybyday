@@ -33,17 +33,17 @@ The web app is a React and TypeScript application in [apps/web](../../apps/web),
 
 The [router](../../apps/web/src/shared/lib/route.ts) uses the address fragment, so Back, reload and bookmarks work.
 
-| Page      | Examples                                                                                                                                 |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Today     | `#/today`, `#/today/task/new`, `#/today/task/view/{listId}/{taskId}`                                                                     |
-| Calendar  | `#/calendar/week/2026-12-18`, `#/calendar/tasks/overdue`, `#/calendar/day/2026-12-18/view/{eventId}`                                     |
-| Knowledge | `#/questions/new`, `#/questions/view/{id}`, `#/questions/tag/view/{tagId}`                                                               |
-| Messages  | `#/messages`, `#/messages/view/{conversationId}` with `/link`, `/person` or `/block`, and `/sms` or `/sms/link` after a task or an event |
-| Activity  | `#/activity/view/{interactionId}`                                                                                                        |
-| Settings  | `#/settings/integrations`, `integrations/sms`, `mail`, `mcp`, `encryption`, `backups`, `privacy`, `preferences`                          |
-| Admin     | `#/admin/overview`, `variables`, `people`, `storage`, `openai`, `sms`                                                                    |
+| Page     | Examples                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Today    | `#/today`, `#/today/task/new`, `#/today/task/view/{listId}/{taskId}`                                                                     |
+| Calendar | `#/calendar/week/2026-12-18`, `#/calendar/tasks/overdue`, `#/calendar/day/2026-12-18/view/{eventId}`                                     |
+| Memory   | `#/questions/new`, `#/questions/view/{id}`, `#/questions/tag/view/{tagId}`                                                               |
+| Messages | `#/messages`, `#/messages/view/{conversationId}` with `/link`, `/person` or `/block`, and `/sms` or `/sms/link` after a task or an event |
+| Activity | `#/activity/view/{interactionId}`                                                                                                        |
+| Settings | `#/settings/integrations`, `integrations/sms`, `mail`, `mcp`, `encryption`, `backups`, `privacy`, `preferences`                          |
+| Admin    | `#/admin/overview`, `variables`, `people`, `storage`, `openai`, `sms`                                                                    |
 
-Add `/edit` to a record for its editor. A task is found by its ID alone, because the list in its address is where it was when the link was made. **Knowledge** is the name of the page. Its records are questions, so the addresses, the routes and the buttons say question.
+Add `/edit` to a record for its editor. A task is found by its ID alone, because the list in its address is where it was when the link was made. **Memory** is the name of the page and of the [module](../architecture/README.md#who-owns-what) behind it. Its records are questions, so the addresses, the routes and the buttons say question.
 
 The [privacy statement and the terms of service](../security/privacy.md) have public addresses, `/privacy` and `/terms`. They open with or without a session, also from a link on another site. [public-page.tsx](../../apps/web/src/domains/settings/public-page.tsx) shows them, the [build](../../apps/web/vite.config.ts) writes each one as an HTML file that can be read without scripts, and [PublicPages.cs](../../dotnet/DayByDay.Api.Host/Configuration/PublicPages.cs) serves the files.
 

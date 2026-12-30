@@ -635,17 +635,14 @@ public sealed class OAuthTests(PlanningDatabase database)
         var client = await Register(server);
         var tokens = Parse(
             await server.Service.Token(
-                Exchange(
-                    client,
-                    await Approve(server, client, McpScopes.PlanningRead, McpScopes.KnowledgeRead)
-                ),
+                Exchange(client, await Approve(server, client, McpScopes.PlanningRead, McpScopes.MemoryRead)),
                 default
             )
         );
         var access = tokens.GetProperty("access_token").GetString()!;
         var connection = Assert.Single((await server.Service.Connections(default)).Items);
         Assert.Equal("Test assistant", connection.ClientName);
-        Assert.Equal([McpScopes.PlanningRead, McpScopes.KnowledgeRead], connection.Scopes);
+        Assert.Equal([McpScopes.PlanningRead, McpScopes.MemoryRead], connection.Scopes);
         Assert.NotNull(connection.LastUsedUtc);
         Assert.Equal(
             "Test assistant",

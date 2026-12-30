@@ -67,12 +67,12 @@ One message carries up to 10 files and 10 MiB together. An admin changes both li
 
 Each entry of `attachments` names one place for its content:
 
-| Send                      | For                                                                                                                              |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `fileName` with `text`    | A new text file                                                                                                                  |
-| `fileName` with `base64`  | Any other new file                                                                                                               |
-| `attachmentId`            | A file of a task, event or question, from `attachments_list`. It needs `planning:read`, and for a question also `knowledge:read` |
-| `messageId` with `partId` | A file of a message in the mailbox, from `mail_get`                                                                              |
+| Send                      | For                                                                                                                           |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `fileName` with `text`    | A new text file                                                                                                               |
+| `fileName` with `base64`  | Any other new file                                                                                                            |
+| `attachmentId`            | A file of a task, event or question, from `attachments_list`. It needs `planning:read`, and for a question also `memory:read` |
+| `messageId` with `partId` | A file of a message in the mailbox, from `mail_get`                                                                           |
 
 - A saved file keeps its name and type unless `fileName` or `contentType` replaces them. The assistant never has to read it or send it back, so use this for a PDF or an image: add it to a task or question in the web app, then ask for it by email.
 - `mail_draft_update` replaces the files. Name each one that should stay by the `messageId` and `partId` of a fresh `mail_draft_get`, because the message ID changes with every edit.

@@ -4,7 +4,7 @@ Everything here is the same for every person. Records are saved in DayByDay and 
 
 ## Plan
 
-- **Today** shows open work, overdue tasks first, the day's events and the questions of **Knowledge** that still need an answer. Type a title and press Enter to add a task for the day.
+- **Today** shows open work, overdue tasks first, the day's events and the questions of **Memory** that still need an answer. Type a title and press Enter to add a task for the day.
 - **Calendar** shows tasks and events by week, day or list. A task counts on its scheduled date or its deadline, whichever comes first.
 - A **task** can have a list, a parent, a description, a scheduled date, a deadline, a priority, an estimate, reminders, a repeat rule, a checklist and attachments.
 - A **repeating task** is one record on its next open date. Completing it marks it done and creates the task for the following date.
@@ -21,7 +21,7 @@ A box in such a text is saved as soon as you check it, and you can go on to the 
 
 ## Keep answers
 
-**Knowledge** is your knowledge base. It is made of questions and answers, and holds decisions and preferences, such as "When should I schedule customer calls?" An empty answer keeps the question open. Tags group questions. Renaming or deleting a tag changes every question that uses it. It is also the [central memory of your assistants](../integrations/mcp.md#central-memory). With your yes, an assistant is told to look there before it replies, ask you when no answer fits and save what you tell it. Your other assistants with permission then know it too.
+**Memory** is what you and your assistants remember. It is made of questions, answers and tags, and holds facts, decisions and preferences, such as "When should I schedule customer calls?" Each question has one answer, and an empty answer keeps the question open. Tags group questions. Renaming or deleting a tag changes every question that uses it. It is also the [central memory of your assistants](../integrations/mcp.md#central-memory). With your yes, an assistant is told to look there before it replies, ask you when no answer fits and save what you tell it. Your other assistants with permission then know it too.
 
 Your questions and answers, with their history, are [encrypted](../security/encryption.md) with a key of your own. You and your assistants read and search them as before. If a notice says that they are not encrypted yet, create your key under **Settings → Encryption**.
 

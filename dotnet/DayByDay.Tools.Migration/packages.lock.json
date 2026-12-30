@@ -220,7 +220,7 @@
       "daybyday.common.infrastructure.apierrorhandling": {
         "type": "Project"
       },
-      "daybyday.knowledge.common.persistence": {
+      "daybyday.memory.common.persistence": {
         "type": "Project",
         "dependencies": {
           "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",

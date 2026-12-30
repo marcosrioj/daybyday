@@ -464,7 +464,7 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
                 FROM information_schema.columns c
                 JOIN information_schema.tables t
                   ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
-                WHERE c.column_name = 'user_id' AND c.table_schema IN ('security', 'knowledge', 'planning')
+                WHERE c.column_name = 'user_id' AND c.table_schema IN ('security', 'memory', 'planning')
                 ORDER BY 1
                 """;
             await using var reader = await find.ExecuteReaderAsync();
@@ -474,7 +474,7 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
             }
         }
         Assert.Contains("planning.tasks", tables);
-        Assert.Contains("knowledge.questions", tables);
+        Assert.Contains("memory.questions", tables);
         var left = new List<string>();
         foreach (var table in tables)
         {
@@ -515,7 +515,7 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
             Id = Guid.NewGuid(),
             ClientId = client,
             UserId = user,
-            Scopes = McpScopes.KnowledgeRead,
+            Scopes = McpScopes.MemoryRead,
             Resource = "https://mcp.example.test",
             CreatedUtc = now,
             CentralMemory = true,
@@ -540,10 +540,10 @@ public sealed class AccountRemovalHostTests(PlanningDatabase database) : IAsyncL
     // How many questions, tasks and lists the user holds, and nothing else, so the count shows an erase or a leak.
     private async Task<int> Rows(Guid user)
     {
-        await using var knowledge = PlanningDatabase.KnowledgeContext(own.Source);
-        knowledge.UserScope = user;
+        await using var memory = PlanningDatabase.MemoryContext(own.Source);
+        memory.UserScope = user;
         await using var planning = PlanningDatabase.Context(own.Source);
-        var questions = await knowledge.Questions.CountAsync();
+        var questions = await memory.Questions.CountAsync();
         var tasks = await planning.Tasks.CountAsync(row => row.UserId == user);
         var lists = await planning.TaskLists.CountAsync(row => row.UserId == user);
         return questions == 0 && tasks == 0 && lists == 0 ? 0

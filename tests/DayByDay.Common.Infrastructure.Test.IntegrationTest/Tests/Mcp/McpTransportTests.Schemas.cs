@@ -11,8 +11,8 @@ public sealed partial class McpTransportTests
         Configure(
             McpScopes.PlanningRead,
             McpScopes.PlanningWrite,
-            McpScopes.KnowledgeRead,
-            McpScopes.KnowledgeWrite,
+            McpScopes.MemoryRead,
+            McpScopes.MemoryWrite,
             McpScopes.ActivityRead,
             McpScopes.ActivityWrite,
             McpScopes.MailRead,

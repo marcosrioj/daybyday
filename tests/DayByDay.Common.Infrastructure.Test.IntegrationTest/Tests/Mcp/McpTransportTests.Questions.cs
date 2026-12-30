@@ -2,8 +2,8 @@ using System.Text.Json;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Knowledge.Business.Question.Abstractions;
-using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Memory.Business.Question.Abstractions;
+using DayByDay.Models.Memory.Dtos.Question;
 using DayByDay.Models.Security.Constants;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +19,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task OnlyQuestionWritesAcceptFullyEscapedEntriesAboveTheDefaultLimit()
     {
-        Configure(McpScopes.KnowledgeWrite, McpScopes.KnowledgeRead);
+        Configure(McpScopes.MemoryWrite, McpScopes.MemoryRead);
         var tags = Enumerable.Range(0, 12).Select(i => new string((char)('光' + i), 48)).ToArray();
         var entry = new QuestionCreateRequestDto(new string('界', 500), new string('海', 8000), tags);
         var detail = new string('事', 2000);
@@ -50,7 +50,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task MalformedQuestionTextIsRejectedBeforeDispatchOrLogging()
     {
-        Configure(McpScopes.KnowledgeWrite);
+        Configure(McpScopes.MemoryWrite);
         var escaped =
             """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"question_create","arguments":{"detail":"Save it.","entry":{"question":"Private question","answer":"\ud800","tags":[]}}}}"""u8.ToArray();
         var bytes =
@@ -71,7 +71,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task InvalidNestedArgumentsStayOutOfActivityAndErrorReceipts()
     {
-        Configure(McpScopes.KnowledgeWrite);
+        Configure(McpScopes.MemoryWrite);
         var entry = new
         {
             question = "Private question",
@@ -90,7 +90,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task DiscoveryExplainsDecisionEvidenceAndSeparatesReadFromWrite()
     {
-        Configure(McpScopes.KnowledgeRead);
+        Configure(McpScopes.MemoryRead);
         var info = await Call(
             "initialize",
             new
@@ -128,7 +128,7 @@ public sealed partial class McpTransportTests
             Assert.Equal("insufficient_scope", activity.Last.Outcome);
         }
 
-        Configure(McpScopes.KnowledgeWrite);
+        Configure(McpScopes.MemoryWrite);
         var writes = (await Call("tools/list", new { })).GetProperty("tools").EnumerateArray().ToArray();
         Assert.Equal(
             [
@@ -156,7 +156,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task QuestionsAreVersionedAndOnlyIdentifiersReachActivityTargets()
     {
-        Configure(McpScopes.KnowledgeRead, McpScopes.KnowledgeWrite);
+        Configure(McpScopes.MemoryRead, McpScopes.MemoryWrite);
         const string detail = "Save the user's requested decision guidance.";
         const string tag = "private-tag";
         const string text = "Private question";
@@ -247,7 +247,7 @@ public sealed partial class McpTransportTests
     [Fact]
     public async Task ACreateOfASavedQuestionSaysThatNothingWasCreated()
     {
-        Configure("knowledge:write");
+        Configure("memory:write");
         questions.Http = app.Services.GetRequiredService<IHttpContextAccessor>();
         var result = await Tool(
             "question_create",

@@ -327,7 +327,7 @@ public sealed class MailboxTests : IDisposable
             Send(null, new(AttachmentId: "large"), new(MessageId: "m1", PartId: "1"))
         );
         await Assert.ThrowsAsync<ApiErrorException>(() =>
-            Send("knowledge:read", new MailAttachmentDto(AttachmentId: "question"))
+            Send("memory:read", new MailAttachmentDto(AttachmentId: "question"))
         );
         Assert.Empty(requests);
         Assert.Empty(log.Records);

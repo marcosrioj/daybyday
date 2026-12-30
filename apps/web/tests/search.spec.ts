@@ -6,7 +6,7 @@ const today = "2026-12-17";
 const lists = [{ id: "demo", title: "Demo" }];
 
 async function openSearch(page: Page) {
-  await expect(page.getByRole("button", { name: "Knowledge", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Memory", exact: true })).toBeVisible();
   await page.keyboard.press("Control+k");
   const dialog = page.getByRole("dialog", { name: "Search" });
   return { dialog, field: dialog.getByRole("combobox") };

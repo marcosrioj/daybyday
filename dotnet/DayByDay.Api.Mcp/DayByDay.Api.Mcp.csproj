@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <InternalsVisibleTo Include="DayByDay.Common.Infrastructure.Test.IntegrationTest" />
-    <ProjectReference Include="../DayByDay.Knowledge.Business.Question/DayByDay.Knowledge.Business.Question.csproj" />
+    <ProjectReference Include="../DayByDay.Memory.Business.Question/DayByDay.Memory.Business.Question.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <ProjectReference Include="../DayByDay.Planning.Business.Overview/DayByDay.Planning.Business.Overview.csproj" />

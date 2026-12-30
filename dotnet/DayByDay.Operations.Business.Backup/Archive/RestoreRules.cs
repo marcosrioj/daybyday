@@ -1,5 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Knowledge.Common.Persistence.Encryption;
+using DayByDay.Memory.Common.Persistence.Encryption;
 using DayByDay.Models.Operations.Dtos.Backup;
 using DayByDay.Planning.Common.Persistence.Entities;
 using DayByDay.Security.Common.Domain;

@@ -1,8 +1,9 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Knowledge.Business.Question.Abstractions;
-using DayByDay.Models.Knowledge.Dtos.Question;
+using DayByDay.Memory.Business.Question.Abstractions;
+using DayByDay.Models.Memory.Dtos.Question;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
+using DayByDay.Tools.Migration.Runners;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
@@ -47,12 +48,11 @@ public sealed class EncryptionUpgradeTests(PlanningDatabase database)
 
     private static async Task Earlier(NpgsqlDataSource owner)
     {
+        await PlanningDatabase.MigrateFormerMemory(owner, "20261222183607_Agent");
         await using (var planning = PlanningDatabase.Context(owner))
-        await using (var knowledge = PlanningDatabase.KnowledgeContext(owner))
         await using (var security = PlanningDatabase.SecurityContext(owner))
         {
             await planning.GetService<IMigrator>().MigrateAsync("20261222183610_Agent");
-            await knowledge.GetService<IMigrator>().MigrateAsync("20261222183607_Agent");
             await security.GetService<IMigrator>().MigrateAsync("20261223195923_CentralMemory");
         }
         await using var rows = owner.CreateCommand(Rows);
@@ -60,6 +60,7 @@ public sealed class EncryptionUpgradeTests(PlanningDatabase database)
         rows.Parameters.AddWithValue("question", Question);
         rows.Parameters.AddWithValue("tag", Guid.NewGuid());
         await rows.ExecuteNonQueryAsync();
+        await DatabaseMigrationRunner.Update(owner);
     }
 
     [PlanningFact]

@@ -94,7 +94,7 @@ for (const width of [360, 768, 1440]) {
     await go("Activity");
     await expect(page.getByText("Move the workshop to Friday morning.")).toBeVisible();
     await shot("activity");
-    await go("Knowledge");
+    await go("Memory");
     await expect(page.getByText("Updated via MCP - Claude", { exact: true })).toBeVisible();
     await expect(page.getByText("Saved", { exact: true })).toHaveCount(0, { timeout: 7500 });
     await shot("questions");
@@ -567,13 +567,13 @@ test("questions, answers and tags work without a connected account", async ({ pa
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const input = (name: string) => page.locator("main").getByLabel(name, { exact: true });
-  await button("Knowledge").click();
+  await button("Memory").click();
   const title = "Which days are good for a workshop?";
   const question = page.getByRole("link", { name: title, exact: true });
   const details = page.getByRole("article");
   const back = page
     .getByRole("navigation", { name: "Breadcrumb" })
-    .getByRole("link", { name: "Knowledge" });
+    .getByRole("link", { name: "Memory" });
   const answer = "Allow <b>Tuesday</b> afternoons only. Rooms: https://example.invalid/rooms.";
   await button("New question").press("Enter");
   await expect(input("Question")).toBeFocused();
@@ -686,7 +686,7 @@ test("tag suggestions support creation, reuse, filtering and keyboard navigation
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const lookup = (name: string) => page.getByRole("combobox", { name, exact: true });
-  await button("Knowledge").click();
+  await button("Memory").click();
   const directory = page.getByRole("region", { name: "Browse and manage tags" });
   await page.getByRole("textbox", { name: "Find a tag" }).fill("#PlAn");
   const planning = directory.getByRole("button", { name: "#planning · 2 questions" });
@@ -753,7 +753,7 @@ test.describe("Mobile tag suggestions", () => {
     await page.goto("/");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await button("Menu").tap();
-    await button("Knowledge").tap();
+    await button("Memory").tap();
     await button("Browse tags").tap();
     await page.getByRole("textbox", { name: "Find a tag" }).fill("work");
     await page.getByRole("button", { name: /^#work · / }).tap();
@@ -809,7 +809,7 @@ test("question editor keeps the draft while a concurrent MCP change is reviewed"
   });
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/");
-  await button("Knowledge").click();
+  await button("Memory").click();
   await page.getByRole("link", { name: sample.question, exact: true }).click();
   await page.getByRole("link", { name: "Edit question" }).click();
   const editor = page.getByRole("textbox", { name: "Answer (optional)" });
@@ -829,7 +829,7 @@ test("question editor keeps the draft while a concurrent MCP change is reviewed"
 test("global search opens questions by tag from any page", async ({ page, context }) => {
   await fixtures(context);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Knowledge", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Memory", exact: true })).toBeVisible();
   for (const term of ["focus #wor", "#pla"]) {
     await page.keyboard.press("Control+k");
     const dialog = page.getByRole("dialog", { name: "Search" });

@@ -35,7 +35,7 @@ public sealed partial class McpInstructionsTests
     private static string Opening(string text) => text.Split("\n\n")[0];
 
     private static bool CanSave(string[] scopes) =>
-        scopes.Contains(McpScopes.PlanningWrite) || scopes.Contains(McpScopes.KnowledgeWrite);
+        scopes.Contains(McpScopes.PlanningWrite) || scopes.Contains(McpScopes.MemoryWrite);
 
     [Fact]
     public void TheLongestTextFitsWhatClientsShow()
@@ -104,7 +104,7 @@ public sealed partial class McpInstructionsTests
         foreach (var (answer, scopes) in Connections())
         {
             var text = McpInstructions.Build(answer, scopes, "", true);
-            var reads = scopes.Contains(McpScopes.KnowledgeRead);
+            var reads = scopes.Contains(McpScopes.MemoryRead);
             Assert.Equal(
                 reads,
                 Opening(text)
@@ -112,7 +112,7 @@ public sealed partial class McpInstructionsTests
             );
             Assert.Equal(reads, text.Contains("Say which answer you used", StringComparison.Ordinal));
             Assert.Equal(
-                answer == true && scopes.Contains(McpScopes.KnowledgeWrite),
+                answer == true && scopes.Contains(McpScopes.MemoryWrite),
                 text.Contains(
                     "Save a lasting fact, preference or decision as a question with its answer",
                     StringComparison.Ordinal
@@ -120,13 +120,29 @@ public sealed partial class McpInstructionsTests
             );
         }
         Assert.Contains(
-            "Its questions and answers are the memory",
-            McpInstructions.Build(true, All, "", true)
-        );
-        Assert.Contains(
             "Answers and descriptions may be Markdown",
             McpInstructions.Build(null, All, "", true)
         );
+    }
+
+    // Some clients show the first lines alone, so these say what the memory is made of, also to an assistant that may not
+    // read it.
+    [Fact]
+    public void EveryConnectionKnowsWhatTheMemoryIsMadeOf()
+    {
+        foreach (var (answer, scopes) in Connections())
+        {
+            foreach (var encrypted in new[] { true, false })
+            {
+                var text = McpInstructions.Build(answer, scopes, "", encrypted);
+                Assert.Contains(
+                    answer == true
+                        ? "The memory is their questions and answers with tags"
+                        : "this user's memory (questions and answers with tags",
+                    Opening(text)
+                );
+            }
+        }
     }
 
     // The first lines say that the answers are encrypted, because some clients show nothing else. Without a key nothing says
@@ -143,7 +159,7 @@ public sealed partial class McpInstructionsTests
             var plain = McpInstructions.Build(answer, scopes, "", false);
             Assert.DoesNotContain("encrypted with", plain);
             Assert.Equal(
-                scopes.Contains(McpScopes.KnowledgeRead) || scopes.Contains(McpScopes.KnowledgeWrite),
+                scopes.Contains(McpScopes.MemoryRead) || scopes.Contains(McpScopes.MemoryWrite),
                 plain.Contains(
                     "Answers are not encrypted. Tell the user to create a key in Settings.",
                     StringComparison.Ordinal
@@ -168,7 +184,7 @@ public sealed partial class McpInstructionsTests
             Assert.Equal(saves, text.Contains("even if they do not name DayByDay", StringComparison.Ordinal));
             Assert.Equal(saves, text.Contains("never a guess, credentials", StringComparison.Ordinal));
             Assert.Equal(
-                saves && scopes.Contains(McpScopes.KnowledgeRead),
+                saves && scopes.Contains(McpScopes.MemoryRead),
                 text.Contains("CONTEXT_REQUIRED", StringComparison.Ordinal)
             );
             Assert.Equal(

@@ -5,7 +5,7 @@ namespace DayByDay.Planning.Business.TaskItem.BusinessRules;
 // Which records a request for history or for an undo means.
 internal static class HistoryRules
 {
-    // The history of questions belongs to the knowledge module, which answers through IQuestionHistorySource.
+    // The history of questions belongs to the memory module, which answers through IQuestionHistorySource.
     public const string Question = "question";
 
     public static IQuestionHistorySource Questions(IQuestionHistorySource? source) =>

@@ -9,7 +9,7 @@ export function demoAssistants(today: string, record: Record) {
     {
       id: "00000000-0000-4000-8000-00000000000a",
       clientName: "Claude",
-      scopes: ["planning:read", "planning:write", "knowledge:read", "knowledge:write"],
+      scopes: ["planning:read", "planning:write", "memory:read", "memory:write"],
       createdUtc: today + "T15:00:00Z",
       lastUsedUtc: today + "T16:00:00Z",
       centralMemory: true,
@@ -18,7 +18,7 @@ export function demoAssistants(today: string, record: Record) {
     {
       id: "00000000-0000-4000-8000-00000000000b",
       clientName: "ChatGPT",
-      scopes: ["planning:read", "knowledge:read", "knowledge:write"],
+      scopes: ["planning:read", "memory:read", "memory:write"],
       createdUtc: today + "T14:00:00Z",
       lastUsedUtc: null,
       centralMemory: null,

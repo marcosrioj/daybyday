@@ -8,7 +8,7 @@ using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.Storage.Abstractions;
 using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Knowledge.Business.Question.Extensions;
+using DayByDay.Memory.Business.Question.Extensions;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -72,8 +72,8 @@ public sealed class McpActivityTests(PlanningDatabase database) : IAsyncLifetime
             oauth.Issue(
                 McpScopes.PlanningRead,
                 McpScopes.PlanningWrite,
-                McpScopes.KnowledgeRead,
-                McpScopes.KnowledgeWrite
+                McpScopes.MemoryRead,
+                McpScopes.MemoryWrite
             )
         );
     }
