@@ -1,10 +1,10 @@
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.GoogleTask;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Memory.Business.Question.Abstractions;
-using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Messages.Business.Conversation.Email.Abstractions;
 using DayByDay.Models.Memory.Dtos.Question;
+using DayByDay.Models.Messages.Dtos.Email;
 using DayByDay.Models.Planning.Dtos.TaskItem;
 using DayByDay.Models.Security.Dtos.Activity;
 using DayByDay.Planning.Business.Overview.Abstractions;
@@ -19,12 +19,12 @@ using Xunit;
 
 namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Overview;
 
-// The change feed over the real task and event services and a real PostgreSQL database. Questions, mail and the
+// The change feed over the real task and event services and a real PostgreSQL database. Questions, email and the
 // activity log are doubles, so the feed can only learn about tasks and events from their own state.
 [Collection("planning")]
 public sealed class ChangeFeedDatabaseTests(PlanningDatabase database)
 {
-    private static readonly string[] Everything = ["tasks", "events", "questions", "mail", "activity"];
+    private static readonly string[] Everything = ["tasks", "events", "questions", "email", "activity"];
     private static readonly DateOnly Day = new(2026, 12, 21);
 
     [PlanningFact]
@@ -32,10 +32,10 @@ public sealed class ChangeFeedDatabaseTests(PlanningDatabase database)
     {
         var clock = new TestClock(new(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
         var questions = Stub<IQuestionService>.Create();
-        var mail = Stub<IMailService>.Create();
+        var email = Stub<IMailboxService>.Create();
         var activity = Stub<IActivityService>.Create();
         questions.Stub.Answers["List"] = _ => Task.FromResult(new QuestionPageDto([], false, 0));
-        mail.Stub.Answers["Search"] = _ => Task.FromResult(new MailSearchPageDto([], null, 0));
+        email.Stub.Answers["Find"] = _ => Task.FromResult(Array.Empty<EmailFindDto>());
         activity.Stub.Answers["List"] = _ => Task.FromResult(new ActivityPageDto([], false, 0));
         await using var services = new ServiceCollection()
             .AddSingleton(database.Source!)
@@ -43,7 +43,7 @@ public sealed class ChangeFeedDatabaseTests(PlanningDatabase database)
             .AddSingleton<TimeProvider>(clock)
             .AddSingleton<IChangeLog>(new PlanningChangeLog())
             .AddSingleton(questions.Service)
-            .AddSingleton(mail.Service)
+            .AddSingleton(email.Service)
             .AddSingleton(activity.Service)
             .AddTaskItemBusiness()
             .AddOverviewBusiness()

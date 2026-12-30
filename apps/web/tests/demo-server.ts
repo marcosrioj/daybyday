@@ -4,7 +4,11 @@ import type { CalendarRecord, SmsStatus, TaskRecord } from "../src/shared/types/
 
 // Answers a page from the sample records of the demo, which follow the rules of the server. The test can read and change
 // them behind the page, as another tab or an assistant would.
-export async function demoServer(page: Page, today: string, options?: { messages: boolean }) {
+export async function demoServer(
+  page: Page,
+  today: string,
+  options?: { messages?: boolean; email?: boolean },
+) {
   const handle = createDemo(today, options);
   const writes: { method: string; path: string; body: unknown }[] = [];
   const send = (path: string, method = "GET", body?: unknown, headers?: HeadersInit) =>
@@ -64,11 +68,11 @@ export async function demoServer(page: Page, today: string, options?: { messages
     },
     // Starts a conversation of its own about a record with each of these people.
     async text(itemKind: string, itemId: string, people: string[]) {
-      const { participants }: SmsStatus = await (await send("sms")).json();
+      const { participants }: SmsStatus = await (await send("messages/sms")).json();
       for (const [index, name] of people.entries()) {
         const number = `604 555 01${30 + participants.length + index}`;
         const draft = { itemKind, itemId, number, name, text: "Do you come?" };
-        const saved = await send("sms/drafts", "POST", draft);
+        const saved = await send("messages/drafts", "POST", { sms: draft });
         if (!saved.ok) throw new Error("The sample message was not saved.");
       }
     },

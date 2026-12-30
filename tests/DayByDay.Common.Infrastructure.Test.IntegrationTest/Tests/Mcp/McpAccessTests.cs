@@ -31,16 +31,16 @@ public sealed class McpAccessTests
             McpScopes.ActivityWrite,
             McpScopes.MemoryRead,
             McpScopes.MemoryWrite,
-            McpScopes.MailRead,
-            McpScopes.MailSend,
-            McpScopes.MailWrite,
+            McpScopes.EmailRead,
+            McpScopes.EmailSend,
+            McpScopes.EmailWrite,
             McpScopes.SmsRead,
             McpScopes.SmsWrite,
             McpScopes.SmsSend,
         ];
         Assert.True(McpScopes.IsValid(scopes));
-        Assert.True(McpScopes.IsValid([McpScopes.MailRead]));
-        Assert.False(McpScopes.IsValid([.. scopes, McpScopes.MailRead]));
+        Assert.True(McpScopes.IsValid([McpScopes.EmailRead]));
+        Assert.False(McpScopes.IsValid([.. scopes, McpScopes.EmailRead]));
         Assert.False(McpScopes.IsValid([McpScopes.MemoryRead, McpScopes.MemoryRead]));
         Assert.False(McpScopes.IsValid(["memory:admin"]));
         Assert.False(McpScopes.IsValid(["planning:read", "automation:write"]));

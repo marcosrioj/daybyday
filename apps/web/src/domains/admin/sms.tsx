@@ -7,7 +7,7 @@ import { useSession, useWrite } from "../../providers/session";
 import type { SmsAdmin } from "../../shared/types/contracts";
 import { ContextHint, Dialog, State } from "../../shared/ui/controls";
 import { CopyRow } from "../../shared/ui/copy-row";
-import { reasonText } from "../sms/sms-text";
+import { reasonText } from "../messages/message-text";
 import { SmsCosts } from "./sms-costs";
 import { SmsLines } from "./sms-lines";
 import { useVariables, VariableRow } from "./variables";

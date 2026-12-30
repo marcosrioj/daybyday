@@ -1,6 +1,6 @@
 using System.Reflection;
-using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Memory.Business.Question.Abstractions;
+using DayByDay.Messages.Business.Conversation.Email.Abstractions;
 using DayByDay.Planning.Business.Overview.Abstractions;
 using DayByDay.Planning.Business.Overview.Extensions;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
@@ -44,7 +44,7 @@ internal sealed class Overview
     public Stub<ITasksService> Tasks { get; }
     public Stub<ICalendarService> Calendar { get; }
     public Stub<IQuestionService> Questions { get; }
-    public Stub<IMailService> Mail { get; }
+    public Stub<IMailboxService> Email { get; }
     public Stub<IActivityService> Activity { get; }
     public Clock Clock { get; }
     public IOverviewService Service { get; }
@@ -54,13 +54,13 @@ internal sealed class Overview
         var tasks = Stub<ITasksService>.Create();
         var calendar = Stub<ICalendarService>.Create();
         var questions = Stub<IQuestionService>.Create();
-        var mail = Stub<IMailService>.Create();
+        var email = Stub<IMailboxService>.Create();
         var activity = Stub<IActivityService>.Create();
-        (Tasks, Calendar, Questions, Mail, Activity) = (
+        (Tasks, Calendar, Questions, Email, Activity) = (
             tasks.Stub,
             calendar.Stub,
             questions.Stub,
-            mail.Stub,
+            email.Stub,
             activity.Stub
         );
         Clock = new(now ?? new(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
@@ -68,7 +68,7 @@ internal sealed class Overview
         services.AddSingleton(tasks.Service);
         services.AddSingleton(calendar.Service);
         services.AddSingleton(questions.Service);
-        services.AddSingleton(mail.Service);
+        services.AddSingleton(email.Service);
         services.AddSingleton(activity.Service);
         services.AddSingleton<TimeProvider>(Clock);
         services.AddOverviewBusiness();

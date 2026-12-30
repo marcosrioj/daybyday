@@ -36,8 +36,9 @@ import { OriginalTasks, useTaskOutlook } from "../domains/planning/task-schedule
 import { taskItems } from "../domains/planning/items";
 import { TaskListsDialogContent } from "../domains/planning/task-lists";
 import { useTaskReminders } from "../domains/planning/use-task-reminders";
-import { NotificationDialog, useNotifications } from "../domains/mail/notifications";
+import { NotificationDialog, useNotifications } from "../domains/messages/notifications";
 import { EncryptionAlert } from "../domains/settings/encryption-notice";
+import { messageSections } from "../domains/settings/settings-route";
 import { Navigation, screens } from "./navigation";
 import { ToolbarActions, useMediaQuery, type Tools } from "./workspace-tools";
 
@@ -84,7 +85,7 @@ const Activity = lazy(() =>
 );
 
 const Messages = lazy(() =>
-  import("../domains/sms/messages").then((mod) => ({ default: mod.MessagesPage })),
+  import("../domains/messages/messages").then((mod) => ({ default: mod.MessagesPage })),
 );
 
 const Admin = lazy(() =>
@@ -236,7 +237,7 @@ export function Workspace({ outcome }: { outcome: ConsentOutcome | null }) {
     page === "calendar"
       ? JSON.stringify(calendarSection(base, today))
       : page === "settings"
-        ? path.slice(0, path[1] === "sms" ? 2 : 1).join("/")
+        ? path.slice(0, messageSections.includes(path[1]) ? 2 : 1).join("/")
         : page === "messages"
           ? path.slice(0, 2).join("/")
           : "";

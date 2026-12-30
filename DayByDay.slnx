@@ -34,18 +34,21 @@
   <Folder Name="/Memory/Common/Persistence/">
     <Project Path="dotnet/DayByDay.Memory.Common.Persistence/DayByDay.Memory.Common.Persistence.csproj" />
   </Folder>
-  <Folder Name="/Mail/" />
-  <Folder Name="/Mail/Business/">
-    <Project Path="dotnet/DayByDay.Mail.Business.Message/DayByDay.Mail.Business.Message.csproj" />
+  <Folder Name="/Messages/" />
+  <Folder Name="/Messages/Business/">
+    <Project Path="dotnet/DayByDay.Messages.Business.Conversation/DayByDay.Messages.Business.Conversation.csproj" />
+  </Folder>
+  <Folder Name="/Messages/Common/" />
+  <Folder Name="/Messages/Common/Persistence/">
+    <Project Path="dotnet/DayByDay.Messages.Common.Persistence/DayByDay.Messages.Common.Persistence.csproj" />
   </Folder>
   <Folder Name="/Models/">
     <Project Path="dotnet/DayByDay.Models.Assistant/DayByDay.Models.Assistant.csproj" />
     <Project Path="dotnet/DayByDay.Models.Memory/DayByDay.Models.Memory.csproj" />
-    <Project Path="dotnet/DayByDay.Models.Mail/DayByDay.Models.Mail.csproj" />
     <Project Path="dotnet/DayByDay.Models.Operations/DayByDay.Models.Operations.csproj" />
     <Project Path="dotnet/DayByDay.Models.Planning/DayByDay.Models.Planning.csproj" />
     <Project Path="dotnet/DayByDay.Models.Security/DayByDay.Models.Security.csproj" />
-    <Project Path="dotnet/DayByDay.Models.Sms/DayByDay.Models.Sms.csproj" />
+    <Project Path="dotnet/DayByDay.Models.Messages/DayByDay.Models.Messages.csproj" />
   </Folder>
   <Folder Name="/Operations/" />
   <Folder Name="/Operations/Business/">
@@ -70,14 +73,6 @@
   </Folder>
   <Folder Name="/Security/Common/Persistence/">
     <Project Path="dotnet/DayByDay.Security.Common.Persistence/DayByDay.Security.Common.Persistence.csproj" />
-  </Folder>
-  <Folder Name="/Sms/" />
-  <Folder Name="/Sms/Business/">
-    <Project Path="dotnet/DayByDay.Sms.Business.Message/DayByDay.Sms.Business.Message.csproj" />
-  </Folder>
-  <Folder Name="/Sms/Common/" />
-  <Folder Name="/Sms/Common/Persistence/">
-    <Project Path="dotnet/DayByDay.Sms.Common.Persistence/DayByDay.Sms.Common.Persistence.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="AGENTS.md" />

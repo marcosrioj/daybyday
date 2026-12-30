@@ -10,11 +10,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { smsProvider } from "../../platform/providers";
-import type { SmsStatus } from "../../shared/types/contracts";
 
 // Exactly what comes here and who else can read it, beside the choices that cause it.
-export function SmsPrivacy({ status }: { status: SmsStatus }) {
-  const days = Number(status.keepDays);
+export function SmsPrivacy({ days }: { days: number }) {
   const facts: { title: string; detail: string; icon: LucideIcon }[] = [
     {
       title: "What reaches DayByDay",
@@ -30,13 +28,13 @@ export function SmsPrivacy({ status }: { status: SmsStatus }) {
     {
       title: "What OpenAI reads",
       detail:
-        "Nothing, unless you allow it above. The first choice gives it the replies of you and of the people you text, to say what each one answers. The second gives it every text to the service number, to find tasks and events in it. The names, the last messages, and the titles, times and places of what a text can be about go along, and never a phone number or a STOP. It writes to nobody, deletes nothing, and changes nothing that you have without your yes.",
+        "Only what you allow under Settings, Messages, AI. To understand replies or sort texts, OpenAI may receive the text, names, recent messages and the titles, times and places of relevant tasks and events. DayByDay adds no phone numbers and sends no STOP. Acting on replies and passing on your words are separate choices.",
       icon: Bot,
     },
     {
       title: "Texts with a code",
       detail:
-        "Only you see them. Neither OpenAI nor your assistants get a text of somebody else with a code to sign in. Never pass such a code on, whoever asks for it.",
+        "Only you see them. Neither OpenAI nor your assistants get a text of somebody else with a code to sign in, and what you text yourself goes to OpenAI without the code. Never pass such a code on, whoever asks for it.",
       icon: EyeOff,
     },
     {

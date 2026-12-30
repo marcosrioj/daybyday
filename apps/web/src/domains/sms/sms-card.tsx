@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { RouteLink } from "../../shared/ui/route-link";
-import { smsOn, smsSettingsPath, useSms } from "./use-sms";
+import { smsOn } from "../messages/use-messages";
+import { smsSettingsPath, useSms } from "./use-sms";
 
 // Stands among the other integrations and leads to the page with everything about text messages.
 export function SmsCard() {

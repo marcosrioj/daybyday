@@ -166,7 +166,7 @@ public sealed class AdminTests(PlanningDatabase database)
         {
             await using var scope = openai.CreateAsyncScope();
             var status = await scope.ServiceProvider.GetRequiredService<IOpenAiService>().Status(default);
-            return (status.Mail.Model, status.Mail.Effort);
+            return (status.Email.Model, status.Email.Effort);
         }
         async Task<(string?, string?)> UsedForTexts()
         {

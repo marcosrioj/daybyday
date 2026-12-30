@@ -10,7 +10,7 @@ internal sealed class GetOpenAiStatusQueryHandler(OpenAiOptions options)
     : IRequestHandler<GetOpenAiStatusQuery, OpenAiStatusDto>
 {
     public Task<OpenAiStatusDto> Handle(GetOpenAiStatusQuery query, CancellationToken ct) =>
-        Task.FromResult(new OpenAiStatusDto(Of(OpenAiUse.Mail), Of(OpenAiUse.Sms)));
+        Task.FromResult(new OpenAiStatusDto(Of(OpenAiUse.Email), Of(OpenAiUse.Sms)));
 
     private OpenAiModelDto Of(OpenAiUse use)
     {

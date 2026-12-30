@@ -230,23 +230,23 @@ public sealed class BackupArchiveTests
         [
             settings with
             {
-                Mail = settings.Mail with { TaskListId = null },
+                Mail = settings.Mail! with { TaskListId = null },
             },
             settings with
             {
-                Mail = settings.Mail with { Zone = "" },
+                Mail = settings.Mail! with { Zone = "" },
             },
             settings with
             {
-                Mail = settings.Mail with { TaskListId = "sample\nlist" },
+                Mail = settings.Mail! with { TaskListId = "sample\nlist" },
             },
             settings with
             {
-                Mail = settings.Mail with { TaskListId = new string('t', 513) },
+                Mail = settings.Mail! with { TaskListId = new string('t', 513) },
             },
             settings with
             {
-                Mail = settings.Mail with { Zone = new string('z', 101) },
+                Mail = settings.Mail! with { Zone = new string('z', 101) },
             },
             settings with
             {

@@ -2,8 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
+using DayByDay.Models.Messages.Dtos.Conversation;
 using DayByDay.Models.Planning.Dtos.Overview;
-using DayByDay.Models.Sms.Dtos.Sms;
 using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -76,39 +76,25 @@ internal sealed class McpInvocation(string action, string target, string detail)
     // A create for something that is already there answers with the ID of that record.
     private bool Existing => context?.Items.ContainsKey(ExistingRecord.Key) == true;
 
-    public string SentMail(string id, string what = "Email sent")
+    // The state says how far the message is. One that is pending is sent by the worker, and nothing here says that somebody
+    // read it. Without an ID it was a preview.
+    public MessageSendResultDto Sent(MessageSendResultDto sent)
     {
-        Outcome = $"{what}. Message {McpTarget.Identifier(id)}.";
-        return id;
-    }
-
-    // An unlinked draft or label is logged against its new ID.
-    public string CreatedDraft(string id)
-    {
-        if (Target == "mail")
-        {
-            Target = $"mail draft={McpTarget.Identifier(id)}";
-        }
-        Outcome = $"Draft {McpTarget.Identifier(id)} saved.";
-        return id;
-    }
-
-    // The state says how far the message is. Queued is not sent, and nothing here says that somebody read it.
-    public SmsSendResultDto QueuedText(SmsSendResultDto sent)
-    {
-        Outcome = $"Text message {sent.MessageId:D} is {sent.State}. The worker sends a pending one.";
+        Outcome = sent.MessageId is { } id
+            ? $"Message {id:D} is {sent.State}."
+            : "Returned a preview. Nothing was sent.";
         return sent;
     }
 
-    public SmsDraftResultDto SavedText(SmsDraftResultDto draft)
+    public MessageDraftResultDto Saved(MessageDraftResultDto draft)
     {
-        Outcome = $"Text message draft {draft.Id:D} saved. Nothing was sent.";
+        Outcome = $"Draft {draft.Id:D} saved. Nothing was sent.";
         return draft;
     }
 
     public string CreatedLabel(string id)
     {
-        Target = $"mail label={McpTarget.Identifier(id)}";
+        Target = $"{Target} label={McpTarget.Identifier(id)}";
         Outcome = "Label created.";
         return id;
     }
@@ -227,7 +213,7 @@ internal sealed class McpInvocation(string action, string target, string detail)
             var body = ApiErrorCatalog.Describe(
                 error,
                 Action.StartsWith("question", StringComparison.Ordinal)
-                || Action.StartsWith("sms_", StringComparison.Ordinal)
+                || Action.StartsWith("messages_", StringComparison.Ordinal)
                     ? ApiErrorCatalog.VersionConflict
                     : ApiErrorCatalog.EtagConflict
             );

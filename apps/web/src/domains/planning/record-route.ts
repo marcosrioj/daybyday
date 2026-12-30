@@ -20,7 +20,8 @@ export function activityRecord({
   target,
 }: Pick<Activity, "action" | "target">): RecordRef | undefined {
   const ref = parseTarget(target);
-  if (ref && (action.startsWith(ref.kind + "_") || action.startsWith("sms_"))) return ref;
+  if (ref && (action.startsWith(ref.kind + "_") || /^(sms|mail|messages)_/.test(action)))
+    return ref;
 }
 
 function parseTarget(target: string): RecordRef | undefined {

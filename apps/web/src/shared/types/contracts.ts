@@ -10,9 +10,11 @@ export type Backup = Schema["BackupDto"];
 export type BackupPage = Schema["BackupPageDto"];
 export type Activity = Schema["ActivityDto"];
 export type ActivityPage = Schema["ActivityPageDto"];
-export type MailStatus = Schema["MailStatusDto"];
-export type MailNotification = Schema["MailNotificationDto"];
-export type MailSettings = Schema["MailSettingsRequestDto"];
+export type MessageNotification = Schema["MessageNotificationDto"];
+export type MessageAi = Schema["MessageAiDto"];
+export type MessageAiScope = Schema["MessageAiScopeDto"];
+export type MessageAiRequest = Schema["MessageAiRequestDto"];
+export type MessageActivity = Schema["MessageActivityDto"];
 export type OpenAiStatus = Schema["OpenAiStatusDto"];
 export type ActivityAppend = Schema["ActivityAppendRequestDto"];
 export type ActivityFilters = {
@@ -28,23 +30,29 @@ export type ActivityFilters = {
   changesOnly?: boolean;
 };
 
+export type MessageStatus = Schema["MessageStatusDto"];
+export type MessageAccountStatus = Schema["MessageAccountStatusDto"];
 export type SmsStatus = Schema["SmsStatusDto"];
 export type SmsPhone = Schema["SmsPhoneDto"];
 export type SmsSettings = Schema["SmsSettingsRequestDto"];
 export type SmsVerification = Schema["SmsVerificationDto"];
-export type SmsParticipant = Schema["SmsParticipantDto"];
+export type SmsParticipant = Schema["MessageParticipantDto"];
 export type SmsConsent = Schema["SmsConsentDto"];
-export type SmsItem = Schema["SmsItemDto"];
+export type MessageRecord = Schema["MessageRecordDto"];
 export type SmsPreview = Schema["SmsPreviewResultDto"];
 export type SmsPreviewRequest = Schema["SmsPreviewRequestDto"];
-export type SmsThread = Schema["SmsThreadDto"];
-export type SmsThreadSummary = Schema["SmsThreadSummaryDto"];
-export type SmsLink = Schema["SmsLinkDto"];
-export type SmsMessage = Schema["SmsMessageDto"];
-export type SmsEffect = Schema["SmsEffectDto"];
+export type MessageThread = Schema["MessageThreadDto"];
+export type MessagePerson = Schema["MessagePersonDto"];
+export type MessageThreadSummary = Schema["MessageThreadSummaryDto"];
+export type MessageLink = Schema["MessageLinkDto"];
+export type Message = Schema["MessageDto"];
+export type MessageEffect = Schema["MessageEffectDto"];
 export type SmsAdmin = Schema["SmsAdminDto"];
 export type SmsLine = Schema["SmsLineDto"];
-export type SmsThreadFilters = PageFilters & {
+export type MessageThreadFilters = PageFilters & {
+  channel?: string;
+  accountId?: string;
+  state?: string;
   unread?: boolean;
   needsReview?: boolean;
   participantId?: string;

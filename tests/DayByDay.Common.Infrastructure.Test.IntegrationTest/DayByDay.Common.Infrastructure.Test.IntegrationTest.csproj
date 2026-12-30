@@ -1,13 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../../dotnet/DayByDay.Assistant.Business.OpenAi/DayByDay.Assistant.Business.OpenAi.csproj" />
-    <ProjectReference Include="../../dotnet/DayByDay.Mail.Business.Message/DayByDay.Mail.Business.Message.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Operations.Business.Backup/DayByDay.Operations.Business.Backup.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Memory.Business.Question/DayByDay.Memory.Business.Question.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Planning.Business.Overview/DayByDay.Planning.Business.Overview.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Planning.Business.TaskItem/DayByDay.Planning.Business.TaskItem.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Security.Business.Session/DayByDay.Security.Business.Session.csproj" />
-    <ProjectReference Include="../../dotnet/DayByDay.Sms.Business.Message/DayByDay.Sms.Business.Message.csproj" />
+    <ProjectReference Include="../../dotnet/DayByDay.Messages.Business.Conversation/DayByDay.Messages.Business.Conversation.csproj" />
     <ProjectReference Include="../../dotnet/DayByDay.Api.Host/DayByDay.Api.Host.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

@@ -109,23 +109,27 @@ SELECT bool_and(
   AND NOT has_column_privilege('security.oauth_tokens', 'token_hash', 'UPDATE')
   AND NOT has_column_privilege('security.oauth_codes', 'code_challenge', 'UPDATE')
   AND NOT has_table_privilege('security.oauth_audit', 'UPDATE')
-  AND has_column_privilege('sms.phones', 'number', 'UPDATE')
-  AND NOT has_column_privilege('sms.phones', 'digest', 'UPDATE')
-  AND NOT has_column_privilege('sms.phones', 'user_id', 'UPDATE')
-  AND has_column_privilege('sms.phones', 'reading', 'UPDATE')
-  AND has_column_privilege('sms.messages', 'body', 'UPDATE')
-  AND NOT has_column_privilege('sms.messages', 'direction', 'UPDATE')
-  AND NOT has_column_privilege('sms.messages', 'conversation_id', 'UPDATE')
-  AND has_column_privilege('sms.consents', 'evidence', 'UPDATE')
-  AND NOT has_column_privilege('sms.consents', 'granted', 'UPDATE')
-  AND has_column_privilege('sms.dispatches', 'state', 'UPDATE')
-  AND NOT has_column_privilege('sms.dispatches', 'destination', 'UPDATE')
-  AND NOT has_column_privilege('sms.attempts', 'reference', 'UPDATE')
-  AND NOT has_any_column_privilege('sms.transitions', 'UPDATE')
-  AND NOT has_any_column_privilege('sms.links', 'UPDATE')
-  AND NOT has_column_privilege('sms.assignments', 'user_id', 'UPDATE')
-  AND NOT has_column_privilege('sms.lines', 'phone', 'UPDATE')
-  AND NOT has_column_privilege('sms.suppressions', 'recipient', 'UPDATE')
+  AND has_column_privilege('messages.phones', 'number', 'UPDATE')
+  AND NOT has_column_privilege('messages.phones', 'digest', 'UPDATE')
+  AND NOT has_column_privilege('messages.phones', 'user_id', 'UPDATE')
+  AND has_column_privilege('messages.messages', 'body', 'UPDATE')
+  AND NOT has_column_privilege('messages.messages', 'direction', 'UPDATE')
+  AND NOT has_column_privilege('messages.messages', 'channel', 'UPDATE')
+  AND NOT has_column_privilege('messages.messages', 'receipt_id', 'UPDATE')
+  AND NOT has_column_privilege('messages.mailboxes', 'address', 'UPDATE')
+  AND NOT has_column_privilege('messages.emails', 'mailbox_id', 'UPDATE')
+  AND NOT has_column_privilege('messages.preferences', 'account_id', 'UPDATE')
+  AND NOT has_column_privilege('messages.receipts', 'external_id', 'UPDATE')
+  AND has_column_privilege('messages.consents', 'evidence', 'UPDATE')
+  AND NOT has_column_privilege('messages.consents', 'granted', 'UPDATE')
+  AND has_column_privilege('messages.dispatches', 'state', 'UPDATE')
+  AND NOT has_column_privilege('messages.dispatches', 'destination', 'UPDATE')
+  AND NOT has_column_privilege('messages.attempts', 'reference', 'UPDATE')
+  AND NOT has_any_column_privilege('messages.transitions', 'UPDATE')
+  AND NOT has_any_column_privilege('messages.links', 'UPDATE')
+  AND NOT has_column_privilege('messages.assignments', 'user_id', 'UPDATE')
+  AND NOT has_column_privilege('messages.lines', 'phone', 'UPDATE')
+  AND NOT has_column_privilege('messages.suppressions', 'recipient', 'UPDATE')
 FROM (VALUES
     ('memory.questions', true), ('memory.tags', true), ('memory.question_tags', true),
     ('security.activity', true), ('memory.question_versions', true),
@@ -141,12 +145,15 @@ FROM (VALUES
     ('memory.ef_migrations', false), ('memory.migrations', false),
     ('planning.ef_migrations', false), ('planning.migrations', false),
     ('security.ef_migrations', false), ('security.migrations', false),
-    ('sms.phones', true), ('sms.verifications', true), ('sms.participants', true), ('sms.consents', true),
-    ('sms.conversations', true), ('sms.links', true), ('sms.messages', true), ('sms.reminders', true),
-    ('sms.dispatches', true), ('sms.attempts', true), ('sms.transitions', true), ('sms.receipts', true),
-    ('sms.assignments', true), ('sms.counters', true),
-    ('sms.lines', false), ('sms.suppressions', false), ('sms.contacts', false), ('sms.usage', false),
-    ('sms.installation', false), ('sms.ef_migrations', false), ('sms.migrations', false)
+    ('messages.phones', true), ('messages.verifications', true), ('messages.participants', true), ('messages.consents', true),
+    ('messages.conversations', true), ('messages.links', true), ('messages.messages', true), ('messages.reminders', true),
+    ('messages.dispatches', true), ('messages.attempts', true), ('messages.transitions', true), ('messages.receipts', true),
+    ('messages.assignments', true), ('messages.counters', true),
+    ('messages.mailboxes', true), ('messages.imports', true), ('messages.preferences', true),
+    ('messages.members', true), ('messages.emails', true), ('messages.attachments', true),
+    ('messages.outcomes', true), ('messages.notifications', true),
+    ('messages.lines', false), ('messages.suppressions', false), ('messages.contacts', false), ('messages.usage', false),
+    ('messages.installation', false), ('messages.ef_migrations', false), ('messages.migrations', false)
 ) AS expected(relation, editable);
 SQL
 )

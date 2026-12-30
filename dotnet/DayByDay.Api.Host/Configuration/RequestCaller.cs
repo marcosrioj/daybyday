@@ -1,6 +1,6 @@
 using DayByDay.Api.Host.Middleware;
+using DayByDay.Messages.Business.Conversation.Sms.Abstractions;
 using DayByDay.Models.Security.Constants;
-using DayByDay.Sms.Business.Message.Abstractions;
 
 namespace DayByDay.Api.Host.Configuration;
 

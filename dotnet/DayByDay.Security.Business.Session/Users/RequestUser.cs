@@ -11,12 +11,15 @@ public sealed class RequestUser(IHttpContextAccessor http, ActingUser acting) : 
 {
     public const string Claim = "uid";
     public const string AgentClaim = "agent";
+    public const string ScopeClaim = "scope";
 
     public Guid UserId => acting.Id ?? Of(http.HttpContext?.User) ?? throw ApiErrorException.Denied;
 
     public string? Agent => acting.Id == null ? http.HttpContext?.User.FindFirstValue(AgentClaim) : null;
 
     public string? Source => acting.Id == null ? null : acting.Source;
+
+    public bool Allows(string scope) => Agent == null || http.HttpContext!.User.HasClaim(ScopeClaim, scope);
 
     // The user a signed-in principal names, or null.
     public static Guid? Of(ClaimsPrincipal? principal) =>

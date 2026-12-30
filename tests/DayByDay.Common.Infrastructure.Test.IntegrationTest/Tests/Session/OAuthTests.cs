@@ -256,7 +256,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         using var server = new Server(database.Source!);
         var client = await Register(server);
         var location = await server.Service.Authorize(
-            Authorize(client, "planning:read mail:read", server.Resource),
+            Authorize(client, "planning:read messages:email:read", server.Resource),
             default
         );
         var id = location[(location.LastIndexOf('/') + 1)..];
@@ -265,7 +265,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         var pending = await server.Service.Request(id, default);
         Assert.Equal("Test assistant", pending.ClientName);
         Assert.Equal("client.example.test", pending.RedirectHost);
-        Assert.Equal(["planning:read", "mail:read"], pending.Requested);
+        Assert.Equal(["planning:read", "messages:email:read"], pending.Requested);
         Assert.Equal(12, pending.Available.Length);
 
         // The user narrows the request to one scope.
@@ -471,7 +471,9 @@ public sealed class OAuthTests(PlanningDatabase database)
         // A narrower scope is allowed. A wider one is not.
         Assert.Equal(
             "invalid_scope",
-            (await Fails(server.Service.Token(Refresh(client, refresh1, "mail:read"), default))).Error
+            (
+                await Fails(server.Service.Token(Refresh(client, refresh1, "messages:email:read"), default))
+            ).Error
         );
         var second = Parse(await server.Service.Token(Refresh(client, refresh1, "planning:read"), default));
         Assert.Equal("planning:read", second.GetProperty("scope").GetString());
@@ -570,13 +572,13 @@ public sealed class OAuthTests(PlanningDatabase database)
         using var server = new Server(database.Source!);
         var client = await Register(server);
         var location = await server.Service.Authorize(
-            Authorize(client, McpScopes.MailRead, server.Resource),
+            Authorize(client, McpScopes.EmailRead, server.Resource),
             default
         );
         var id = location[(location.LastIndexOf('/') + 1)..];
         var redirect = await server.Service.Decide(
             id,
-            new OAuthDecisionDto(true, [McpScopes.MailRead], false),
+            new OAuthDecisionDto(true, [McpScopes.EmailRead], false),
             default
         );
         Assert.Contains("code=", redirect);
@@ -597,7 +599,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         // A client that names no permission asks for the readers that it always asked for.
         var request = await server.Service.Request(await Ask(null), default);
         Assert.NotEmpty(request.Requested);
-        Assert.DoesNotContain(request.Requested, scope => scope.StartsWith("sms:"));
+        Assert.DoesNotContain(request.Requested, scope => scope.StartsWith("messages:sms:"));
         Assert.Superset(
             new HashSet<string> { McpScopes.SmsRead, McpScopes.SmsWrite, McpScopes.SmsSend },
             request.Available.ToHashSet()
@@ -623,7 +625,7 @@ public sealed class OAuthTests(PlanningDatabase database)
         var wider = Refresh(
             client,
             tokens.GetProperty("refresh_token").GetString()!,
-            "planning:read sms:read sms:send"
+            "planning:read messages:sms:read messages:sms:send"
         );
         Assert.Equal("invalid_scope", (await Fails(server.Service.Token(wider, default))).Error);
     }

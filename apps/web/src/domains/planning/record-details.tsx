@@ -26,7 +26,7 @@ import { Skeleton } from "../../shared/ui/controls";
 import { RouteLink } from "../../shared/ui/route-link";
 import { SectionTitle } from "../../shared/ui/section-title";
 import { ActivityJump, RecordActivity } from "../activity/activity";
-import { RecordSms } from "../sms/record-sms";
+import { RecordMessages } from "../messages/record-messages";
 import { isOverdue, taskItems } from "./items";
 import { Editor } from "./editor";
 import { ProviderLink } from "./editor-controls";
@@ -328,7 +328,7 @@ function RecordBody({
       ) : (
         <EventFacts item={item} description={description} />
       )}
-      <RecordSms record={item} />
+      <RecordMessages record={item} />
       {item.id && <Attachments item={item} />}
       {item.id && <History item={item} />}
       <ProviderLink href={item.webLink} />

@@ -1,23 +1,24 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Mail.Business.Message.Abstractions;
-using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Messages.Business.Conversation.Abstractions;
+using DayByDay.Models.Messages.Dtos.Settings;
 using DayByDay.Models.Security.Dtos.McpAccess;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 
 namespace DayByDay.Operations.Business.Backup.Settings;
 
-// Read and write the settings that Mail and MCP access own through their feature interfaces. No read calls a provider.
+// Read and write the settings that Messages and MCP access own through their feature interfaces. No read calls a provider.
 // Credentials never pass through here.
-internal sealed class BackupConfiguration(IMailService mail, IMcpAccessService assistants)
+internal sealed class BackupConfiguration(IMessageSettingsService messages, IMcpAccessService assistants)
 {
     public async Task<BackupSettings> Capture(CancellationToken ct)
     {
-        var current = await mail.Status(ct);
+        var choices = await messages.Choices(ct);
         var rules = await assistants.Settings(ct);
         return new BackupSettings(
-            new BackupMailSettings(current.TriageEnabled, current.TaskListId, current.Zone),
-            new BackupAssistantSettings(rules.Rules, rules.AskDays)
+            null,
+            new BackupAssistantSettings(rules.Rules, rules.AskDays),
+            [.. choices.Select(Of)]
         );
     }
 
@@ -38,9 +39,10 @@ internal sealed class BackupConfiguration(IMailService mail, IMcpAccessService a
     // one of them leaves it alone.
     public async Task Apply(BackupSettings target, BackupSettings current, CancellationToken ct)
     {
-        if (target.Mail != current.Mail)
+        var chosen = BackupChoices.Target(target, current.Messages ?? []);
+        if (chosen.Length > 0)
         {
-            await WriteMail(target.Mail, ct);
+            await WriteMessages(chosen, ct);
         }
         if (target.Assistants is { } rules && rules != current.Assistants)
         {
@@ -53,9 +55,10 @@ internal sealed class BackupConfiguration(IMailService mail, IMcpAccessService a
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var reverted = true;
-        if (previous.Mail != attempted.Mail)
+        var chosen = BackupChoices.Previous(previous.Messages ?? [], attempted);
+        if (chosen.Length > 0)
         {
-            reverted &= await Try(() => WriteMail(previous.Mail, deadline.Token));
+            reverted &= await Try(() => WriteMessages(chosen, deadline.Token));
         }
         if (previous.Assistants is { } rules && attempted.Assistants != null && rules != attempted.Assistants)
         {
@@ -76,12 +79,49 @@ internal sealed class BackupConfiguration(IMailService mail, IMcpAccessService a
         }
     }
 
-    private Task<bool> WriteMail(BackupMailSettings settings, CancellationToken ct) =>
-        mail.Configure(
-            new MailSettingsRequestDto(settings.TriageEnabled, settings.TaskListId, settings.Zone),
-            ct
-        );
+    private Task<bool> WriteMessages(BackupMessageChoice[] choices, CancellationToken ct) =>
+        messages.RestoreChoices([.. choices.Select(Of)], ct);
 
     private Task<bool> WriteAssistants(BackupAssistantSettings settings, CancellationToken ct) =>
         assistants.SaveSettings(new McpSettingsDto(settings.Rules, settings.AskDays), ct);
+
+    private static BackupMessageChoice Of(MessageChoiceDto row) =>
+        new(
+            row.Channel,
+            row.Provider,
+            row.Address,
+            row.Paused,
+            row.Replies,
+            row.Matching,
+            row.Confirmations,
+            row.Actions,
+            row.Relay,
+            row.Sorting,
+            row.Creation,
+            row.Linking,
+            row.Suggestions,
+            row.Notices,
+            row.TaskListId,
+            row.Zone
+        );
+
+    private static MessageChoiceDto Of(BackupMessageChoice row) =>
+        new(
+            row.Channel,
+            row.Provider,
+            row.Address,
+            row.Paused,
+            row.Replies,
+            row.Matching,
+            row.Confirmations,
+            row.Actions,
+            row.Relay,
+            row.Sorting,
+            row.Creation,
+            row.Linking,
+            row.Suggestions,
+            row.Notices,
+            row.TaskListId,
+            row.Zone
+        );
 }

@@ -4,19 +4,16 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using DayByDay.Api.Host.Configuration;
-using DayByDay.Api.Mcp;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Messages;
+using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Messages.Sms;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Sms;
+using DayByDay.Messages.Business.Conversation.Sms;
+using DayByDay.Messages.Business.Conversation.Twilio;
+using DayByDay.Messages.Common.Persistence.Entities;
+using DayByDay.Models.Messages.Constants;
 using DayByDay.Models.Security.Constants;
-using DayByDay.Models.Sms.Constants;
 using DayByDay.Security.Business.Session.OAuth;
-using DayByDay.Security.Business.Session.OAuth.Abstractions;
-using DayByDay.Security.Business.Session.Users;
 using DayByDay.Security.Common.Domain;
-using DayByDay.Sms.Business.Message;
-using DayByDay.Sms.Business.Message.Twilio;
-using DayByDay.Sms.Common.Persistence.Entities;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -36,7 +33,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
 
     private async Task<BrowserHost> Start(string mode = SmsModes.Live)
     {
-        var settings = new SmsTestSettings { [Variables.SmsMode] = mode };
+        var settings = new MessageTestSettings { [Variables.SmsMode] = mode };
         var host = await BrowserHost.Start(database, new McpIngress(Machine, Public), services =>
             services
                 .AddSingleton<IVariables>(settings)
@@ -53,7 +50,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
                     )
                 )
         );
-        await using var db = PlanningDatabase.SmsContext(host.Rows);
+        await using var db = PlanningDatabase.MessagesContext(host.Rows);
         db.Lines.Add(
             new()
             {
@@ -107,7 +104,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
 
     private static async Task<int> Saved(BrowserHost host)
     {
-        await using var db = PlanningDatabase.SmsContext(host.Rows);
+        await using var db = PlanningDatabase.MessagesContext(host.Rows);
         return await db.Receipts.IgnoreQueryFilters().CountAsync();
     }
 
@@ -115,7 +112,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
     public async Task ASignedMessageIsSavedOnceAndAnsweredWithNothingToSay()
     {
         await using var host = await Start();
-        var fields = SmsHarness.Inbound(
+        var fields = MessageHarness.Inbound(
             Sam,
             "Bonjour \u00e0 tous & good day = 100% \ud83d\ude00 + more",
             Line
@@ -149,7 +146,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
     public async Task AnythingThatTheProviderDidNotSignIsRefusedBeforeItCounts()
     {
         await using var host = await Start();
-        var fields = SmsHarness.Inbound(Sam, "STOP", Line);
+        var fields = MessageHarness.Inbound(Sam, "STOP", Line);
         var address = $"https://{Machine}{SmsWebhook.InboundPath}";
         string Signed(string url, string? secret = null) =>
             secret == null ? FakeTwilio.Sign(url, fields) : FakeTwilio.Sign(url, fields, secret);
@@ -233,7 +230,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
         parts.Content = new MultipartFormDataContent { { new StringContent("STOP"), "Body" } };
         await Refused(parts);
         // Refused at its size, before anything looks at the signature.
-        var large = SmsHarness.Inbound(Sam, new string('x', SmsWebhook.MaxBytes), Line);
+        var large = MessageHarness.Inbound(Sam, new string('x', SmsWebhook.MaxBytes), Line);
         await Refused(Post(SmsWebhook.InboundPath, large), 400);
         var cookie = Post(SmsWebhook.InboundPath, fields);
         cookie.Headers.Add("Cookie", "a=b");
@@ -244,7 +241,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
         await Refused(Post(SmsWebhook.InboundPath, fields, host: Public), 403);
         await Refused(Post(SmsWebhook.InboundPath, fields, host: "other.example.test"), 403);
         Assert.Equal(0, await Saved(host));
-        await using var db = PlanningDatabase.SmsContext(host.Rows);
+        await using var db = PlanningDatabase.MessagesContext(host.Rows);
         Assert.Equal(0, await db.Suppressions.CountAsync());
 
         // The same message with its own signature still counts.
@@ -261,7 +258,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
         await using var host = await Start();
         async Task<int> Status(string? settings, bool sha256, string text)
         {
-            var fields = SmsHarness.Inbound(Sam, text, Line);
+            var fields = MessageHarness.Inbound(Sam, text, Line);
             var address = $"https://{Machine}{SmsWebhook.InboundPath}";
             using var request = Post(
                 SmsWebhook.InboundPath,
@@ -321,10 +318,10 @@ public sealed class SmsHostTests(PlanningDatabase database)
                 "/api/sms/status/%61" + new string('a', 31),
                 $"https://{Machine}/api/sms/inbound",
                 // The rest of the feature is for a signed-in browser.
-                "/api/sms",
-                "/api/sms/threads",
-                "/api/sms/run",
-                "/api/admin/sms",
+                "/api/messages/sms",
+                "/api/messages/threads",
+                "/api/messages/run",
+                "/api/admin/messages/sms",
             }
         )
         {
@@ -362,7 +359,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
     public async Task AFloodFromOneAddressDoesNotKeepTheProviderOut()
     {
         await using var host = await Start();
-        var fields = SmsHarness.Inbound(Sam, "Hello", Line);
+        var fields = MessageHarness.Inbound(Sam, "Hello", Line);
         var limited = 0;
         await Parallel.ForEachAsync(
             Enumerable.Range(0, 640),
@@ -391,14 +388,14 @@ public sealed class SmsHostTests(PlanningDatabase database)
 
     private static readonly (string Method, string Path)[] AdminRoutes =
     [
-        ("GET", "/api/admin/sms"),
-        ("POST", "/api/admin/sms/lines"),
-        ("PUT", $"/api/admin/sms/lines/{Guid.Empty}"),
-        ("PUT", $"/api/admin/sms/lines/{Guid.Empty}/assignment"),
-        ("DELETE", $"/api/admin/sms/lines/{Guid.Empty}/assignment"),
-        ("POST", "/api/admin/sms/release"),
-        ("PUT", "/api/admin/sms/charges"),
-        ("POST", "/api/admin/sms/maintenance"),
+        ("GET", "/api/admin/messages/sms"),
+        ("POST", "/api/admin/messages/sms/lines"),
+        ("PUT", $"/api/admin/messages/sms/lines/{Guid.Empty}"),
+        ("PUT", $"/api/admin/messages/sms/lines/{Guid.Empty}/assignment"),
+        ("DELETE", $"/api/admin/messages/sms/lines/{Guid.Empty}/assignment"),
+        ("POST", "/api/admin/messages/sms/release"),
+        ("PUT", "/api/admin/messages/sms/charges"),
+        ("POST", "/api/admin/messages/sms/maintenance"),
     ];
 
     [PlanningFact]
@@ -411,8 +408,8 @@ public sealed class SmsHostTests(PlanningDatabase database)
             .SelectMany(source => source.Endpoints)
             .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
             .Where(route =>
-                route.RoutePattern.RawText!.Contains("api/sms")
-                || route.RoutePattern.RawText.Contains("admin/sms")
+                route.RoutePattern.RawText!.Contains("api/messages")
+                || route.RoutePattern.RawText.Contains("admin/messages")
             )
             .SelectMany(route =>
                 route
@@ -432,7 +429,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
             )
             .Distinct()
             .ToArray();
-        Assert.True(routes.Length >= 35, $"{routes.Length} routes");
+        Assert.True(routes.Length >= 55, $"{routes.Length} routes");
         Assert.Subset(routes.ToHashSet(), AdminRoutes.ToHashSet());
         foreach (var (method, path) in routes)
         {
@@ -470,26 +467,26 @@ public sealed class SmsHostTests(PlanningDatabase database)
             var refused = await host.Json(user, method, path, body, 403);
             Assert.Equal("admin_only", refused.GetProperty("errorCode").GetString());
         }
-        var status = await host.Json(user, "GET", "/api/sms");
+        var status = await host.Json(user, "GET", "/api/messages/sms");
         Assert.Equal("no_number", status.GetProperty("problem").GetString());
-        await host.Json(user, "GET", $"/api/sms/threads/{Guid.NewGuid()}", expected: 404);
-        await host.Json(user, "GET", $"/api/sms/messages/{Guid.NewGuid()}/delivery", expected: 404);
-        await host.Json(user, "GET", $"/api/sms/drafts/{Guid.NewGuid()}", expected: 404);
+        await host.Json(user, "GET", $"/api/messages/threads/{Guid.NewGuid()}", expected: 404);
+        await host.Json(user, "GET", $"/api/messages/{Guid.NewGuid()}/delivery", expected: 404);
+        await host.Json(user, "GET", $"/api/messages/drafts/{Guid.NewGuid()}", expected: 404);
         await host.Json(
             user,
             "POST",
-            $"/api/sms/drafts/{Guid.NewGuid()}/send",
+            $"/api/messages/drafts/{Guid.NewGuid()}/send",
             new { approval = new string('a', 32) },
             404
         );
         // A body outside the contract never reaches the feature.
-        await host.Json(user, "POST", "/api/sms/verifications", new { number = 5 }, 400);
+        await host.Json(user, "POST", "/api/messages/sms/verifications", new { number = 5 }, 400);
 
         await using (var security = PlanningDatabase.SecurityContext(host.Rows))
         {
             await security.Users.ExecuteUpdateAsync(set => set.SetProperty(row => row.Role, UserRoles.Admin));
         }
-        var overview = await host.Json(user, "GET", "/api/admin/sms");
+        var overview = await host.Json(user, "GET", "/api/admin/messages/sms");
         Assert.Equal("live", overview.GetProperty("mode").GetString());
         Assert.DoesNotContain(Line, overview.GetRawText());
     }
@@ -507,65 +504,8 @@ public sealed class SmsHostTests(PlanningDatabase database)
         await using (var security = PlanningDatabase.SecurityContext(host.Rows))
         {
             id = await security.Users.Select(row => row.Id).SingleAsync();
-            await security.Users.ExecuteUpdateAsync(set => set.SetProperty(row => row.Role, UserRoles.Admin));
         }
-        var line = await host.Json(
-            user,
-            "POST",
-            "/api/admin/sms/lines",
-            new { provider = "simulated", label = "Pilot" },
-            201
-        );
-        await host.Json(
-            user,
-            "PUT",
-            $"/api/admin/sms/lines/{line.GetString()}/assignment",
-            new { userId = id, suspended = false }
-        );
-        // What the worker does at its first tick.
-        await host.Json(user, "POST", "/api/admin/sms/maintenance");
-        const string notice = SmsNotice.Version;
-        var verification = await host.Json(
-            user,
-            "POST",
-            "/api/sms/verifications",
-            new
-            {
-                number = "+1 416 555 0110",
-                agreed = true,
-                noticeVersion = notice,
-            },
-            201
-        );
-        var status = await host.Json(user, "GET", "/api/sms");
-        var passcode = status.GetProperty("verification").GetProperty("simulatedCode").GetString();
-        await host.Json(
-            user,
-            "POST",
-            $"/api/sms/verifications/{verification.GetString()}/check",
-            new { code = passcode, zone = Noon() }
-        );
-        await host.Json(
-            user,
-            "PUT",
-            "/api/sms/settings",
-            new
-            {
-                version = 1,
-                zone = Noon(),
-                quietFrom = "00:00",
-                quietTo = "00:00",
-                leadMinutes = 60,
-                dayTime = "09:00",
-                senderName = "Ana Sample",
-                reminders = true,
-                commands = true,
-                forwarding = true,
-                previews = true,
-                paused = false,
-                noticeVersion = notice,
-            }
-        );
+        await HostPhone.Connect(host, user, id);
         var start = DateTimeOffset.UtcNow.AddDays(2);
         var visit = await host.Json(
             user,
@@ -582,8 +522,9 @@ public sealed class SmsHostTests(PlanningDatabase database)
             }
         );
 
-        var assistant = await Token(
+        var assistant = await HostAssistant.Connect(
             host,
+            Machine,
             id,
             McpScopes.SmsRead,
             McpScopes.SmsWrite,
@@ -592,17 +533,12 @@ public sealed class SmsHostTests(PlanningDatabase database)
             McpScopes.MemoryRead,
             McpScopes.ActivityRead
         );
-        var cursor = (await Tool(host, id, assistant, "changes_since", new { }))
-            .GetProperty("cursor")
-            .GetString();
-        var draft = await Tool(
-            host,
-            id,
-            assistant,
-            "sms_draft_create",
+        var cursor = (await assistant.Call("changes_since", new { })).GetProperty("cursor").GetString();
+        var draft = await assistant.Call(
+            "messages_draft_create",
             new
             {
-                draft = new
+                sms = new
                 {
                     itemKind = "event",
                     itemId = visit.GetString(),
@@ -614,60 +550,55 @@ public sealed class SmsHostTests(PlanningDatabase database)
                 idempotencyKey = "draft-1",
             }
         );
-        var preview = draft.GetProperty("preview");
+        var preview = draft.GetProperty("preview").GetProperty("sms");
         Assert.EndsWith("0120", preview.GetProperty("maskedRecipient").GetString());
         // The person joined the list with the draft. What allows a message to them is still for the user alone.
         Assert.Equal("no_consent", preview.GetProperty("problem").GetString());
+        var person = Assert.Single(await HostPhone.People(host, user));
         await host.Json(
             user,
             "POST",
-            $"/api/sms/participants/{draft.GetProperty("participantId").GetString()}/consents",
+            $"/api/messages/sms/people/{person.GetProperty("id").GetString()}/consents",
             new
             {
                 granted = true,
                 method = "email",
                 obtainedUtc = DateTimeOffset.UtcNow.AddMinutes(-1),
                 evidence = "Synthetic email",
-                noticeVersion = notice,
+                noticeVersion = SmsNotice.Version,
             },
             201
         );
-        async Task<JsonElement> Send(string approval, string key) =>
-            await Tool(
-                host,
-                id,
-                assistant,
-                "sms_send",
-                new
-                {
-                    draftId = draft.GetProperty("id").GetString(),
-                    approval,
-                    detail = "The user agreed to this text.",
-                    idempotencyKey = key,
-                },
-                false
-            );
-        var wrong = await Send(new string('b', 32), "send-0");
-        Assert.Contains("APPROVAL_REQUIRED", wrong.GetRawText());
+        object Send(string? approval, string key) =>
+            new
+            {
+                draftId = draft.GetProperty("id").GetString(),
+                approval,
+                detail = "The user agreed to this text.",
+                idempotencyKey = key,
+            };
+        async Task<string?> Sent(string? approval, string key) =>
+            (await assistant.Call("messages_send", Send(approval, key))).GetProperty("state").GetString();
+        await assistant.Refused("APPROVAL_REQUIRED", "messages_send", Send(new string('b', 32), "send-0"));
         // With their agreement the message is an invitation, which nobody approved yet. The answer holds it.
-        var changed = await Send(preview.GetProperty("approval").GetString()!, "send-1");
-        Assert.Contains("APPROVAL_REQUIRED", changed.GetRawText());
-        var invitation = JsonDocument
-            .Parse(changed.GetProperty("content")[1].GetProperty("text").GetString()!)
-            .RootElement.GetProperty("details");
+        var invitation = await assistant.Refused(
+            "APPROVAL_REQUIRED",
+            "messages_send",
+            Send(preview.GetProperty("approval").GetString(), "send-1")
+        );
         Assert.Contains("Reply CONFIRM", invitation.GetProperty("text").GetString());
-        var approval = invitation.GetProperty("approval").GetString()!;
-        Assert.Contains("pending", (await Send(approval, "send-2")).GetRawText());
+        var approval = invitation.GetProperty("approval").GetString();
+        Assert.Equal("pending", await Sent(approval, "send-2"));
         // Another key for the same approved draft is the same message.
-        Assert.Contains("pending", (await Send(approval, "send-3")).GetRawText());
-        await host.Json(user, "POST", "/api/sms/run");
+        Assert.Equal("pending", await Sent(approval, "send-3"));
+        await host.Json(user, "POST", "/api/messages/run");
 
         // Words of a search travel in a header, also those with accents, and one in the address finds nothing more.
         Assert.Empty(Threads(await Search(host, user, "z\u00e8bre")));
         var thread = Assert.Single(Threads(await Search(host, user, "z\u00e9bra")));
-        Assert.Single(Threads(await host.Json(user, "GET", "/api/sms/threads?search=nothing")));
+        Assert.Single(Threads(await host.Json(user, "GET", "/api/messages/threads?search=nothing")));
         var messages = (
-            await host.Json(user, "GET", $"/api/sms/threads/{thread.GetProperty("id").GetString()}")
+            await host.Json(user, "GET", $"/api/messages/threads/{thread.GetProperty("id").GetString()}")
         ).GetProperty("messages");
         var message = Assert.Single(messages.EnumerateArray());
         Assert.Equal(
@@ -678,11 +609,8 @@ public sealed class SmsHostTests(PlanningDatabase database)
                 message.GetProperty("agent").GetString()
             )
         );
-        var read = await Tool(
-            host,
-            id,
-            assistant,
-            "sms_get",
+        var read = await assistant.Call(
+            "messages_thread_get",
             new { threadId = thread.GetProperty("id").GetString() }
         );
         Assert.Contains("zebra", read.GetRawText());
@@ -699,7 +627,7 @@ public sealed class SmsHostTests(PlanningDatabase database)
             }
         )
         {
-            var result = (await Tool(host, id, assistant, tool, arguments)).GetRawText();
+            var result = (await assistant.Call(tool, arguments)).GetRawText();
             foreach (var secret in new[] { "zebra papers", "Quill", "5550120" })
             {
                 Assert.DoesNotContain(secret, result);
@@ -712,17 +640,17 @@ public sealed class SmsHostTests(PlanningDatabase database)
                 .Replace("\"zebr\"", "")
         );
         // Without these permissions the tools do not exist.
-        var reader = await Token(host, id, McpScopes.PlanningRead);
+        var reader = await HostAssistant.Connect(host, Machine, id, McpScopes.PlanningRead);
         Assert.Equal(
-            HttpStatusCode.Forbidden,
-            (await Rpc(host, id, reader, "sms_threads", new { })).StatusCode
+            $"{McpScopes.EmailRead} or {McpScopes.SmsRead}",
+            await reader.Missing("messages_threads", new { })
         );
     }
 
     // The page of conversations with these words, as the web app asks for it.
     private static async Task<JsonElement> Search(BrowserHost host, BrowserHost.Browser user, string words)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/sms/threads");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/messages/threads");
         request.Headers.Host = "localhost:7443";
         request.Headers.Add("Cookie", user.Cookies);
         request.Headers.Add("DayByDay-Search", Uri.EscapeDataString(words));
@@ -732,104 +660,4 @@ public sealed class SmsHostTests(PlanningDatabase database)
     }
 
     private static JsonElement[] Threads(JsonElement page) => [.. page.GetProperty("items").EnumerateArray()];
-
-    // A time zone where it is about noon now, so that the quiet hours of a participant never hold a message of a test that
-    // runs on the real clock.
-    private static string Noon()
-    {
-        var ahead = 12 - DateTimeOffset.UtcNow.Hour;
-        return ahead == 0 ? "Etc/GMT"
-            : ahead > 0 ? $"Etc/GMT-{ahead}"
-            : $"Etc/GMT+{-ahead}";
-    }
-
-    // An access token of an assistant that this user approved.
-    private static async Task<string> Token(BrowserHost host, Guid user, params string[] scopes)
-    {
-        const string redirect = "https://client.example.test/callback";
-        const string verifier = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ0123456789";
-        var challenge = Convert
-            .ToBase64String(System.Security.Cryptography.SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
-        var resource = $"https://{Machine}{McpAddress.Path(user)}";
-        using var scope = host.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<ActingUser>().Id = user;
-        var service = scope.ServiceProvider.GetRequiredService<IOAuthService>();
-        var registered = JsonDocument.Parse(
-            await service.Register(new("Muse", [redirect], null, null, null), default)
-        );
-        var client = registered.RootElement.GetProperty("client_id").GetString()!;
-        var location = await service.Authorize(
-            new(client, redirect, "code", string.Join(' ', scopes), "s", challenge, "S256", resource),
-            default
-        );
-        var approved = await service.Decide(
-            location[(location.LastIndexOf('/') + 1)..],
-            new(true, scopes, false),
-            default
-        );
-        var code = QueryHelpers.ParseQuery(new Uri(approved).Query)["code"].ToString();
-        var tokens = JsonDocument.Parse(
-            await service.Token(
-                new("authorization_code", code, redirect, client, verifier, null, null, null),
-                default
-            )
-        );
-        return tokens.RootElement.GetProperty("access_token").GetString()!;
-    }
-
-    private static async Task<HttpResponseMessage> Rpc(
-        BrowserHost host,
-        Guid user,
-        string token,
-        string tool,
-        object arguments
-    )
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, McpAddress.Path(user))
-        {
-            Content = System.Net.Http.Json.JsonContent.Create(
-                new
-                {
-                    jsonrpc = "2.0",
-                    id = 1,
-                    method = "tools/call",
-                    @params = new { name = tool, arguments },
-                }
-            ),
-        };
-        request.Headers.Host = Machine;
-        request.Headers.Add("X-Forwarded-Proto", "https");
-        request.Headers.Add("CF-Connecting-IP", "192.0.2.1");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Headers.Accept.ParseAdd("application/json, text/event-stream");
-        return await host.Send(request);
-    }
-
-    private static async Task<JsonElement> Tool(
-        BrowserHost host,
-        Guid user,
-        string token,
-        string tool,
-        object arguments,
-        bool succeeds = true
-    )
-    {
-        using var response = await Rpc(host, user, token, tool, arguments);
-        var text = await response.Content.ReadAsStringAsync();
-        Assert.True(response.IsSuccessStatusCode, text);
-        if (response.Content.Headers.ContentType?.MediaType == "text/event-stream")
-        {
-            text = text.Split('\n').First(row => row.StartsWith("data:", StringComparison.Ordinal))[5..];
-        }
-        var result = JsonDocument.Parse(text).RootElement.GetProperty("result").Clone();
-        if (!succeeds)
-        {
-            return result;
-        }
-        Assert.False(result.TryGetProperty("isError", out var failed) && failed.GetBoolean(), text);
-        return result.GetProperty("structuredContent");
-    }
 }

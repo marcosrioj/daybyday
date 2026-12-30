@@ -13,7 +13,8 @@ import { ListPagination, useListPage, usePageSize } from "../../shared/ui/pagina
 import { stillReviewing } from "../settings/settings-route";
 import { noticeVersion, participantNotice } from "./sms-notice";
 import { methodText, onlySends } from "./sms-text";
-import { after, smsSettingsPath } from "./use-sms";
+import { after } from "../messages/use-messages";
+import { smsSettingsPath } from "./use-sms";
 
 const root = [...smsSettingsPath, "people"];
 
@@ -40,7 +41,7 @@ export function PersonForm({ person, close }: { person: SmsParticipant; close: (
     if (busy) return;
     void write(
       () =>
-        api.updateSmsParticipant(person.id, {
+        api.updateMessagePerson(person.id, {
           version: person.version,
           name,
           language,
@@ -230,7 +231,7 @@ export function ConsentDialog({
             </select>
           </Field>
           {granted && (
-            <figure className="sms-notice" aria-label="Words to agree to">
+            <figure className="message-notice" aria-label="Words to agree to">
               <figcaption>
                 The person agrees to these words, on paper or in a message to you:
               </figcaption>
@@ -328,11 +329,13 @@ export function ConsentDialog({
 // Asks before somebody is blocked, because nobody can bring back what they write from then on.
 export function BlockDialog({
   name,
+  channel = "sms",
   busy,
   close,
   block,
 }: {
   name: string;
+  channel?: string;
   busy: boolean;
   close: () => void;
   block: () => void;
@@ -341,8 +344,10 @@ export function BlockDialog({
     <Dialog title={"Block " + name} close={close}>
       <p>
         DayByDay keeps nothing that they write from now on, and sends them nothing. Their
-        conversations close, and you can still read them. They are not told. A STOP from them still
-        counts, and you can unblock them at any time.
+        conversations close, and you can still read them. They are not told.{" "}
+        {channel === "email"
+          ? "Your mailbox still gets their email, and you can unblock them at any time."
+          : "A STOP from them still counts, and you can unblock them at any time."}
       </p>
       <div className="actions mt-5">
         <button data-focus onClick={close}>
@@ -431,7 +436,7 @@ export function SmsPeople({ status }: { status: SmsStatus }) {
                     <button
                       aria-label={"Unblock " + name}
                       disabled={busy}
-                      onClick={() => void write(() => api.blockSmsParticipant(item.id, false))}
+                      onClick={() => void write(() => api.blockMessagePerson(item.id, false))}
                     >
                       <UserRoundCheck aria-hidden />
                       Unblock
@@ -481,7 +486,7 @@ export function SmsPeople({ status }: { status: SmsStatus }) {
           name={person.label}
           busy={busy}
           close={close}
-          block={() => confirm(person, "block", () => api.blockSmsParticipant(person.id, true))}
+          block={() => confirm(person, "block", () => api.blockMessagePerson(person.id, true))}
         />
       )}
       {person && step === "remove" && (
@@ -499,7 +504,7 @@ export function SmsPeople({ status }: { status: SmsStatus }) {
             <button
               className="danger"
               disabled={busy}
-              onClick={() => confirm(person, "remove", () => api.removeSmsParticipant(person.id))}
+              onClick={() => confirm(person, "remove", () => api.removeMessagePerson(person.id))}
             >
               Remove person
             </button>

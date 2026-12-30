@@ -1,0 +1,608 @@
+/* A message as it goes out, and the words that a person agrees to. Line breaks and long numbers stay readable. */
+.message-preview,
+.message-notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.message-notice {
+  justify-items: start;
+}
+:is(.message-preview, .message-notice) figcaption {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+:is(.message-preview, .message-notice) blockquote {
+  margin: 0;
+  color: var(--ink);
+}
+.message-preview blockquote {
+  width: fit-content;
+  max-width: min(100%, 34rem);
+  padding: 10px 14px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+}
+.message-preview p {
+  font-size: 0.88rem;
+}
+.message-preview small {
+  display: block;
+}
+.message-notice p {
+  font-size: 0.9rem;
+}
+
+/* The people, subject and files of an email. A long address breaks instead of making the card wider. */
+.message-headers {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.88rem;
+}
+.message-headers > div {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 10px;
+}
+.message-headers dt {
+  color: var(--muted);
+}
+.message-headers dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.message-files {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.message-files > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+.message-files small {
+  display: inline;
+  white-space: nowrap;
+}
+.message-people {
+  color: var(--muted);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+.message-list,
+.message-thread,
+.message-steps,
+.message-chips,
+.message-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:is(.message-list, .message-chips, .message-choices) > li {
+  margin: 0;
+}
+.message-list {
+  container: message-list / inline-size;
+  gap: 12px;
+}
+.list-results > .message-list {
+  margin-top: 12px;
+}
+
+/* The link of a conversation is stretched over its card. The tasks and events on the card keep their own hit targets above
+   that link. */
+.message-row {
+  --message-icon: 40px;
+  --message-gap: 14px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.message-row:has(.message-row-link:hover) {
+  border-color: var(--control-outline);
+  background: var(--soft);
+}
+.message-row[data-unread] {
+  border-color: var(--selected-ink);
+}
+.message-row[data-unread] .message-last {
+  color: var(--ink);
+  font-weight: 650;
+}
+.message-row-link {
+  display: grid;
+  grid-template: "icon text state" / auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px var(--message-gap);
+  color: var(--ink);
+}
+.message-row-link::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+.message-row-link:focus-visible {
+  outline: 0;
+}
+.message-row-link:focus-visible::after {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.message-row-link .icon-block {
+  grid-area: icon;
+  width: var(--message-icon);
+  height: var(--message-icon);
+}
+.message-row-text {
+  grid-area: text;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.message-last {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.message-row-state {
+  grid-area: state;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+/* What a state means shows under the pointer, also through the stretched link. */
+.message-row-state [title] {
+  position: relative;
+  z-index: 1;
+}
+.message-row > .message-about {
+  margin-inline-start: calc(var(--message-icon) + var(--message-gap));
+}
+@container message-list (max-width: 32rem) {
+  .message-row-link {
+    grid-template: "icon text" "icon state" / auto minmax(0, 1fr);
+  }
+  .message-row-state {
+    justify-content: flex-start;
+  }
+}
+@container message-list (max-width: 18rem) {
+  .message-row > .message-about {
+    margin-inline-start: 0;
+  }
+}
+
+/* The tasks and events of a conversation. Green and blue mean the same here as in the calendar. */
+.message-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.message-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.message-chips > li {
+  max-width: 100%;
+}
+.message-chip,
+button.message-add {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 3px 11px 3px 9px;
+  border: 1px solid color-mix(in oklab, var(--kind-ink, var(--accent)) 28%, var(--line));
+  border-radius: 999px;
+  color: var(--kind-ink, var(--accent));
+  background: var(--kind-wash, transparent);
+  font-size: 0.84rem;
+  font-weight: 720;
+}
+button.message-add {
+  border-style: dashed;
+}
+a.message-chip:hover {
+  border-color: var(--kind-ink);
+}
+:is(.message-chip, .message-add) .lucide {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.message-chip-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.message-chip :is(time, small) {
+  flex: none;
+  color: inherit;
+  font-size: 0.78rem;
+  font-weight: 560;
+}
+.message-chip[data-removed] {
+  --kind-ink: var(--muted);
+  --kind-wash: var(--soft);
+  border-style: dashed;
+}
+@media (pointer: coarse) {
+  .message-chip,
+  button.message-add {
+    min-height: 40px;
+  }
+  .message-chips {
+    gap: 8px;
+  }
+}
+
+/* What a conversation can be linked to. A check acts at once, so a row says all that it takes to choose. */
+dialog > .stack > .search-box {
+  flex: none;
+}
+.message-choices {
+  gap: 0;
+}
+.message-choices > li + li {
+  border-top: 1px solid var(--line);
+}
+.message-choice {
+  min-height: 52px;
+  padding: 8px 4px;
+  overflow-wrap: anywhere;
+}
+.message-choice:has(input:disabled) {
+  cursor: default;
+}
+.message-choice > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.message-choice strong {
+  font-size: 0.95rem;
+}
+.message-choice :is(time, .message-last) {
+  font-size: 0.84rem;
+  font-weight: 560;
+}
+.message-choice time {
+  white-space: nowrap;
+}
+.message-kind {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--kind-ink);
+  background: var(--kind-wash);
+}
+.message-kind .lucide {
+  width: 17px;
+  height: 17px;
+}
+
+/* The section of a task or an event. Its pages belong to the list above them and not to the edge of the panel. */
+.message-section {
+  --pager-bleed: 0px;
+  scroll-margin-top: 60px;
+}
+.message-section .pager {
+  position: static;
+  box-shadow: none;
+}
+
+/* What came in stands at the left, and what went out at the right, as in the messages app of a phone. */
+.message-card {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 40rem);
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+}
+.message-card[data-direction="out"] {
+  justify-self: end;
+  background: var(--surface);
+}
+.message-card[data-leg="owner"] {
+  border-style: dashed;
+}
+.message-text {
+  margin: 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.message-reason {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+/* What folds inside a message or between two choices takes no line of its own. */
+:is(.message-details, .message-quoted, .message-outcomes, .message-mailbox, .message-more) {
+  min-width: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+:is(.message-details, .message-quoted, .message-outcomes, .message-mailbox) > summary {
+  width: fit-content;
+  max-width: 100%;
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+:is(.message-details, .message-quoted, .message-outcomes, .message-mailbox)[open] > * + * {
+  margin-top: 8px;
+}
+.message-quoted > .message-text {
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* What became of a message in the planner. A suggestion has the amber of everything that waits for a decision. */
+.message-effect {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.message-effect > .message-about > span > .lucide {
+  display: inline;
+  width: 17px;
+  height: 17px;
+  margin-inline-end: 3px;
+  vertical-align: -3px;
+}
+.message-effect[data-waits] {
+  padding: 12px 14px;
+  border: 1px solid light-dark(#f1d39b, #6a4f2a);
+  border-radius: 10px;
+  background: light-dark(#fff7e5, #392b1c);
+}
+.message-effect[data-waits] > .message-about {
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.message-change {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.message-change dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.message-change dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+.message-change del {
+  color: var(--muted);
+}
+.message-change ins {
+  font-weight: 650;
+  text-decoration: none;
+  white-space: pre-wrap;
+}
+.message-change .lucide {
+  display: inline;
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+.message-steps {
+  margin-top: 8px;
+  padding-inline-start: 14px;
+  border-inline-start: 2px solid var(--line);
+}
+.message-steps small {
+  display: block;
+}
+.message-steps strong {
+  font-size: 0.9rem;
+}
+.message-steps p {
+  font-size: 0.88rem;
+}
+
+/* A choice for OpenAI, with what it comes to under it. */
+.message-operation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+}
+.message-state small {
+  display: inline;
+}
+.message-counts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.message-counts > li {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: 8px;
+}
+.message-counts strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.message-counts small {
+  display: block;
+}
+
+.failure-list.sms-people li > div:first-child {
+  flex: 1 1 16rem;
+}
+.failure-list.sms-people li > .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sms-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.sms-name .badge {
+  align-self: center;
+}
+/* A link inside a sentence keeps the height of its line. */
+.sms-inline {
+  display: inline;
+  font-size: inherit;
+}
+
+/* Admin */
+.sms-lines {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sms-lines > li {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.sms-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.sms-check .lucide {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.sms-check[data-ready="true"] .lucide {
+  color: var(--task-ink);
+}
+.sms-usage table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.sms-usage :is(th, td) {
+  padding: 8px 10px 8px 0;
+  border-top: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.sms-usage thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.sms-usage th small {
+  display: block;
+  font-weight: 500;
+}
+
+.nav-count {
+  margin-inline-start: auto;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  text-align: center;
+  color: var(--primary-ink);
+  background: var(--primary);
+  font-size: 0.75rem;
+  line-height: 18px;
+}
+.sidebar nav button {
+  position: relative;
+}
+.sidebar[data-compact="true"] .nav-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+@media (max-width: 560px) {
+  /* Four columns do not fit, so each amount gets a line with its own name. */
+  .sms-usage thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .sms-usage :is(table, tbody, tr, th, td) {
+    display: block;
+  }
+  .sms-usage tr {
+    padding-block: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .sms-usage tr > * {
+    padding: 2px 0;
+    border: 0;
+  }
+  .sms-usage td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sms-usage td::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+}

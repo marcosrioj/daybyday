@@ -12,6 +12,7 @@ import {
 import { useLocale } from "../../providers/preferences";
 import { useSession, useWrite } from "../../providers/session";
 import { message } from "../../platform/api";
+import { base64Of, download, fileSize } from "../../shared/lib/files";
 import type { Entry, Schema } from "../../shared/types/contracts";
 import { IconButton } from "../../shared/ui/controls";
 import { SectionTitle } from "../../shared/ui/section-title";
@@ -151,14 +152,6 @@ export function Checklist({ taskId, total }: { taskId: string; total: number }) 
   );
 }
 
-function size(bytes: number) {
-  return bytes < 1024
-    ? bytes + " B"
-    : bytes < 1024 * 1024
-      ? (bytes / 1024).toFixed(1) + " KB"
-      : (bytes / 1024 / 1024).toFixed(1) + " MB";
-}
-
 // Files stay in the storage of DayByDay and travel with Settings backups. A file may hold up to 10 MB.
 export function Attachments({ item }: { item: Entry }) {
   const { api } = useSession();
@@ -178,33 +171,23 @@ export function Attachments({ item }: { item: Entry }) {
       setProblem("Choose a file of up to 10 MB.");
       return;
     }
-    const buffer = new Uint8Array(await file.arrayBuffer());
-    let binary = "";
-    for (let i = 0; i < buffer.length; i += 0x8000) {
-      binary += String.fromCharCode(...buffer.subarray(i, i + 0x8000));
-    }
+    const contentBase64 = await base64Of(file);
     await write(
       () =>
         api.addAttachment(item.kind, item.id, {
           fileName: file.name,
           contentType: file.type || null,
-          contentBase64: btoa(binary),
+          contentBase64,
         }),
       undefined,
       false,
     );
     if (input.current) input.current.value = "";
   }
-  async function download(row: Schema["AttachmentDto"]) {
+  async function open(row: Schema["AttachmentDto"]) {
     try {
       const { contentBase64 } = await api.attachment(row.id);
-      const bytes = Uint8Array.from(atob(contentBase64), (c) => c.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([bytes], { type: row.contentType }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = row.fileName;
-      link.click();
-      URL.revokeObjectURL(url);
+      download(row.fileName, row.contentType, contentBase64);
     } catch (failure) {
       setProblem(message(failure));
     }
@@ -224,11 +207,11 @@ export function Attachments({ item }: { item: Entry }) {
           {rows.map((row) => (
             <li key={row.id}>
               <span>
-                <strong>{row.fileName}</strong> · {size(Number(row.sizeBytes))} ·{" "}
+                <strong>{row.fileName}</strong> · {fileSize(Number(row.sizeBytes))} ·{" "}
                 {stamp(row.createdUtc)}
               </span>
               <span className="actions">
-                <IconButton label={"Download · " + row.fileName} onClick={() => void download(row)}>
+                <IconButton label={"Download · " + row.fileName} onClick={() => void open(row)}>
                   <Download />
                 </IconButton>
                 <IconButton

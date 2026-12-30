@@ -3,12 +3,12 @@ using System.Text;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Mail.Business.Message;
+using DayByDay.Messages.Business.Conversation.Email;
+using DayByDay.Messages.Business.Conversation.Sms;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Planning.Business.TaskItem;
 using DayByDay.Security.Business.Session.Controllers;
 using DayByDay.Security.Business.Session.OAuth;
-using DayByDay.Sms.Business.Message;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Net.Http.Headers;
@@ -61,12 +61,12 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
             }
         }
         else if (
-            syncPush || request.Path.StartsWithSegments(MailPush.Path, StringComparison.OrdinalIgnoreCase)
+            syncPush || request.Path.StartsWithSegments(EmailPush.Path, StringComparison.OrdinalIgnoreCase)
         )
         {
             // A provider's notifications reach these routes only through the connector. The feature verifies the
             // OIDC token or the channel secret.
-            if (!connector || path != (syncPush ? SyncPush.Path : MailPush.Path))
+            if (!connector || path != (syncPush ? SyncPush.Path : EmailPush.Path))
             {
                 throw ApiErrorException.Denied;
             }
@@ -109,7 +109,7 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, McpIngress ingre
         if (
             request.Method is not ("GET" or "HEAD")
             && context.User.Identity?.AuthenticationType != "Mcp"
-            && request.Path.Value != MailPush.Path
+            && request.Path.Value != EmailPush.Path
             && request.Path.Value != SyncPush.Path
             && !SmsWebhook.Matches(request.Path.Value)
             // A client without a cookie has no ambient authority for a forged request to use.

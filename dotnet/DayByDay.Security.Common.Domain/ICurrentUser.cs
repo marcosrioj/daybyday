@@ -11,4 +11,8 @@ public interface ICurrentUser
 
     // The channel that background work acts through, such as a text message, or null when the request itself says it.
     string? Source => null;
+
+    // Whether the caller may do what needs this permission. The user and background work may do everything with the user's
+    // own data. A connected assistant may do what the user granted it.
+    bool Allows(string scope) => true;
 }

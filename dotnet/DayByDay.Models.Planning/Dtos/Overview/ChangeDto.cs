@@ -1,6 +1,6 @@
 namespace DayByDay.Models.Planning.Dtos.Overview;
 
-// Mail changes carry metadata only: the subject as Title and the sender in Meta.
+// Email changes carry metadata only: the subject as Title, and the sender and the mailbox in Meta.
 public sealed record ChangeDto(
     string Type,
     string Id,

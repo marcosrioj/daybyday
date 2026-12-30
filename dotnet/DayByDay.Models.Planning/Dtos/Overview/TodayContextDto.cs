@@ -1,7 +1,7 @@
 namespace DayByDay.Models.Planning.Dtos.Overview;
 
 // Compact on purpose: no descriptions or answers. A task with a due date and a deadline on today appears
-// in both lists. A section the caller may not read is empty (Questions and Mail are null) and named in Skipped.
+// in both lists. A section the caller may not read is empty (Questions and Email are null) and named in Skipped.
 // Assistant is null for the browser.
 public sealed record TodayContextDto(
     DateTimeOffset GeneratedUtc,
@@ -13,7 +13,7 @@ public sealed record TodayContextDto(
     TodayTaskDto[] DeadlineTasks,
     TodayEventDto[] Events,
     TodayQuestionsDto? Questions,
-    TodayMailDto? Mail,
+    TodayEmailDto? Email,
     string[] Skipped,
     TodayAssistantDto? Assistant = null
 );

@@ -230,6 +230,20 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
+      "daybyday.messages.common.persistence": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
+          "DayByDay.Models.Messages": "[1.0.0, )",
+          "DayByDay.Security.Common.Domain": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
+        }
+      },
+      "daybyday.models.messages": {
+        "type": "Project"
+      },
       "daybyday.models.security": {
         "type": "Project",
         "dependencies": {
@@ -256,16 +270,6 @@
         "dependencies": {
           "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
-          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
-        }
-      },
-      "daybyday.sms.common.persistence": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
           "Microsoft.EntityFrameworkCore": "[11.0.1, )",
           "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",

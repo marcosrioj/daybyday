@@ -9,6 +9,9 @@ namespace DayByDay.Operations.Business.Backup.Archive;
 
 internal static class SnapshotRules
 {
+    // Three wide scopes, and more mailboxes than one person connects.
+    private const int MaxChoices = 50;
+
     public static void Validate(BackupSnapshot snapshot)
     {
         Require(Utc(snapshot.CreatedUtc));
@@ -306,10 +309,28 @@ internal static class SnapshotRules
         {
             return;
         }
-        var mail = settings.Mail;
-        Require(mail != null);
-        Require(Line(mail.TaskListId, 512) && (!mail.TriageEnabled || mail.TaskListId != null));
-        Require(Line(mail.Zone, 100) && mail.Zone.Length > 0);
+        // A file has one of the two, by its age.
+        Require(settings.Mail == null != (settings.Messages == null));
+        if (settings.Mail is { } mail)
+        {
+            Require(Line(mail.TaskListId, 512) && (!mail.TriageEnabled || mail.TaskListId != null));
+            Require(Line(mail.Zone, 100) && mail.Zone.Length > 0);
+        }
+        Require(settings.Messages is not { Length: > MaxChoices });
+        foreach (var choice in settings.Messages ?? [])
+        {
+            Require(choice is { Channel: "" or "sms" or "email" });
+            Require(choice.Provider == null == (choice.Address == null));
+            Require(Line(choice.Provider, 16) && Line(choice.Address, 320));
+            Require(choice.Creation is null or "off" or "review" or "automatic");
+            Require(Line(choice.TaskListId, 512) && Line(choice.Zone, 100));
+        }
+        Require(
+            (settings.Messages ?? [])
+                .Select(choice => (choice.Channel, choice.Provider, choice.Address))
+                .Distinct()
+                .Count() == (settings.Messages?.Length ?? 0)
+        );
         if (settings.Assistants is { } assistants)
         {
             Require(Text(assistants.Rules, 600) && assistants.AskDays is >= 0 and <= 366);

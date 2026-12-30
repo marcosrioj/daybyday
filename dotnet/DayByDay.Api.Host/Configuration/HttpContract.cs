@@ -1,9 +1,9 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
+using DayByDay.Messages.Business.Conversation.Sms;
 using DayByDay.Models.Memory.Dtos.Question;
 using DayByDay.Models.Security.Constants;
 using DayByDay.Models.Security.Dtos.Session;
 using DayByDay.Security.Business.Session.OAuth;
-using DayByDay.Sms.Business.Message;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.OpenApi;
@@ -36,7 +36,7 @@ internal static class HttpContract
                 Name = "X-CSRF",
                 Description = "Token from GET /api/session with its matching cookie and exact Origin.",
             },
-            ["GooglePush"] = new OpenApiSecurityScheme
+            ["GmailPush"] = new OpenApiSecurityScheme
             {
                 Type = SecuritySchemeType.Http,
                 Scheme = "bearer",
@@ -109,7 +109,7 @@ internal static class HttpContract
                 new OpenApiSecuritySchemeReference(
                     sms ? "TwilioSignature"
                         : channel ? "CalendarChannel"
-                        : push ? "GooglePush"
+                        : push ? "GmailPush"
                         : "Session",
                     context.Document
                 )

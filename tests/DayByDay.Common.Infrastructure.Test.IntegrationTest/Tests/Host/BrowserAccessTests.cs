@@ -177,7 +177,7 @@ public sealed class BrowserAccessTests : IAsyncLifetime
         Assert.Equal("text/javascript", script.Content.Headers.ContentType?.MediaType);
         Assert.Equal("// test worker", await script.Content.ReadAsStringAsync());
         await Send(host, "/unlisted.js", 401);
-        await Send(host, "/api/mail/notifications", 401);
+        await Send(host, "/api/messages/notifications", 401);
         await Send(MachineHost, worker, 403);
     }
 

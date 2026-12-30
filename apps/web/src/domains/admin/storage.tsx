@@ -1,18 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Eraser } from "lucide-react";
 import { useSession, useWrite } from "../../providers/session";
+import { fileSize } from "../../shared/lib/files";
 import { ContextHint, State } from "../../shared/ui/controls";
 
 const titles = new Map([
   ["attachments", "Attachments"],
   ["backups", "Backups"],
 ]);
-
-function size(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
 
 // Where attachments and backups live. The store speaks the S3 API, so the same page serves MinIO, Amazon S3 and any other
 // store that does. The keys stay with the host and are never shown.
@@ -53,7 +48,7 @@ export function Storage() {
                     <div>
                       <h3>{titles.get(area.name) ?? area.name}</h3>
                       <small>
-                        {area.objects} files, {size(area.bytes)} stored.
+                        {area.objects} files, {fileSize(area.bytes)} stored.
                         {area.unreferenced > 0 && ` ${area.unreferenced} that nothing uses.`}
                       </small>
                     </div>

@@ -136,14 +136,13 @@
       "daybyday.api.mcp": {
         "type": "Project",
         "dependencies": {
-          "DayByDay.Mail.Business.Message": "[1.0.0, )",
           "DayByDay.Memory.Business.Question": "[1.0.0, )",
+          "DayByDay.Messages.Business.Conversation": "[1.0.0, )",
           "DayByDay.Models.Security": "[1.0.0, )",
           "DayByDay.Planning.Business.Overview": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
           "DayByDay.Security.Business.Session": "[1.0.0, )",
           "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "DayByDay.Sms.Business.Message": "[1.0.0, )",
           "ModelContextProtocol.AspNetCore": "[2.4.1, )"
         }
       },
@@ -178,20 +177,6 @@
       "daybyday.common.infrastructure.telemetry": {
         "type": "Project"
       },
-      "daybyday.mail.business.message": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Assistant.Business.OpenAi": "[1.0.0, )",
-          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
-          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Models.Mail": "[1.0.0, )",
-          "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
-          "DayByDay.Security.Business.Session": "[1.0.0, )",
-          "MediatR": "[12.5.0, )",
-          "Microsoft.Bcl.Cryptography": "[11.0.1, )",
-          "Microsoft.IdentityModel.JsonWebTokens": "[8.25.0, )"
-        }
-      },
       "daybyday.memory.business.question": {
         "type": "Project",
         "dependencies": {
@@ -213,13 +198,40 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
+      "daybyday.messages.business.conversation": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Assistant.Business.OpenAi": "[1.0.0, )",
+          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
+          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
+          "DayByDay.Messages.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Models.Messages": "[1.0.0, )",
+          "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
+          "DayByDay.Security.Business.Session": "[1.0.0, )",
+          "MediatR": "[12.5.0, )",
+          "Microsoft.Bcl.Cryptography": "[11.0.1, )",
+          "Microsoft.IdentityModel.JsonWebTokens": "[8.25.0, )",
+          "Twilio": "[8.3.1, )"
+        }
+      },
+      "daybyday.messages.common.persistence": {
+        "type": "Project",
+        "dependencies": {
+          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
+          "DayByDay.Models.Messages": "[1.0.0, )",
+          "DayByDay.Security.Common.Domain": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
+        }
+      },
       "daybyday.models.assistant": {
         "type": "Project"
       },
-      "daybyday.models.mail": {
+      "daybyday.models.memory": {
         "type": "Project"
       },
-      "daybyday.models.memory": {
+      "daybyday.models.messages": {
         "type": "Project"
       },
       "daybyday.models.operations": {
@@ -234,17 +246,14 @@
           "MediatR.Contracts": "[2.0.1, )"
         }
       },
-      "daybyday.models.sms": {
-        "type": "Project"
-      },
       "daybyday.operations.business.backup": {
         "type": "Project",
         "dependencies": {
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Storage": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Mail.Business.Message": "[1.0.0, )",
           "DayByDay.Memory.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Messages.Business.Conversation": "[1.0.0, )",
           "DayByDay.Models.Operations": "[1.0.0, )",
           "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
           "DayByDay.Security.Business.Session": "[1.0.0, )",
@@ -258,8 +267,8 @@
         "dependencies": {
           "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
           "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Mail.Business.Message": "[1.0.0, )",
           "DayByDay.Memory.Business.Question": "[1.0.0, )",
+          "DayByDay.Messages.Business.Conversation": "[1.0.0, )",
           "DayByDay.Models.Planning": "[1.0.0, )",
           "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
           "DayByDay.Security.Business.Session": "[1.0.0, )",
@@ -316,38 +325,14 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
-      "daybyday.sms.business.message": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Assistant.Business.OpenAi": "[1.0.0, )",
-          "DayByDay.Common.Infrastructure.ApiErrorHandling": "[1.0.0, )",
-          "DayByDay.Common.Infrastructure.Telemetry": "[1.0.0, )",
-          "DayByDay.Models.Sms": "[1.0.0, )",
-          "DayByDay.Planning.Business.TaskItem": "[1.0.0, )",
-          "DayByDay.Security.Business.Session": "[1.0.0, )",
-          "DayByDay.Sms.Common.Persistence": "[1.0.0, )",
-          "MediatR": "[12.5.0, )",
-          "Twilio": "[8.3.1, )"
-        }
-      },
-      "daybyday.sms.common.persistence": {
-        "type": "Project",
-        "dependencies": {
-          "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
-          "DayByDay.Security.Common.Domain": "[1.0.0, )",
-          "Microsoft.EntityFrameworkCore": "[11.0.1, )",
-          "Microsoft.EntityFrameworkCore.Relational": "[11.0.1, )",
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
-        }
-      },
       "daybyday.tools.migration": {
         "type": "Project",
         "dependencies": {
           "DayByDay.Common.EntityFramework.Core": "[1.0.0, )",
           "DayByDay.Memory.Common.Persistence": "[1.0.0, )",
+          "DayByDay.Messages.Common.Persistence": "[1.0.0, )",
           "DayByDay.Planning.Common.Persistence": "[1.0.0, )",
           "DayByDay.Security.Common.Persistence": "[1.0.0, )",
-          "DayByDay.Sms.Common.Persistence": "[1.0.0, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },

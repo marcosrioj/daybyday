@@ -22,12 +22,12 @@
 
 ## What runs
 
-| Service    | Role                                                                                                           |
-| ---------- | -------------------------------------------------------------------------------------------------------------- |
-| `app`      | The web app, the API, MCP and the workers for sync and text messages. It has no volume and no file of its own. |
-| `postgres` | The database, in the `pgdata` volume. No published port.                                                       |
-| `storage`  | The object store for attachments and backups, under `ENV_HOME/storage`. No published port.                     |
-| `tunnel`   | The optional Cloudflare connector.                                                                             |
+| Service    | Role                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `app`      | The web app, the API, MCP and the workers for sync and messages. It has no volume and no file of its own.                 |
+| `postgres` | The database, in the `pgdata` volume. No published port.                                                                  |
+| `storage`  | The object store for attachments, backups and the files of email that waits, under `ENV_HOME/storage`. No published port. |
+| `tunnel`   | The optional Cloudflare connector.                                                                                        |
 
 Only `127.0.0.1:7443` is published. Do not publish other ports.
 
@@ -36,7 +36,7 @@ Only `127.0.0.1:7443` is published. Do not publish other ports.
 1. Run `./daybyday status` and `./daybyday doctor`. Check free disk space and `docker context show`.
 2. Read the logs with `docker logs <container>`. Treat them as private.
 3. "Database volume missing" usually means another Docker context. Never run `docker volume prune`.
-4. `storage_unavailable` means that the object store does not answer. Tasks, events and questions keep working. Attachments and backups wait.
+4. `storage_unavailable` means that the object store does not answer. Tasks, events and questions keep working. Attachments, backups and email with files wait.
 5. `encryption_unavailable` means that DayByDay runs without its installation key or with another one. Put the right `app/vault-key` back and run `./daybyday up`. [Never delete it](../security/encryption.md#keep-the-installation-key).
-6. Text messages that wait or fail have a reason in **Messages** and under **Admin → SMS**. [What to do](sms.md#watch-it).
+6. A message that waits or fails has its reason under **Messages**, and a mailbox that stopped has it under **Settings → Messages**. For [text messages](sms.md#watch-it) also look at **Admin → SMS**, and for [email](../integrations/email.md#fix-a-problem) at its guide.
 7. For a leaked key or a lost device, follow the [response steps](../security/README.md#respond-to-exposure).

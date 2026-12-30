@@ -91,7 +91,7 @@ public sealed partial class McpInstructionsTests
                 Assert.Contains("No credentials", text);
             }
             Assert.Equal(
-                scopes.Contains(McpScopes.MailSend),
+                scopes.Contains(McpScopes.EmailSend),
                 text.Contains("send email, move to Trash", StringComparison.Ordinal)
             );
         }

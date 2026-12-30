@@ -1,26 +1,26 @@
 # Integrations
 
-DayByDay saves tasks, events and questions in its own database. An integration copies between that database and one external account, or reaches a mailbox that stays at its provider. Google is the only provider today. The structure is the same for any other.
+DayByDay saves tasks, events and questions in its own database. An integration copies between that database and one external account, or carries the [messages](messages.md) of a mailbox. Google is the only provider today. The structure is the same for any other.
 
 ## Connect an account
 
 Open **Settings → Integrations**. Each provider has one card that shows what it offers and what the person allowed.
 
-| Capability        | ID            | What it allows                                         |
-| ----------------- | ------------- | ------------------------------------------------------ |
-| Tasks             | `tasks`       | Two-way sync of task lists and tasks                   |
-| Calendar          | `calendar`    | Two-way sync of the main calendar                      |
-| Mail              | `mail`        | Read and send mail, and turn new messages into records |
-| Mail organization | `mail_manage` | Drafts, labels, stars, archive, read status and Trash  |
+| Capability        | ID            | What it allows                                        |
+| ----------------- | ------------- | ----------------------------------------------------- |
+| Tasks             | `tasks`       | Two-way sync of task lists and tasks                  |
+| Calendar          | `calendar`    | Two-way sync of the main calendar                     |
+| Mail              | `mail`        | Save, read, write and sort [email](email.md)          |
+| Mail organization | `mail_manage` | Drafts, labels, stars, archive, read status and Trash |
 
 - Connecting is separate from signing in. A sign-in asks only who the person is. An integration may use a different account from the sign-in.
 - A person connects one account for each provider. An account that somebody else already connected is refused with `in-use`.
-- Tasks and Calendar are required to connect Google. The mail permissions are optional and can be added later by connecting again.
+- Tasks and Calendar are required to connect Google. The mail permissions are optional and can be added later by connecting again. They allow DayByDay to do something and turn nothing on: saving and sorting email are choices under **Settings → Messages**.
 - The refresh token is encrypted with `ENV_VAULT_KEY` in `security.integrations`. It is never logged or sent to the browser.
-- **Disconnect** deletes the saved access and stops sync and mail. Records stay in DayByDay and at the provider. The permission itself is revoked in the person's account at the provider.
-- Connecting a different account later is a fresh start with that account. Records keep their content here.
+- **Disconnect** deletes the saved access and stops sync and mail. Records and [saved messages](messages.md#disconnect-delete-and-restore) stay in DayByDay, and everything stays at the provider. The permission itself is revoked in the person's account at the provider.
+- Connecting a different account later is a fresh start with that account. Records keep their content here, and its mailbox is another account under Messages.
 
-[Text messages](sms.md) have a card of their own on the same page. They connect a phone and not an account: the number belongs to the installation, and an admin sets them up.
+[Text messages](sms.md) need no integration. They connect a phone under **Settings → Messages → SMS**: the number belongs to the installation, and an admin sets them up.
 
 ## Two-way sync
 
@@ -70,9 +70,9 @@ A provider is one ID, such as `google`, and up to three classes. The features, t
 | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | [IAccountProvider](../../dotnet/DayByDay.Security.Business.Session/Integrations/Abstractions/IAccountProvider.cs) | Sign-in, consent, token refresh and the capabilities it offers | [GoogleAccount](../../dotnet/DayByDay.Api.Host/Google/GoogleAccount.cs)                                     |
 | [IPlanningProvider](../../dotnet/DayByDay.Planning.Business.TaskItem/Sync/IPlanningProvider.cs)                   | Read and write task lists, tasks and events                    | [GooglePlanningProvider](../../dotnet/DayByDay.Planning.Business.TaskItem/Google/GooglePlanningProvider.cs) |
-| [IMailProvider](../../dotnet/DayByDay.Mail.Business.Message/Mailbox/IMailProvider.cs)                             | Read, send and organize mail, and hear about new messages      | [GoogleMail](../../dotnet/DayByDay.Mail.Business.Message/Google/GoogleMail.cs)                              |
+| [IEmailProvider](messages.md#add-a-provider) and the interfaces beside it                                         | Read, send and organize email, and hear about new messages     | [GmailProvider](../../dotnet/DayByDay.Messages.Business.Conversation/Gmail/GmailProvider.cs)                |
 
-A provider of text messages has [interfaces of its own](sms.md#add-another-provider).
+A mail service implements only the interfaces for what it can do. A provider of text messages has [its own](messages.md#add-a-provider).
 
 1. Implement the interfaces the provider needs, with the same lower-case ID. The ID is stored with identities, integrations and linked records, so it never changes. Map the provider's permissions to the four capabilities and its failures to the shared codes named in each interface.
 2. Register each class beside Google's in the `ServiceCollectionExtensions` of its project. `SignIn` decides whether people may also sign in with it.

@@ -23,8 +23,13 @@ test("a user reviews an assistant's request, narrows its permissions and allows 
         id: "abc123",
         clientName: "Planner assistant",
         redirectHost: "assistant.example.invalid",
-        requested: ["planning:read", "mail:read"],
-        available: ["planning:read", "planning:write", "mail:read", "mail:send"],
+        requested: ["planning:read", "messages:email:read"],
+        available: [
+          "planning:read",
+          "planning:write",
+          "messages:email:read",
+          "messages:email:send",
+        ],
         expiresUtc: "2026-12-17T20:10:00Z",
       },
     });
@@ -53,7 +58,12 @@ test("sending and deleting email is never selected for the user, even when it is
   context,
 }) => {
   await fixtures(context);
-  const scopes = ["planning:read", "mail:read", "mail:send", "mail:write"];
+  const scopes = [
+    "planning:read",
+    "messages:email:read",
+    "messages:email:send",
+    "messages:email:write",
+  ];
   let decision: { approve: boolean; scopes: string[] } | undefined;
   await page.route("**/api/mcp-access", (route) => route.fulfill({ json: access() }));
   await page.route("**/api/oauth/requests/abc123", async (route) => {
@@ -75,7 +85,7 @@ test("sending and deleting email is never selected for the user, even when it is
   await page.goto("/#/settings/mcp/connect/abc123");
   const send = page.getByRole("checkbox", { name: /Send email .* move email to Trash/ });
   await expect(send).not.toBeChecked();
-  for (const name of [/Read tasks and events/, /Search and read messages/, /Write drafts/])
+  for (const name of [/Read tasks and events/, /Search and read messages/, /Write email drafts/])
     await expect(page.getByRole("checkbox", { name })).toBeChecked();
   const notice = page.getByText("Planner assistant also asked to send and delete email.");
   await expect(notice).toBeVisible();
@@ -93,10 +103,12 @@ test("text messages are offered only where the installation has them, and never 
   context,
 }) => {
   await fixtures(context);
-  const scopes = ["planning:read", "sms:read", "sms:send", "sms:write"];
+  const scopes = ["planning:read", "messages:sms:read", "messages:sms:send", "messages:sms:write"];
   let decision: { approve: boolean; scopes: string[] } | undefined;
   let mode = "disabled";
-  await page.route("**/api/sms", (route) => route.fulfill({ json: { mode } }));
+  await page.route("**/api/messages", (route) =>
+    route.fulfill({ json: { accounts: [], sms: { mode } } }),
+  );
   await page.route("**/api/mcp-access", (route) => route.fulfill({ json: access() }));
   await page.route("**/api/oauth/requests/abc123", async (route) => {
     if (route.request().method() === "POST") {
@@ -136,7 +148,11 @@ test("text messages are offered only where the installation has them, and never 
   await page.getByRole("radio", { name: /^No, only when I ask/ }).check();
   await page.getByRole("button", { name: "Allow" }).click();
   await expect.poll(() => decision?.approve).toBe(true);
-  expect(decision?.scopes.toSorted()).toEqual(["planning:read", "sms:read", "sms:write"]);
+  expect(decision?.scopes.toSorted()).toEqual([
+    "messages:sms:read",
+    "messages:sms:write",
+    "planning:read",
+  ]);
 });
 
 test("declining sends the user's answer and grants nothing", async ({ page, context }) => {
@@ -192,7 +208,7 @@ test("connected assistants are listed and disconnecting needs a confirmation", a
     {
       id: "11111111-1111-4111-8111-111111111111",
       clientName: "Planner assistant",
-      scopes: ["planning:read", "mail:read"],
+      scopes: ["planning:read", "messages:email:read"],
       createdUtc: "2026-12-16T20:00:00Z",
       lastUsedUtc: "2026-12-17T19:50:00Z",
       centralMemory: false,
@@ -224,7 +240,7 @@ test("connected assistants are listed and disconnecting needs a confirmation", a
   await page.goto("/#/settings/mcp");
   const panel = page.getByRole("region", { name: "Connected assistants" });
   await expect(panel.getByRole("heading", { name: "Planner assistant" })).toBeVisible();
-  await expect(panel.getByText("planning:read · mail:read")).toBeVisible();
+  await expect(panel.getByText("planning:read · messages:email:read")).toBeVisible();
   await panel.getByText("Recent activity").click();
   await expect(panel.getByText(/You approved a connection/)).toBeVisible();
   await panel.getByRole("button", { name: "Disconnect" }).click();

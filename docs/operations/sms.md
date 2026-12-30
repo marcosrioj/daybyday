@@ -20,14 +20,14 @@ Live mode by itself sends only the codes that people ask for and the answers to 
 
 **Stage 7 goes against the rules of the provider.** Twilio asks for the consent of every person who gets a message, and can filter the messages, block the number or close the account for all kinds of message. With this switch any user of the installation can text any Canadian mobile number [on their own responsibility](../integrations/sms.md#on-your-own-responsibility). Leave it off unless you can do without the number. Turning it off again holds what waits for these people.
 
-**Reading by OpenAI is no stage.** Each person turns on that it reads replies and that it adds tasks and events, and both need a [key and a model](../integrations/openai.md). Try them in simulation first, which asks the real OpenAI too: two reminders at the same time, two people who wait, an appointment from somebody new, another time for it, and an advertisement.
+**Reading by OpenAI is no stage.** Each person [chooses for their phone](../integrations/messages.md#let-openai-help) what it may do, and that needs a [key and a model](../integrations/openai.md). Try them in simulation first, which asks the real OpenAI too: two reminders at the same time, two people who wait, an appointment from somebody new, another time for it, and an advertisement.
 
 Changing the mode cancels every message that waits. Conversations, consents and opt-outs stay, and simulated ones never mix with real ones.
 
 ### Try everything in simulation
 
 1. Choose **Add number**, keep **Simulated**, give it a label and **Assign** it to yourself.
-2. Under **Settings → Integrations → SMS**, connect a fictional phone such as `+1 416 555 0123` with the code `246810`, turn on the first four choices and write your first and last name.
+2. Under **Settings → Messages → SMS**, connect a fictional phone such as `+1 416 555 0123` with the code `246810`, turn on what is under **What you receive** and write your first and last name.
 3. Turn on **Remind me by text** for a test task that starts soon.
 4. On a test event choose **Text a person** and type a fictional number, such as `+1 514 555 0124`. Take the responsibility in the review. Then text another number, and record a consent for it instead.
 5. Under **Simulation** on the SMS page, write as your phone, as each person and as somebody new: `DONE`, `SNOOZE`, `CONFIRM`, words of your own, `STOP`, `START` and `HELP`. Then block the new one and write again.
@@ -89,14 +89,14 @@ To start again after **Stop every message**, choose **Resume messages**. What is
 
 ## After a restore
 
-A database knows the name of its installation. When it starts in another one, **every message is held**: what waited is cancelled, proved phones end, and nothing is sent. This keeps two installations from texting the same people.
+A database knows the name of its installation. When it starts in another one, **every message is held**, also email: what waited is cancelled, proved phones end, and nothing is sent. This keeps two installations from writing to the same people. Connected mailboxes are still read, when their accounts could be opened with the installation key.
 
 1. Make sure that the earlier installation is stopped for good (`./daybyday down`), or remove its Twilio access.
 2. Run `./daybyday twilio configure` and `./daybyday up`. Point the webhook at the new MCP hostname if it changed, and run `./daybyday tunnel check --sms`.
 3. Choose **Let this installation send** under **Admin → SMS**. DayByDay first reads what Twilio received since the export, so that no opt-out is lost. When it cannot, nothing is released.
 4. Each person connects their phone again.
 
-A [backup in Settings](recovery.md#backups-in-settings) holds no message, phone, person or consent. After a person restores one, their reminders are planned again from the restored tasks and events, and what waited for a record that changed is cancelled.
+A [backup in Settings](recovery.md#backups-in-settings) holds no message, phone, person or consent, only choices. After a person restores one, their reminders are planned again from the restored tasks and events, and what waited for a record that changed is cancelled.
 
 **An empty database knows no opt-outs.** After `./setup.sh --recreate`, Twilio still refuses a phone that opted out from the same messaging service. Keep that service, and do not text people from an old list.
 
@@ -121,25 +121,25 @@ The simulation proves the rules. Only real phones show what carriers do. Use two
 
 **During.** Write down the time, the state in DayByDay and what the phone showed. Turn on the switches of each [stage](#turn-it-on-in-stages) as you reach it.
 
-| Step | Do this                                                                                           | Expect                                                                                |
-| ---- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| 1    | A connects the phone                                                                              | One code, from the Verify service. No choice is on yet                                |
-| 2    | A allows reminders and asks for one on a task that starts soon                                    | It arrives on time and becomes **Delivered**. It shows no title unless A allowed that |
-| 3    | A answers `SNOOZE 5`, then `DONE` to the second reminder                                          | The task keeps its time, comes back after 5 minutes and is then completed             |
-| 4    | A sends `DONE` again                                                                              | Nothing changes. It waits in **Messages**, and the phone gets one line about it       |
-| 5    | A texts B's number from the test event, records the consent and approves the invitation           | B gets exactly the approved text, with A's name and how to stop                       |
-| 6    | B answers `CONFIRM`                                                                               | A hears about it. The event stays as it is                                            |
-| 7    | B writes `Could we do 3 pm?`                                                                      | A gets the question without B's number. The event stays as it is                      |
-| 8    | A answers `3 pm works.` from the phone                                                            | B gets these words after A's name, from the same number, and nothing about stopping   |
-| 9    | A lets OpenAI read the replies, gets two reminders at the same time and writes which task is done | Only that task is completed, and the phone says which one                             |
-| 10   | B switches the phone off, A sends a message, and B turns it on after 10 minutes                   | **Sent** first, then **Delivered**, once                                              |
-| 11   | The admin stops every message, A sends one, and the admin resumes                                 | It waits, then arrives once                                                           |
-| 12   | B texts `STOP`, or `ARRET` in French                                                              | One answer. DayByDay then refuses to write to B                                       |
-| 13   | B texts `START`                                                                                   | One answer. Nothing old arrives, and A cannot text B before a new written consent     |
-| 14   | B texts `HELP`                                                                                    | One answer with the name and a contact                                                |
-| 15   | A phone that A never texted writes to the number                                                  | It shows under **Messages** with its number, and A's phone stays quiet                |
-| 16   | A lets OpenAI add tasks and events, and B texts another time for the event                        | The event stays as it is until A applies the change in DayByDay                       |
-| 17   | Compare **Messages** and **Costs** with the message log at Twilio                                 | The same messages, states, segments and prices                                        |
+| Step | Do this                                                                                                                                                                     | Expect                                                                                |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| 1    | A connects the phone                                                                                                                                                        | One code, from the Verify service. No choice is on yet                                |
+| 2    | A allows reminders and asks for one on a task that starts soon                                                                                                              | It arrives on time and becomes **Delivered**. It shows no title unless A allowed that |
+| 3    | A answers `SNOOZE 5`, then `DONE` to the second reminder                                                                                                                    | The task keeps its time, comes back after 5 minutes and is then completed             |
+| 4    | A sends `DONE` again                                                                                                                                                        | Nothing changes. It waits in **Messages**, and the phone gets one line about it       |
+| 5    | A texts B's number from the test event, records the consent and approves the invitation                                                                                     | B gets exactly the approved text, with A's name and how to stop                       |
+| 6    | B answers `CONFIRM`                                                                                                                                                         | A hears about it. The event stays as it is                                            |
+| 7    | B writes `Could we do 3 pm?`                                                                                                                                                | A gets the question without B's number. The event stays as it is                      |
+| 8    | A answers `3 pm works.` from the phone                                                                                                                                      | B gets these words after A's name, from the same number, and nothing about stopping   |
+| 9    | Under **AI for this phone** A turns on Understand replies, Find the conversation and Act on my reminders, gets two reminders at the same time and writes which task is done | Only that task is completed, and the phone says which one                             |
+| 10   | B switches the phone off, A sends a message, and B turns it on after 10 minutes                                                                                             | **Sent** first, then **Delivered**, once                                              |
+| 11   | The admin stops every message, A sends one, and the admin resumes                                                                                                           | It waits, then arrives once                                                           |
+| 12   | B texts `STOP`, or `ARRET` in French                                                                                                                                        | One answer. DayByDay then refuses to write to B                                       |
+| 13   | B texts `START`                                                                                                                                                             | One answer. Nothing old arrives, and A cannot text B before a new written consent     |
+| 14   | B texts `HELP`                                                                                                                                                              | One answer with the name and a contact                                                |
+| 15   | A phone that A never texted writes to the number                                                                                                                            | It shows under **Messages** with its number, and A's phone stays quiet                |
+| 16   | A turns on Sort messages and Suggest changes, and B texts another time for the event                                                                                        | The event stays as it is until A applies the change in DayByDay                       |
+| 17   | Compare **Messages** and **Costs** with the message log at Twilio                                                                                                           | The same messages, states, segments and prices                                        |
 
 **Stop the pilot** and choose **Stop every message** when a text reaches a wrong phone, arrives after a `STOP`, arrives twice, or does something that its writer did not mean.
 

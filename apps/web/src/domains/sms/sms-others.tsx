@@ -11,14 +11,14 @@ import { useSms } from "./use-sms";
 // What a request to save the settings of a phone holds before anything is changed.
 export function settingsOf(phone: SmsPhone): SmsSettings {
   const { zone, quietFrom, quietTo, dayTime, senderName, reminders, commands } = phone;
-  const { forwarding, previews, reading, sorting, paused } = phone;
+  const { forwarding, previews, paused } = phone;
   return {
     version: phone.version,
     leadMinutes: Number(phone.leadMinutes),
     noticeVersion,
     responsibility: !!phone.responsibleSinceUtc,
     ...{ zone, quietFrom, quietTo, dayTime, senderName },
-    ...{ reminders, commands, forwarding, previews, reading, sorting, paused },
+    ...{ reminders, commands, forwarding, previews, paused },
   };
 }
 
@@ -75,7 +75,7 @@ export function ResponsibilityField({
   const { stamp } = useLocale();
   return (
     <>
-      <figure className="sms-notice" aria-label="Words you accept">
+      <figure className="message-notice" aria-label="Words you accept">
         <figcaption>
           To text people who did not agree, you accept these words once. DayByDay records when:
         </figcaption>
@@ -92,7 +92,7 @@ export function ResponsibilityField({
           I take this responsibility
           <small>
             {since
-              ? `Since ${stamp(since)}. Without it, only people who agreed in writing get your messages.`
+              ? `Since ${stamp(since)} Without it, only people who agreed in writing get your messages.`
               : "It holds for every number you text, until you end it in the SMS settings."}
           </small>
         </span>

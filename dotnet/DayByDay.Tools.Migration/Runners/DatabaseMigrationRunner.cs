@@ -1,8 +1,8 @@
 using DayByDay.Common.EntityFramework.Core.DbContext;
 using DayByDay.Memory.Common.Persistence.DbContext;
+using DayByDay.Messages.Common.Persistence.DbContext;
 using DayByDay.Planning.Common.Persistence.DbContext;
 using DayByDay.Security.Common.Persistence.DbContext;
-using DayByDay.Sms.Common.Persistence.DbContext;
 using DayByDay.Tools.Migration.Migrations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -18,8 +18,12 @@ public static class DatabaseMigrationRunner
         await using var security = ModuleDbContext.Create<SecurityDbContext>(connection);
         await using var memory = ModuleDbContext.Create<MemoryDbContext>(connection);
         await using var planning = ModuleDbContext.Create<PlanningDbContext>(connection);
-        await using var sms = ModuleDbContext.Create<SmsDbContext>(connection);
-        await using var former = ModuleDbContext.Create<FormerMemoryDbContext>(connection);
+        await using var messages = ModuleDbContext.Create<MessagesDbContext>(connection);
+        await using var knowledge = ModuleDbContext.Create<FormerMemoryDbContext>(connection);
+        await using var sms = ModuleDbContext.Create<FormerSmsDbContext>(connection);
+        await using var census = new SchemaCensusDbContext(
+            new DbContextOptionsBuilder<SchemaCensusDbContext>().UseNpgsql(connection).Options
+        );
         await using var catalog = new SchemaCatalogDbContext(
             new DbContextOptionsBuilder<SchemaCatalogDbContext>().UseNpgsql(connection).Options
         );
@@ -27,29 +31,54 @@ public static class DatabaseMigrationRunner
         // Serialize concurrent deployments before inspecting schema history.
         await using var transaction = await security.Database.BeginTransactionAsync(ct);
         await security.AcquireLock(7443001, ct);
-        await memory.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
-        await planning.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
-        await sms.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
-        await former.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
-        await catalog.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
+        foreach (
+            var context in new DbContext[] { memory, planning, messages, knowledge, sms, census, catalog }
+        )
+        {
+            await context.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
+        }
 
         // The first modules are installed together, so a database with only some of them is not one of ours to change. A
         // later module is added to a database that has all of those before it.
         ModuleDbContext[] first = [security, memory, planning];
-        ModuleDbContext[] modules = [.. first, sms];
+        ModuleDbContext[] modules = [.. first, messages];
+        FormerDbContext[] formers = [knowledge, sms];
         var installed = await catalog.Inspect(
-            [.. modules.Select(context => context.Schema), former.Schema],
+            [.. modules.Select(context => context.Schema), .. formers.Select(context => context.Schema)],
             ct
         );
-        var renamed = installed.Contains(former.Schema) && !installed.Contains(memory.Schema);
-        // Where a module is before its migrations run.
-        ModuleDbContext Current(ModuleDbContext context) => renamed && context == memory ? former : context;
+        // Both at once means that something else made one of them. Going on would leave the rows of the former one behind.
+        if (
+            installed.IsSupersetOf([knowledge.Schema, memory.Schema])
+            || installed.IsSupersetOf([sms.Schema, messages.Schema])
+        )
+        {
+            throw new InvalidOperationException(
+                "A module is in the database under its former name and under its present one. Nothing was changed."
+            );
+        }
+        // Where a module is before its migrations run: under its own name, or under the one it had before.
+        ModuleDbContext Current(ModuleDbContext context)
+        {
+            FormerDbContext? former =
+                context == memory ? knowledge
+                : context == messages ? sms
+                : null;
+            return former != null && installed.Contains(former.Schema) && !installed.Contains(context.Schema)
+                ? former
+                : context;
+        }
         if (installed.Count > 0 && !first.All(context => installed.Contains(Current(context).Schema)))
         {
             throw new InvalidOperationException(
                 "Incomplete database. Check the installation before migrating."
             );
         }
+        // Messages of all channels are one module since December 30, 2026. A database from before then has what belongs to it
+        // in other places, also when it never had text messages.
+        var transfer = installed.Count > 0 && !installed.Contains(messages.Schema);
+        FormerSmsDbContext.Choice[] choices = [];
+        string[] counted = [];
 
         foreach (var context in modules)
         {
@@ -71,9 +100,15 @@ public static class DatabaseMigrationRunner
                     // Also a database of an earlier product version, which is not upgraded.
                     throw new InvalidOperationException($"Unsupported {current.Schema} migration history.");
                 }
-                if (current == former)
+                if (current is FormerDbContext former)
                 {
-                    await former.MoveHistory(memory, ct);
+                    await former.MoveHistory(context, ct);
+                }
+                if (current == sms)
+                {
+                    await messages.Database.MigrateAsync(FormerSmsDbContext.Last, ct);
+                    choices = await sms.Choices(ct);
+                    counted = await census.Count(SchemaCensusDbContext.Former, ct);
                 }
             }
 
@@ -85,9 +120,19 @@ public static class DatabaseMigrationRunner
             }
         }
 
-        if (renamed)
+        if (Current(memory) == knowledge)
         {
             await FormerMemoryDbContext.RenamePermissions(security, ct);
+        }
+        if (transfer)
+        {
+            var present = await census.Count(SchemaCensusDbContext.Present, ct);
+            if (counted.Length > 0 && !counted.SequenceEqual(present))
+            {
+                throw new InvalidOperationException("Not every text message was moved. Nothing was changed.");
+            }
+            await FormerSmsDbContext.RenamePermissions(security, ct);
+            await new MessagesTransfer(security, messages, TimeProvider.System.GetUtcNow()).Run(choices, ct);
         }
         await transaction.CommitAsync(ct);
         Console.WriteLine("Database migrations complete.");

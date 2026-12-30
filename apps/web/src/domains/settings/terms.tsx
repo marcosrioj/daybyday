@@ -5,7 +5,7 @@ export function TermsOfService() {
       <div>
         <h2 id="terms-title">Terms of service</h2>
         <p>
-          Last updated December 29, 2026. These terms apply to this DayByDay installation. By
+          Last updated December 30, 2026. These terms apply to this DayByDay installation. By
           signing in, you accept them. If you do not accept them, do not use it.
         </p>
       </div>
@@ -17,7 +17,7 @@ export function TermsOfService() {
       <h3>What it does</h3>
       <p>
         DayByDay keeps your tasks, events, questions and answers. If you choose to, it also copies
-        tasks and events to and from an account you connect, works with your mail, and lets
+        tasks and events to and from an account you connect, works with your email, and lets
         assistants you approve use your workspace.
       </p>
       <h3>Your account</h3>
@@ -39,6 +39,11 @@ export function TermsOfService() {
         <li>Trying to reach another person’s data, or getting around limits and protections.</li>
         <li>Disturbing the service for others.</li>
       </ul>
+      <h3>Email</h3>
+      <p>
+        Email that you write, answer or forward here goes out from your own connected mailbox and in
+        your name, and you answer for it. The rules of your mail service apply to it.
+      </p>
       <h3>Text messages</h3>
       <p>
         Where this installation offers them, text people only about a task or an event of yours. A
@@ -57,9 +62,10 @@ export function TermsOfService() {
       </p>
       <h3>Automatic suggestions</h3>
       <p>
-        Email sorting, the reading of text messages and assistants use artificial intelligence and
+        Assistants, and OpenAI where you let it read your messages, use artificial intelligence and
         can be wrong. Check dates, links and requests for payment before you act on them. Anybody
-        can text your service number, and the name or number of a sender can be forged.
+        can write to your address or text your service number, and the name, address or number of a
+        sender can be forged.
       </p>
       <h3>Availability and responsibility</h3>
       <p>

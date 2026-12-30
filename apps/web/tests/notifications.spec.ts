@@ -1,27 +1,35 @@
 import { expect, test, type Page } from "@playwright/test";
 import { newEvent } from "../src/domains/planning/calendar";
 import { createItem } from "../src/domains/planning/items";
-import type { MailNotification } from "../src/shared/types/contracts";
+import type { MessageNotification } from "../src/shared/types/contracts";
 import { fixtures, lists } from "./fixtures";
 
-const task: MailNotification = {
+const task = {
   id: "9437fd5a-3573-4a8d-8ed2-46fc844fd01f",
-  kind: "task",
+  kind: "record",
+  channel: "email",
+  messageId: null,
+  threadId: null,
+  itemKind: "task",
   title: "Pick up the workshop supplies",
-  recordId: "supplies",
+  itemId: "supplies",
   listId: lists[0].id,
   createdUtc: "2026-12-17T19:45:00Z",
   read: false,
-};
-const event: MailNotification = {
+} satisfies MessageNotification;
+const event = {
   id: "7bfbb403-467f-4088-a6ac-d08adaf5c5a2",
-  kind: "event",
+  kind: "record",
+  channel: "email",
+  messageId: null,
+  threadId: null,
+  itemKind: "event",
   title: "Open studio",
-  recordId: "studio",
+  itemId: "studio",
   listId: null,
   createdUtc: "2026-12-17T19:52:00Z",
   read: false,
-};
+} satisfies MessageNotification;
 
 declare global {
   interface Window {
@@ -37,7 +45,7 @@ declare global {
 
 async function notifications(
   page: Page,
-  notices: MailNotification[],
+  notices: MessageNotification[],
   permission: NotificationPermission | "unsupported" | "mobile" = "granted",
   replies: NotificationPermission[] = [],
 ) {
@@ -93,11 +101,11 @@ async function notifications(
     { permission, replies },
   );
   const state = { notices, failLoad: false, failRead: false, writes: [] as string[][] };
-  await page.route("**/api/mail/notifications", (route) => {
+  await page.route("**/api/messages/notifications", (route) => {
     expect(route.request().method()).toBe("GET");
     return state.failLoad ? route.fulfill({ status: 503 }) : route.fulfill({ json: state.notices });
   });
-  await page.route("**/api/mail/notifications/read", (route) => {
+  await page.route("**/api/messages/notifications/read", (route) => {
     const request = route.request();
     expect(request.method()).toBe("PUT");
     expect(request.headers()["x-csrf"]).toBe("unit-test");
@@ -125,12 +133,12 @@ for (const mobile of [false, true]) {
     await page.emulateMedia({ colorScheme: mobile ? "dark" : "light", reducedMotion: "reduce" });
     await page.clock.setFixedTime(new Date("2026-12-17T20:00:00Z"));
     const tasks = [
-      { ...createItem(lists[0], "2026-12-18", task.title), id: task.recordId, etag: '"v1"' },
+      { ...createItem(lists[0], "2026-12-18", task.title), id: task.itemId, etag: '"v1"' },
     ];
     await page.route("**/api/planning/tasks", (route) => route.fulfill({ json: { lists, tasks } }));
     await page.route("**/api/planning/calendar/studio", (route) =>
       route.fulfill({
-        json: { ...newEvent("2026-12-19", event.title), id: event.recordId, etag: '"v1"' },
+        json: { ...newEvent("2026-12-19", event.title), id: event.itemId, etag: '"v1"' },
       }),
     );
     await page.goto("/");
@@ -181,7 +189,7 @@ test("the bell polls while closed and marking all read leaves later arrivals unr
   expect(await page.evaluate(() => window.browserNotices.focused)).toBe(true);
   const markAll = dialog.getByRole("button", { name: "Mark all as read" });
   await expect(markAll).toBeVisible();
-  const refreshed = page.waitForResponse("**/api/mail/notifications");
+  const refreshed = page.waitForResponse("**/api/messages/notifications");
   await dialog.getByRole("button", { name: "Refresh notifications" }).click();
   await refreshed;
   await expect(announcements).toHaveCount(1);
@@ -190,7 +198,7 @@ test("the bell polls while closed and marking all read leaves later arrivals unr
     ...task,
     id: "79cff953-f92e-486f-97f8-2868a6429ad9",
     title: "Return the easels",
-    recordId: "easels",
+    itemId: "easels",
     createdUtc: "2026-12-17T20:00:17Z",
   };
   state.notices.unshift(later);
@@ -213,7 +221,7 @@ test("the bell polls while closed and marking all read leaves later arrivals unr
   expect(issued[0].options.tag).not.toEqual(issued[1].options.tag);
   for (const item of [event, task, later]) {
     expect(JSON.stringify(issued)).not.toContain(item.title);
-    expect(JSON.stringify(issued)).not.toContain(item.recordId);
+    expect(JSON.stringify(issued)).not.toContain(item.itemId);
   }
 });
 
@@ -374,4 +382,35 @@ test("selecting a browser notification preserves an open creation draft", async 
   await page.evaluate(() => window.browserNotices.click());
   await expect(dialog).toHaveCount(0);
   await expect(field).toHaveValue("Unfinished draft");
+});
+
+test("a decision opens the SMS conversation without exposing content in an alert", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { state, bell, dialog, shown } = await notifications(page, [task]);
+  await page.goto("/");
+  await expect(bell.locator('[aria-label="1 unread notification"]')).toBeVisible();
+  const notice = {
+    ...event,
+    channel: "sms",
+    kind: "decision",
+    itemKind: null,
+    itemId: null,
+    threadId: "sample-thread",
+  };
+  state.notices.unshift(notice);
+  await page.clock.fastForward(16_000);
+  await expect.poll(shown).toEqual([
+    {
+      title: "DayByDay",
+      options: { body: "A text message needs your review.", tag: "daybyday-" + notice.id },
+    },
+  ]);
+  await bell.click();
+  await expect(dialog.getByRole("link", { name: notice.title })).toHaveAttribute(
+    "href",
+    "#/messages/view/sample-thread",
+  );
+  await expect(dialog).toContainText("Review · SMS");
 });

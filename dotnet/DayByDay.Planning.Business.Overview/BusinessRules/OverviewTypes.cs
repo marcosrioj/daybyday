@@ -8,10 +8,10 @@ internal static class OverviewTypes
     public const string Tasks = "tasks";
     public const string Events = "events";
     public const string Questions = "questions";
-    public const string Mail = "mail";
+    public const string Email = "email";
     public const string Activity = "activity";
 
-    public static readonly string[] Searchable = [Tasks, Events, Questions, Mail];
+    public static readonly string[] Searchable = [Tasks, Events, Questions, Email];
 
     // Types named by the caller, or every allowed one when none is named. Skipped lists the requested ones the
     // caller may not read. An unknown name is an error.
@@ -38,9 +38,4 @@ internal static class OverviewTypes
 
     public static ApiErrorException Invalid(string field, string reason) =>
         ApiErrorException.Rejected("invalid_filter", field, reason);
-
-    // A provider that is disconnected or refuses the request leaves its section out. Anything else is a failure.
-    public static bool Unavailable(ApiErrorException error) =>
-        error.Message.StartsWith("mail_", StringComparison.Ordinal) && error.Message != "mail_missing"
-        || error.Message is "provider_reconnect" or "provider_disconnected";
 }

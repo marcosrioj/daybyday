@@ -405,7 +405,7 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         const string changes = "/api/overview/changes";
         var start = await host.Json(user, "GET", changes);
         Assert.True(start.GetProperty("initial").GetBoolean());
-        Assert.Equal("mail", Assert.Single(start.GetProperty("skipped").EnumerateArray()).GetString());
+        Assert.Equal("email", Assert.Single(start.GetProperty("skipped").EnumerateArray()).GetString());
         var cursor = "?cursor=" + start.GetProperty("cursor").GetString();
 
         var done = await host.Json(user, "POST", "/api/planning/tasks", Draft("Find the old passport"));
@@ -451,8 +451,8 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         Assert.Equal(["Call about the passport"], Texts(day.GetProperty("overdueTasks"), "title"));
         Assert.Equal(["Passport office"], Texts(day.GetProperty("events"), "title"));
         Assert.Equal(1, day.GetProperty("questions").GetProperty("total").GetInt32());
-        Assert.Equal(JsonValueKind.Null, day.GetProperty("mail").ValueKind);
-        Assert.Equal("mail", Assert.Single(day.GetProperty("skipped").EnumerateArray()).GetString());
+        Assert.Equal(JsonValueKind.Null, day.GetProperty("email").ValueKind);
+        Assert.Equal("email", Assert.Single(day.GetProperty("skipped").EnumerateArray()).GetString());
 
         const string search = "/api/overview/search?query=PASSPORT&from=2026-12-01";
         var found = await host.Json(user, "GET", search);
@@ -463,11 +463,11 @@ public sealed class SharedRouteHostTests(PlanningDatabase database)
         );
         Assert.Single(found.GetProperty("events").EnumerateArray());
         Assert.Single(found.GetProperty("questions").EnumerateArray());
-        Assert.Empty(found.GetProperty("mail").EnumerateArray());
-        var only = await host.Json(user, "GET", search + "&types=questions&types=mail");
+        Assert.Empty(found.GetProperty("email").EnumerateArray());
+        var only = await host.Json(user, "GET", search + "&types=questions&types=email");
         Assert.Empty(only.GetProperty("tasks").EnumerateArray());
         Assert.Single(only.GetProperty("questions").EnumerateArray());
-        Assert.Equal("mail", Assert.Single(only.GetProperty("skipped").EnumerateArray()).GetString());
+        Assert.Equal("email", Assert.Single(only.GetProperty("skipped").EnumerateArray()).GetString());
 
         var since = await host.Json(user, "GET", changes + cursor);
         var kinds = since

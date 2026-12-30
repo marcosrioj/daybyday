@@ -70,7 +70,7 @@ public sealed class NativeHttpsTests
             .RemoveAll<IAccountProvider>()
             .AddSingleton<IAccountProvider>(new RecordedGoogle());
         // The worker of text messages runs with the restricted database role, as it does in an installation.
-        SmsWorker.AddSms(builder.Services);
+        MessageWorker.AddMessages(builder.Services);
         await using var app = builder.Build();
         HostProgram.ConfigurePipeline(app);
         await app.StartAsync();

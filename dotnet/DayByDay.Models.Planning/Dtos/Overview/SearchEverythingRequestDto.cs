@@ -1,6 +1,6 @@
 namespace DayByDay.Models.Planning.Dtos.Overview;
 
-// Types and Allowed use tasks, events, questions and mail. Allowed holds what the caller may read.
+// Types and Allowed use tasks, events, questions and email. Allowed holds what the caller may read.
 public sealed record SearchEverythingRequestDto(
     string Query,
     string[]? Types,

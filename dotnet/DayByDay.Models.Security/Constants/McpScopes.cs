@@ -11,12 +11,17 @@ public static class McpScopes
     public const string MemoryRead = "memory:read";
     public const string MemoryWrite = "memory:write";
 
-    public const string MailRead = "mail:read";
-    public const string MailSend = "mail:send";
-    public const string MailWrite = "mail:write";
-    public const string SmsRead = "sms:read";
-    public const string SmsWrite = "sms:write";
-    public const string SmsSend = "sms:send";
+    // Messages have permissions of their own for each channel, so that one channel never opens another one. Read covers the
+    // history here and the mailbox, write drafts and the order of a mailbox, and send what other people get and what is
+    // thrown away.
+    public const string EmailRead = "messages:email:read";
+    public const string EmailWrite = "messages:email:write";
+    public const string EmailSend = "messages:email:send";
+    public const string SmsRead = "messages:sms:read";
+    public const string SmsWrite = "messages:sms:write";
+    public const string SmsSend = "messages:sms:send";
+
+    public static string Messages(string channel, string right) => $"messages:{channel}:{right}";
 
     public static bool IsValid(string[]? scopes) =>
         scopes is { Length: > 0 and <= 12 }
@@ -28,9 +33,9 @@ public static class McpScopes
                     or PlanningWrite
                     or MemoryRead
                     or MemoryWrite
-                    or MailRead
-                    or MailSend
-                    or MailWrite
+                    or EmailRead
+                    or EmailWrite
+                    or EmailSend
                     or SmsRead
                     or SmsWrite
                     or SmsSend

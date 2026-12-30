@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { RouteLink } from "../../shared/ui/route-link";
 import { Eye, Save } from "lucide-react";
-import { useSession, useWrite } from "../../providers/session";
+import { useWrite } from "../../providers/session";
 import type { SmsPhone, SmsPreview, SmsSettings } from "../../shared/types/contracts";
 import { Field, FormSection } from "../../shared/ui/form-fields";
 import { TimeZoneField } from "../../shared/ui/search-select";
@@ -10,80 +10,17 @@ import { personalNotice } from "./sms-notice";
 import { isFullName, ResponsibilityField, SenderField, settingsOf } from "./sms-others";
 import { SmsPreviewCard } from "./sms-preview";
 
-// Who finds out what a text in somebody's own words means, and what it means for the planner. These are settings and no
-// consent to a message, so they need no record. The words with one meaning work without them, and the second one works only
-// with the first.
-function OpenAiFields({
-  draft,
-  change,
-  disabled,
-}: {
-  draft: SmsSettings;
-  change: (next: Partial<SmsSettings>) => void;
-  disabled: boolean;
-}) {
-  const { api } = useSession();
-  const openai = useQuery({ queryKey: ["openai"], queryFn: ({ signal }) => api.openAi(signal) });
-  const { reading, sorting } = draft;
-  return (
-    <>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={reading}
-          disabled={disabled}
-          onChange={({ target }) =>
-            change({ reading: target.checked, sorting: target.checked && sorting })
-          }
-        />
-        <span>
-          Let OpenAI read the replies
-          <small>
-            Then you and the people you text can write as you like: “paid it”, “again in two hours”
-            or “tell Sam 3 pm works”. When it is not sure, nothing is done and the text waits in
-            Messages.
-          </small>
-        </span>
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={sorting}
-          disabled={disabled || !reading}
-          onChange={({ target }) => change({ sorting: target.checked })}
-        />
-        <span>
-          Let OpenAI add tasks and events
-          <small>
-            Any text to the service number can become a task or an event, or be linked to one that
-            you have: “dentist Friday 3 pm” from your phone, or an appointment that somebody sends
-            you. A change to something you have waits in Messages for your yes.
-          </small>
-        </span>
-      </label>
-      {sorting && !draft.commands && (
-        <p role="status">
-          For the texts from your own phone, turn on “Let me act by replying” as well.
-        </p>
-      )}
-      <p>
-        OpenAI gets a text with the last messages, the names, and the titles, times and places of
-        what it can be about. No phone number goes along, and no text with a code from somebody
-        else.
-      </p>
-      {openai.data?.sms.ready === false && (
-        <p role="status">
-          OpenAI is not set up for text messages on this installation. Until an admin does that,
-          only the words DONE, SNOOZE and CONFIRM do something while this is on.
-        </p>
-      )}
-    </>
-  );
-}
-
 // What the account holder receives, and when, and what messages to other people need from them. Offered says whether this
 // installation lets them text people who did not agree.
-export function SmsChoicesForm({ phone, offered }: { phone: SmsPhone; offered: boolean }) {
+export function SmsChoicesForm({
+  phone,
+  offered,
+  accountId,
+}: {
+  phone: SmsPhone;
+  offered: boolean;
+  accountId?: string;
+}) {
   const { api, write, busy, error } = useWrite();
   const example = useWrite();
   const saved = settingsOf(phone);
@@ -131,7 +68,17 @@ export function SmsChoicesForm({ phone, offered }: { phone: SmsPhone; offered: b
           ))}
         </div>
         <FormSection title="What OpenAI may do">
-          <OpenAiFields draft={draft} change={change} disabled={busy} />
+          <p>
+            Choose how OpenAI interprets replies and sorts texts separately. Your own replies and
+            notes also need “Let me act by replying”.
+          </p>
+          <RouteLink
+            page="settings"
+            path={["messages", "ai", accountId ?? "sms"]}
+            className="record-link"
+          >
+            AI for this phone
+          </RouteLink>
         </FormSection>
         <FormSection title="When">
           <TimeZoneField

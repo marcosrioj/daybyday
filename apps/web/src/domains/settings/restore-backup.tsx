@@ -73,9 +73,9 @@ export function RestoreBackup({
         </dl>
         <p className="notice">
           {backup.hasSettings
-            ? "Restoring replaces your questions, tags, tasks, events, activity and mail settings, and your rules for assistants if this backup has them."
-            : "Restoring replaces your questions, tags, tasks, events and activity. Your current mail settings and rules for assistants stay unchanged."}{" "}
-          Your connected accounts and assistants stay as they are.
+            ? "Restoring replaces your questions, tags, tasks, events, activity and AI choices for Messages, and your rules for assistants if this backup has them. OpenAI reads the messages of an account only if you allow that now."
+            : "Restoring replaces your questions, tags, tasks, events and activity. Your current choices for Messages and rules for assistants stay unchanged."}{" "}
+          Your messages, connected accounts and assistants stay as they are.
         </p>
         {replacesOldest && (
           <p className="notice" role="note">

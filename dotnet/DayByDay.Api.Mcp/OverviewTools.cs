@@ -6,17 +6,17 @@ using ModelContextProtocol.Server;
 
 namespace DayByDay.Api.Mcp;
 
-// Read-only views across tasks, events, questions, mail and activity. Each tool returns only the areas the assistant may read.
+// Read-only views across tasks, events, questions, email and activity. Each tool returns only the areas the assistant may read.
 internal sealed class OverviewTools
 {
-    // The areas the read scopes cover. Mail and activity need their own scopes.
+    // The areas the read scopes cover. Email and activity need their own scopes.
     internal static string[] Allowed(string[] scopes) =>
         new[]
         {
             (McpScopes.PlanningRead, "tasks"),
             (McpScopes.PlanningRead, "events"),
             (McpScopes.MemoryRead, "questions"),
-            (McpScopes.MailRead, "mail"),
+            (McpScopes.EmailRead, "email"),
             (McpScopes.ActivityRead, "activity"),
         }
             .Where(area => scopes.Contains(area.Item1))
@@ -32,8 +32,8 @@ internal sealed class OverviewTools
     )]
     [Description(
         "Call this first, before you answer or act on anything about the user: late and due tasks, today's events, "
-            + "open questions, unread mail and the user's own rules. "
-            + "skipped names the areas you may not read, and mail.connected is false if the mailbox did not answer."
+            + "open questions, unread email and the user's own rules. "
+            + "skipped names the areas you may not read, and email.connected is false if no mailbox answered."
     )]
     public static Task<TodayContextDto> Today(
         IOverviewService service,
@@ -55,7 +55,7 @@ internal sealed class OverviewTools
         UseStructuredContent = true
     )]
     [Description(
-        "Find a word or phrase in tasks, events, questions and mail at once, in any case and with or without accents. "
+        "Find a word or phrase in tasks, events, questions and email at once, in any case and with or without accents. "
             + "skipped names the areas you may not read and unavailable the ones that did not answer."
     )]
     public static Task<SearchEverythingDto> Search(
@@ -63,7 +63,7 @@ internal sealed class OverviewTools
         McpInvocation call,
         string query,
         CancellationToken ct,
-        [Description("Any of tasks, events, questions and mail. Default: every area you may read.")]
+        [Description("Any of tasks, events, questions and email. Default: every area you may read.")]
             string[]? types = null,
         [Description("Results for each type.")] int limit = 10,
         [Description("IANA time zone of from. Default: UTC.")] string? zone = null,

@@ -4,7 +4,7 @@ using DayByDay.Api.Host.Configuration;
 using DayByDay.Api.Host.Google;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Mail.Business.Message.Abstractions;
+using DayByDay.Messages.Business.Conversation.Email.Abstractions;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
 using DayByDay.Security.Business.Session.Integrations;
 using DayByDay.Security.Common.Domain;
@@ -99,15 +99,15 @@ public sealed class ProviderTokensTests
                 ((IPlanningCredentials)mine).Account("google")
             );
             Assert.Equal(
-                mail ? new MailAccount(GoogleFixture.Email, manage) : null,
-                ((IMailCredentials)mine).Account("google")
+                mail ? new EmailAccount(GoogleFixture.Email, manage) : null,
+                ((IEmailCredentials)mine).Account("google")
             );
             Assert.Null(((IPlanningCredentials)mine).Account("other"));
 
             // Another user has connected nothing, and never borrows this account.
             var theirs = new UserCredentials(new TestUser(Guid.NewGuid()), vault, tokens);
             Assert.Null(((IPlanningCredentials)theirs).Account("google"));
-            Assert.Null(((IMailCredentials)theirs).Account("google"));
+            Assert.Null(((IEmailCredentials)theirs).Account("google"));
             Assert.Null(await theirs.GetAccessToken("google", default));
         }
         Assert.Equal(0, handler.Requests);

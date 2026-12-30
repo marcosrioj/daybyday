@@ -6,9 +6,9 @@ using DayByDay.Api.Host.Middleware;
 using DayByDay.Api.Mcp;
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
-using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Mail;
-using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Memory.Business.Question.Abstractions;
+using DayByDay.Messages.Business.Conversation.Abstractions;
+using DayByDay.Messages.Business.Conversation.Email.Abstractions;
 using DayByDay.Models.Planning.Dtos.Calendar;
 using DayByDay.Models.Planning.Dtos.Planner;
 using DayByDay.Models.Planning.Dtos.TaskItem;
@@ -20,7 +20,6 @@ using DayByDay.Security.Business.Session.Activity;
 using DayByDay.Security.Business.Session.Activity.Abstractions;
 using DayByDay.Security.Business.Session.Encryption.Abstractions;
 using DayByDay.Security.Business.Session.OAuth.Abstractions;
-using DayByDay.Sms.Business.Message.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,8 +34,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
     private readonly Activity activity = new();
     private readonly Calendar calendar = new();
     private readonly Questions questions = new();
-    private readonly Mail mail = new();
-    private readonly Texts sms = new();
+    private readonly MessageService messages = new();
     private readonly Tasks tasks;
     private readonly FakeOAuth oauth = new();
     private readonly FakeMcpAccess access = new();
@@ -65,8 +63,8 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         builder.Services.AddSingleton<IEventPatchService>(calendar);
         builder.Services.AddSingleton<IQuestionService>(questions);
         builder.Services.AddSingleton<IQuestionPatchService>(questions);
-        builder.Services.AddSingleton<IMailService>(mail);
-        builder.Services.AddSingleton<ISmsService>(sms);
+        builder.Services.AddSingleton<IMessagesService>(messages);
+        builder.Services.AddSingleton<IMailboxService>(messages);
         builder.Services.AddSingleton<TimeProvider>(clock);
         builder.Services.AddOverviewBusiness();
         builder.Services.AddDayByDayMcp();
@@ -105,7 +103,7 @@ public sealed partial class McpTransportTests : IAsyncLifetime
         var table = File.ReadLines(guide)
             .Where(line => line.StartsWith('|'))
             .Select(line => line.Split('|', StringSplitOptions.TrimEntries))
-            .Where(cells => cells.Length >= 4 && Regex.IsMatch(cells[1], "^`[a-z]+:[a-z]+`$"))
+            .Where(cells => cells.Length >= 4 && Regex.IsMatch(cells[1], "^`[a-z]+(?::[a-z]+){1,2}`$"))
             .ToDictionary(cells => cells[1].Trim('`'), cells => cells[2]);
         var scopes = typeof(McpScopes).GetFields().Select(field => (string)field.GetValue(null)!);
         Assert.Equal(scopes.Order(), table.Keys.Order());

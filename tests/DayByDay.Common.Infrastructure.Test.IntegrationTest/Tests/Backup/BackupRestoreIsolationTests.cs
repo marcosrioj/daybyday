@@ -4,12 +4,12 @@ using DayByDay.Common.Infrastructure.Storage.Memory;
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Encryption;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
-using DayByDay.Mail.Business.Message.Abstractions;
 using DayByDay.Memory.Business.Question.Abstractions;
 using DayByDay.Memory.Business.Question.Extensions;
 using DayByDay.Memory.Common.Persistence.DbContext;
 using DayByDay.Memory.Common.Persistence.Encryption;
-using DayByDay.Models.Mail.Dtos.Mail;
+using DayByDay.Messages.Business.Conversation.Abstractions;
+using DayByDay.Models.Messages.Dtos.Settings;
 using DayByDay.Models.Security.Dtos.McpAccess;
 using DayByDay.Operations.Business.Backup.Archive;
 using DayByDay.Operations.Business.Backup.Commands.CreateBackup;
@@ -85,25 +85,7 @@ public sealed class BackupRestoreIsolationTests(PlanningDatabase database) : IDi
     }
 
     private static readonly BackupConfiguration Configuration = new(
-        FixedAnswers<IMailService>.Create(_ => new MailStatusDto(
-            Connected: false,
-            Provider: null,
-            Email: null,
-            PushConfigured: false,
-            Watching: false,
-            WatchExpiresUtc: null,
-            TriageEnabled: false,
-            TaskListId: null,
-            Zone: "UTC",
-            LastSyncUtc: null,
-            LastChecked: 0,
-            LastSkipped: 0,
-            LastIgnored: 0,
-            LastCreated: 0,
-            LastFailed: 0,
-            LastError: null,
-            Failures: []
-        )),
+        FixedAnswers<IMessageSettingsService>.Create(_ => Array.Empty<MessageChoiceDto>()),
         FixedAnswers<IMcpAccessService>.Create(_ => new McpSettingsDto("", 30))
     );
 

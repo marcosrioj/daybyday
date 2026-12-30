@@ -1,5 +1,5 @@
 import type { SmsPreview } from "../../shared/types/contracts";
-import { reasonText } from "./sms-text";
+import { reasonText } from "../messages/message-text";
 import { useMoney } from "./use-sms";
 
 // A message exactly as it would go out, with where it goes and what it costs. The last digits of the phone are enough to
@@ -9,7 +9,7 @@ export function SmsPreviewCard({ preview }: { preview: SmsPreview }) {
   const segments = Number(preview.segments);
   const plain = preview.encoding === "GSM-7";
   return (
-    <figure className="sms-preview" aria-label="Final message">
+    <figure className="message-preview" aria-label="Final message">
       <figcaption>To {preview.maskedRecipient || "your phone"}</figcaption>
       <blockquote>{preview.text}</blockquote>
       <p>

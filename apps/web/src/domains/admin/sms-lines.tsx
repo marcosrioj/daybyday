@@ -369,7 +369,7 @@ function NumberCard({
               ? (assignment.email || "A disabled account") +
                 (assignment.suspended ? " (suspended)" : "")
               : resting
-                ? `Nobody. It rests until ${stamp(line.quarantineUntilUtc!)}.`
+                ? `Nobody. It rests until ${stamp(line.quarantineUntilUtc!)}`
                 : "Nobody"}
           </dd>
         </div>

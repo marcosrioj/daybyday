@@ -7,8 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DayByDay.Planning.Business.Overview.Controllers;
 
-// The views across every kind of record, for the signed-in person. They leave mail out: only an assistant with a mail
-// permission reads the mailbox.
+// The views across every kind of record, for the signed-in person. They leave email out: only an assistant with an email
+// permission reads the mailbox itself.
 [ApiController]
 [Route("api/overview")]
 public sealed class OverviewController(IOverviewService service) : ControllerBase
