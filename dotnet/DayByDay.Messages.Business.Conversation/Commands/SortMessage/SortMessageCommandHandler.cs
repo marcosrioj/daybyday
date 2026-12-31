@@ -46,7 +46,16 @@ internal sealed class SortMessageCommandHandler(
         ConversationEntry Thread,
         UserKey Key,
         IMessageChannel Channel,
-        SortJob Job
+        SortJob Job,
+        ReplayRun? Replay
+    );
+
+    private sealed record Reading(
+        string Answer,
+        DateTimeOffset Now,
+        List<PlannerItem> Own,
+        List<PlannerItem> Near,
+        IReadOnlyList<PlannerItem> Entries
     );
 
     // Each message is sorted once.
@@ -67,22 +76,57 @@ internal sealed class SortMessageCommandHandler(
     public async Task<bool> Handle(SortMessageCommand command, CancellationToken ct)
     {
         await using var db = await store.Open(ct);
-        if (await Find(db, command.ReceiptId, ct) is not { } wait)
+        var replay = command.Replay;
+        replay?.Sorting.Start();
+        if (await Find(db, command.ReceiptId, replay?.Existing == true, ct) is not { } wait)
         {
+            replay?.Sorting.End(MessageResults.Skipped, "nothing_waits");
             return false;
         }
         var key = await store.Key(ct);
         var channel = channels.Of(wait.Message);
-        var (job, problem) = await channel.Sort(db, wait.Message, key, ct);
-        if (job == null)
+        if (
+            replay != null
+            && (
+                await channel.ReplayProblem(db, replay, ct) != null
+                || await db.Installations.AnyAsync(row => row.HeldUtc != null, ct)
+            )
+        )
         {
-            await Leave(db, wait, problem!, ct);
+            replay.Sorting.End(MessageResults.Skipped, "changed");
+            if (!replay.Existing)
+            {
+                await Leave(db, wait, "changed", ct);
+            }
             return false;
         }
-        var text = new Text(wait.Message, wait.Thread, key, channel, job);
+        var (job, problem) = await channel.Sort(db, wait.Message, key, ct);
+        if (
+            job != null
+            && wait.Message.Leg == MessageEntry.Participant
+            && (
+                CodeRules.UnsafeRequest(job.Words)
+                || CodeRules.UnsafeRequest(job.Mail?.Subject)
+                || (job.Words.Length == 0 && CodeRules.UnsafeRequest(job.Mail?.Quoted))
+            )
+        )
+        {
+            (job, problem) = (null, "unsafe_request");
+        }
+        if (job == null)
+        {
+            replay?.Sorting.End(MessageResults.Skipped, problem);
+            if (replay?.Existing != true)
+            {
+                await Leave(db, wait, problem!, ct);
+            }
+            return false;
+        }
+        var text = new Text(wait.Message, wait.Thread, key, channel, job, replay);
+        replay?.Configure(job.Allows);
         if (wait.Lost)
         {
-            await Finish(db, text, await Lost(job, ct), ct);
+            await Finish(db, text, await Lost(job, ct), null, ct);
             return false;
         }
         var allows = job.Allows;
@@ -90,31 +134,36 @@ internal sealed class SortMessageCommandHandler(
         {
             var reason = allows.Problem(MessageOperations.Sorting)
                 ?? (allows.Is(MessageOperations.Sorting) ? "nothing_chosen" : "sorting_off");
-            await Record(db, text, new(MessageResults.Skipped, reason), ct);
+            await Finish(db, text, new(MessageResults.Skipped, reason), null, ct);
             return false;
         }
-        Outcome outcome;
         try
         {
-            outcome = await Sort(db, text, ct);
+            var (stopped, reading) = await Read(db, text, ct);
+            return await Finish(db, text, stopped, reading, ct);
         }
         catch (ApiErrorException error)
         {
             // A request that failed is not made again, because it may have cost something. The log names no text.
             logger.LogWarning("A message was not sorted ({Reason}).", error.Message);
-            outcome = new(MessageResults.Failed, error.Message);
+            return await Finish(db, text, new(MessageResults.Failed, error.Message), null, ct);
         }
-        await Finish(db, text, outcome, ct);
-        return outcome.Effect != null;
     }
 
-    private async Task Finish(MessagesDbContext db, Text text, Outcome outcome, CancellationToken ct)
+    private async Task<bool> Finish(
+        MessagesDbContext db,
+        Text text,
+        Outcome? stopped,
+        Reading? reading,
+        CancellationToken ct
+    )
     {
-        await Record(db, text, outcome, ct);
+        var outcome = await Record(db, text, stopped, reading, ct);
         if (outcome is { Link: true, Item: { } item })
         {
             await Link(text.Thread.Id, item, ct);
         }
+        return outcome.Effect != null;
     }
 
     // Nobody knows what OpenAI said, and it is not asked again. What came of it before the process stopped is in the planner
@@ -130,7 +179,12 @@ internal sealed class SortMessageCommandHandler(
         || allows.Is(MessageOperations.Suggestions);
 
     // Lost says that OpenAI was asked and the process stopped before its answer was saved. Null when nothing waits.
-    private static async Task<Wait?> Find(MessagesDbContext db, Guid receipt, CancellationToken ct)
+    private static async Task<Wait?> Find(
+        MessagesDbContext db,
+        Guid receipt,
+        bool replay,
+        CancellationToken ct
+    )
     {
         var message = await db
             .Messages.AsNoTracking()
@@ -148,14 +202,14 @@ internal sealed class SortMessageCommandHandler(
                     && row.FinishedUtc == null,
                 ct
             );
-        return step == null
+        return !replay && step == null
             ? null
             : new(
                 message,
                 await db
                     .Conversations.AsNoTracking()
                     .SingleAsync(row => row.Id == message.ConversationId, ct),
-                step.Status != MessageResults.Waiting
+                !replay && step!.Status != MessageResults.Waiting
             );
     }
 
@@ -181,15 +235,19 @@ internal sealed class SortMessageCommandHandler(
         await transaction.CommitAsync(ct);
     }
 
-    // What the message means for the planner, already done as far as it needs no answer of the user.
-    private async Task<Outcome> Sort(MessagesDbContext db, Text text, CancellationToken ct)
+    // Reserve the actual quota before calling the model, outside the transaction that applies its answer.
+    private async Task<(Outcome? Stopped, Reading? Reading)> Read(
+        MessagesDbContext db,
+        Text text,
+        CancellationToken ct
+    )
     {
         var (message, job) = (text.Message, text.Job);
         var allows = job.Allows;
         var status = await openai.Status(ct);
         if ((message.Channel == MessageChannels.Sms ? status.Sms : status.Email).Problem is { } missing)
         {
-            return new(MessageResults.Failed, missing);
+            return (new(MessageResults.Failed, missing), null);
         }
         var now = clock.GetUtcNow();
         var own = await Own(db, text.Thread, ct);
@@ -208,22 +266,75 @@ internal sealed class SortMessageCommandHandler(
         );
         if (!await limits.TakeSorting(store, message.Channel, job.Sender, now, ct))
         {
-            return new(MessageResults.Failed, "reading_limit");
+            return (new(MessageResults.Failed, "reading_limit"), null);
         }
-        if (!await outcomes.Begin(db, message, MessageStages.Sorting, prompt.SchemaName, ct))
+        if (
+            text.Replay?.Existing != true
+            && !await outcomes.Begin(db, message, MessageStages.Sorting, prompt.SchemaName, ct)
+        )
         {
-            return new(MessageResults.Failed, "interrupted");
+            return (new(MessageResults.Failed, "interrupted"), null);
         }
+        text.Replay?.Sorting.Ask(
+            message.Channel == MessageChannels.Sms ? status.Sms : status.Email,
+            prompt.SchemaName
+        );
         var answer = await openai.Respond(prompt, ct);
+        return (null, new(answer, now, own, near, entries));
+    }
+
+    private async Task<Outcome> Decide(
+        MessagesDbContext db,
+        Text text,
+        MessageEntry message,
+        Reading reading,
+        CancellationToken ct
+    )
+    {
+        var (answer, now, own, near, entries) = reading;
+        var job = text.Job;
         // The choices can change while OpenAI thinks. What it says counts for what the user wants now.
         var (present, _) = await text.Channel.Sort(db, message, text.Key, ct);
         if (present == null || !present.Allows.Is(MessageOperations.Sorting))
         {
             return new(MessageResults.Skipped, "changed");
         }
-        allows = present.Allows;
+        var allows = present.Allows;
+        if (
+            message.Version != text.Message.Version
+            || present.Zone.Id != job.Zone.Id
+            || await db.Installations.AnyAsync(row => row.HeldUtc != null, ct)
+        )
+        {
+            return new(MessageResults.Skipped, "changed");
+        }
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, job.Zone).DateTime);
         var decision = text.Channel.ParseSort(answer, entries.Count, today);
+        if (text.Replay is { } run)
+        {
+            run.Configure(allows);
+            run.Sorting.Proposal = decision.Kind;
+            if (ReplayRules.Protected(message) is { } reason)
+            {
+                var prior =
+                    message.ItemId == null ? null : await items.Find(message.ItemKind!, message.ItemId, ct);
+                run.Sorting.Duplicate = reason;
+                return new(MessageResults.Skipped, reason, Item: prior);
+            }
+        }
+        if (decision.Kind is SortingRules.Link or SortingRules.Change)
+        {
+            var target = entries[decision.Entry!.Value - 1];
+            var current = await items.Find(target.Kind, target.Id, ct);
+            if (current == null || current.Version != target.Version || current.ReadOnly != target.ReadOnly)
+            {
+                return new(
+                    MessageResults.Skipped,
+                    current == null ? "item_removed" : "item_changed",
+                    Item: current
+                );
+            }
+        }
         return decision.Kind switch
         {
             SortingRules.Task or SortingRules.Event => await Create(text, allows, decision, own, near, ct),
@@ -249,6 +360,14 @@ internal sealed class SortMessageCommandHandler(
     )
     {
         var job = text.Job;
+        if (
+            text.Replay != null
+            && await items.Made(job.Provider, [job.ExternalId], ct) is [var (_, made), ..]
+        )
+        {
+            text.Replay.Sorting.Duplicate = "source";
+            return Found(text, allows, made, own, "repeated");
+        }
         if (SortingRules.Repeated(decision, [.. own, .. near], job.Zone) is { } same)
         {
             return Found(text, allows, same, own, "repeated");
@@ -390,7 +509,13 @@ internal sealed class SortMessageCommandHandler(
     }
 
     // The message says what it did, or for the user's own message why it did nothing. The outcome says it for every message.
-    private async Task Record(MessagesDbContext db, Text text, Outcome outcome, CancellationToken ct)
+    private async Task<Outcome> Record(
+        MessagesDbContext db,
+        Text text,
+        Outcome? stopped,
+        Reading? reading,
+        CancellationToken ct
+    )
     {
         db.ChangeTracker.Clear();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -399,19 +524,38 @@ internal sealed class SortMessageCommandHandler(
         var thread = await db.Conversations.SingleOrDefaultAsync(row => row.Id == text.Thread.Id, ct);
         if (message == null || thread == null)
         {
-            return;
+            text.Replay?.Sorting.End(MessageResults.Skipped, "changed");
+            return new(MessageResults.Skipped, "changed");
         }
-        await outcomes.Set(
-            db,
-            message,
-            MessageStages.Sorting,
-            outcome.Status,
-            outcome.Status == MessageResults.Skipped ? OutcomeEntry.Rule : OutcomeEntry.Ai,
-            outcome.Reason,
-            outcome.Item,
-            ct
-        );
-        var own = message.Leg == MessageEntry.Owner;
+        if (
+            stopped == null
+            && text.Replay != null
+            && (
+                thread.State != ConversationEntry.Open
+                || thread.ExpiresUtc <= clock.GetUtcNow()
+                || thread.Version != text.Thread.Version
+                || await text.Channel.ReplayProblem(db, text.Replay, ct) != null
+            )
+        )
+        {
+            stopped = new(MessageResults.Skipped, "changed");
+        }
+        var outcome = stopped ?? await Decide(db, text, message, reading!, ct);
+        var existing = text.Replay?.Existing == true;
+        if (!existing)
+        {
+            await outcomes.Set(
+                db,
+                message,
+                MessageStages.Sorting,
+                outcome.Status,
+                outcome.Status == MessageResults.Skipped ? OutcomeEntry.Rule : OutcomeEntry.Ai,
+                outcome.Reason,
+                outcome.Item,
+                ct
+            );
+        }
+        var own = !existing && message.Leg == MessageEntry.Owner;
         if (outcome.Effect != null || own)
         {
             Mark(message, thread, text.Key, outcome, clock.GetUtcNow());
@@ -426,6 +570,24 @@ internal sealed class SortMessageCommandHandler(
         }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        if (text.Replay is { } run)
+        {
+            var step = run.Sorting;
+            step.ThreadId = thread.Id;
+            if (outcome.Reason is "repeated" or "already_linked")
+            {
+                step.Duplicate ??= outcome.Reason;
+            }
+            step.End(
+                outcome.Status,
+                outcome.Reason ?? (outcome.Status == MessageResults.Ignored ? "nothing_to_add" : null),
+                outcome.Item,
+                outcome.Effect != null,
+                outcome.Offer?.Kind,
+                outcome.Effect
+            );
+        }
+        return outcome;
     }
 
     private static void Mark(

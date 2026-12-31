@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using DayByDay.Api.Host.Configuration;
 using DayByDay.Assistant.Business.OpenAi.Abstractions;
+using DayByDay.Assistant.Business.OpenAi.Configuration;
+using DayByDay.Assistant.Business.OpenAi.Inference;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Messages;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Messages.Sms;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
@@ -22,7 +24,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Host;
 // the handlers are the real ones. A mailbox at the fake Gmail, one at Postbox that can do less, and a number of the simulator
 // stand behind them.
 [Collection("planning")]
-public sealed class MessageHostTests(PlanningDatabase database)
+public sealed partial class MessageHostTests(PlanningDatabase database)
 {
     private const string Machine = FakeTwilio.Hostname;
     private const string Public = "daybyday.example.test";
@@ -102,7 +104,7 @@ public sealed class MessageHostTests(PlanningDatabase database)
             ];
     }
 
-    private async Task<World> Start(string mode = SmsModes.Disabled)
+    private async Task<World> Start(string mode = SmsModes.Disabled, HttpClient? responses = null)
     {
         var clock = new TestClock(DateTimeOffset.UtcNow);
         var gmail = new FakeGmail { Now = () => clock.Now };
@@ -111,10 +113,19 @@ public sealed class MessageHostTests(PlanningDatabase database)
         var host = await BrowserHost.Start(database, new McpIngress(Machine, Public), services =>
         {
             Postbox.Add(services);
+            if (responses == null)
+            {
+                services.AddSingleton<IOpenAiService>(new OpenAiFake());
+            }
+            else
+            {
+                services
+                    .AddSingleton(new OpenAiOptions("synthetic", "sample-model", "low"))
+                    .AddSingleton(new OpenAiResponses(responses));
+            }
             services
                 .AddSingleton<TimeProvider>(clock)
                 .AddSingleton<IVariables>(new MessageTestSettings { [Variables.SmsMode] = mode })
-                .AddSingleton<IOpenAiService>(new OpenAiFake())
                 .AddSingleton(postbox)
                 .AddScoped(provider => connections.Of(provider.GetRequiredService<ICurrentUser>()))
                 .AddSingleton(

@@ -10,7 +10,7 @@ A tool is only another way in: it calls the same [commands and queries](../backe
 2. Add the address to an assistant that supports remote MCP servers with OAuth. It registers itself and opens DayByDay in the browser.
 3. Sign in, check the name and return address, choose the permissions, say whether DayByDay is your [central memory](#central-memory) for this assistant and select **Allow**. Only the person whose address was used can approve. A request waits 10 minutes.
 
-Assistants usually ask for every permission. The page selects what was requested except `messages:email:send`, which sends and deletes email, and the three permissions for text messages, so that only the person can give them. It shows those three only where text messages are on. It selects no answer about the central memory, and the server refuses an approval without one.
+Assistants usually ask for every permission. The page selects what was requested except `messages:reprocess`, `messages:email:send` (send and delete email) and the three permissions for text messages, so that only the person can give them. It shows those three only where text messages are on. It selects no answer about the central memory, and the server refuses an approval without one.
 
 **Connected assistants** lists each connection with its permissions, last use and answer about the central memory, which can be changed there. **Disconnect** ends it at once. **Recent activity** shows the latest approvals, renewals and refusals, and the questions and answers about the central memory. The public address needs the [tunnel](../setup.md#5-open-it-to-other-devices-optional).
 
@@ -26,6 +26,7 @@ Each permission is independent. An assistant sees only the tools that its permis
 | `memory:write`         | `question_create`, `questions_batch_create`, `question_update`, `questions_batch_update`, `question_delete`                                                                                                                                                                                                                                                                                                                        |
 | `activity:read`        | `activity_list`, `changes_since`                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `activity:write`       | `activity_append`                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `messages:reprocess`   | `messages_reprocess`                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `messages:email:read`  | `messages_status`, `messages_threads`, `messages_search`, `messages_get`, `messages_thread_get`, `messages_attachment_get`, `messages_labels_list`, `messages_drafts_list`, `messages_draft_get`, `today_context`, `search_all`, `changes_since`                                                                                                                                                                                   |
 | `messages:email:write` | `messages_status`, `messages_draft_create`, `messages_draft_update`, `messages_link`, `messages_label_create`, `messages_label_update`, `messages_label_delete`, `messages_modify`                                                                                                                                                                                                                                                 |
 | `messages:email:send`  | `messages_status`, `messages_send`, `messages_reply`, `messages_forward`, `messages_draft_delete`, `messages_trash`                                                                                                                                                                                                                                                                                                                |
@@ -35,7 +36,7 @@ Each permission is independent. An assistant sees only the tools that its permis
 
 `memory:read` and `memory:write` open the [memory](#central-memory). When an update changes the name of a permission, connected assistants keep it under the new name and get nothing more. `mail:…` became `messages:email:…`, and `sms:…` became `messages:sms:…`. An assistant that still asks for the old name gets `invalid_scope`: disconnect it and connect it again.
 
-A tool for messages that serves both channels opens with the permission for either one. Each call then needs the one for the channel of its message, and an answer holds only the channels that the assistant may read. `messages_status` opens with any of the six and shows no message.
+Shared message tools open with the permission for either channel, except [reprocessing](#reprocess-messages), which has a separate permission. Each call then needs the one for the channel of its message, and an answer holds only the channels that the assistant may read. `messages_status` opens with any of the six and shows no message.
 
 `today_context`, `search_all` and `changes_since` cover several areas. They return the areas the connection may read and name the others in `skipped`. They never include text messages. An assistant that asks for no permission by name gets the read permissions without `messages:sms:read`. The permissions for email also need [mail to be allowed](email.md) at the provider. Attaching a saved file of a task, event or question to an email also needs the permission to [read that file](email.md#attach-files).
 
@@ -68,7 +69,7 @@ The program of the assistant fills in a form, so an answer through one is no pro
 
 ### Read before a write
 
-An assistant with a yes and `memory:read` has to call `questions_list` or `question_get` before it uses a tool of `planning:write` or `memory:write`. The read counts for 60 minutes. Without it the write returns `CONTEXT_REQUIRED`, saves nothing, leaves the `idempotencyKey` free and stays in the activity as failed.
+An assistant with a yes and `memory:read` has to call `questions_list` or `question_get` before it uses a tool of `planning:write`, `memory:write` or `messages:reprocess`. The read counts for 60 minutes. Without it the write returns `CONTEXT_REQUIRED`, saves nothing, leaves the `idempotencyKey` free and stays in the activity as failed.
 
 The server knows the name of an assistant and not its conversations. Two connections with one name share the read, and so do two conversations.
 
@@ -219,6 +220,23 @@ Forwarding a text message, or anything else that an account cannot do, sends not
   "details": { "field": "messageId", "reason": "Only an email can be forwarded." }
 }
 ```
+
+### Reprocess messages
+
+Use **only** `messages_reprocess` when the user explicitly asks to [run arrival decisions again](messages.md#reprocess-messages). It can make paid OpenAI requests, create records, change reminders and queue the user's own words for delivery. The person must select `messages:reprocess` on the approval page. The call also needs `planning:read`, `planning:write` and all three permissions (read, write and send) for the selected channel. Older connections have no new rights.
+
+For the latest ten, pass these arguments with the account ID from `messages_status`.
+
+```json
+{
+  "accountId": "077d58b6-7f28-4628-bca6-3b63718f8cf9",
+  "channel": "email",
+  "detail": "The user asked to run the latest ten messages again after enabling sorting.",
+  "idempotencyKey": "reprocess-2026-12-30-01"
+}
+```
+
+For particular messages, add either `messageIds` or `remoteIds`. For another page use `pageToken`. Both `detail` and `idempotencyKey` are required. After a timeout reuse the same key and arguments within 24 hours. A stored result keeps the first run's `interactionId` for the activity log. A new key authorizes a fresh run, including after a failed or lost model response. Never automate that retry.
 
 ## Limits and errors
 

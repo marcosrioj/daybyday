@@ -18,6 +18,10 @@ public static class MessageLimits
     // Pages of conversations and of messages that wait for a review.
     public const int MaxPage = 50;
 
+    // Each replay can ask the model twice per message.
+    public const int MaxReplay = 20;
+    public const int DefaultReplay = 10;
+
     // The messages of one conversation that a read returns, newest last.
     public const int MaxMessages = 100;
 

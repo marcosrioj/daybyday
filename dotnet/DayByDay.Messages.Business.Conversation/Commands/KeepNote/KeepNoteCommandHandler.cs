@@ -22,7 +22,7 @@ internal sealed class KeepNoteCommandHandler(
         await using var db = await store.Open(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockUser(ct);
-        if (await letters.Open(db, command.ReceiptId, ct) is not { } letter)
+        if (await letters.Open(db, command.Arrival, ct) is not { } letter)
         {
             return false;
         }
@@ -34,6 +34,25 @@ internal sealed class KeepNoteCommandHandler(
         }
         else
         {
+            if (letter.Replay?.Existing == true)
+            {
+                if (
+                    letter.Message.ConversationId == null
+                    && !letter.Protected(null)
+                    && (await channel.Choices(db, letter, ct)).Is(MessageOperations.Sorting)
+                )
+                {
+                    letter.Message.ConversationId = (await channel.Notes(db, letter, access!, ct)).Id;
+                    letter.Message.Version++;
+                    await db.SaveChangesAsync(ct);
+                    await transaction.CommitAsync(ct);
+                }
+                if (letter.Replay.Reply.Result == null)
+                {
+                    letter.Replay.Reply.End(MessageResults.Noted);
+                }
+                return true;
+            }
             var thread = await channel.Notes(db, letter, access!, ct);
             await letters.Keep(
                 db,

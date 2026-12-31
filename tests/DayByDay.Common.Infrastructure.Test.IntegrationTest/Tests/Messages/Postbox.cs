@@ -124,6 +124,7 @@ internal sealed class Postbox(PostboxServer server) : IEmailReader, IEmailFeed, 
             {
                 filter.Text ?? "",
                 filter.Unread ? "is:unread" : "",
+                filter.Received ? "-in:sent -in:drafts" : "",
                 filter.Inbox ? "in:inbox" : "",
                 filter.Since is { } since ? $"after:{since.ToUnixTimeSeconds()}" : "",
                 filter.Before is { } before ? $"before:{before.ToUnixTimeSeconds()}" : "",

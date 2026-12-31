@@ -4029,6 +4029,99 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/messages/reprocess": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["MessageReplayRequestDto"];
+          "text/json": components["schemas"]["MessageReplayRequestDto"];
+          "application/*+json": components["schemas"]["MessageReplayRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": components["schemas"]["MessageReplayReport"];
+            "application/json": components["schemas"]["MessageReplayReport"];
+            "text/json": components["schemas"]["MessageReplayReport"];
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/messages/{id}": {
     parameters: {
       query?: never;
@@ -12551,6 +12644,7 @@ export interface components {
       startedUtc: string;
       /** Format: date-time */
       finishedUtc: null | string;
+      promptVersion?: null | string;
     };
     MessageParticipantDto: {
       /** Format: uuid */
@@ -12641,6 +12735,93 @@ export interface components {
       channel: string;
       /** Format: uuid */
       accountId?: null | string;
+    };
+    MessageReplayChoiceDto: {
+      operation: string;
+      value: string;
+      source: string;
+      state: string;
+      reason: null | string;
+    };
+    MessageReplayReport: {
+      /** Format: uuid */
+      accountId: string;
+      channel: string;
+      provider: string;
+      /** Format: uuid */
+      interactionId: null | string;
+      /** Format: int32 */
+      selected: number | string;
+      /** Format: int32 */
+      failed: number | string;
+      /** Format: int32 */
+      skipped: number | string;
+      /** Format: int32 */
+      modelCalls: number | string;
+      /** Format: int32 */
+      actions: number | string;
+      /** Format: int32 */
+      created: number | string;
+      /** Format: int32 */
+      pendingReview: number | string;
+      nextPageToken: null | string;
+      items: components["schemas"]["MessageReplayResult"][];
+    };
+    MessageReplayRequestDto: {
+      /** Format: uuid */
+      accountId: string;
+      channel: string;
+      messageIds?: null | string[];
+      remoteIds?: null | string[];
+      /** Format: int32 */
+      limit?: null | number | string;
+      pageToken?: null | string;
+    };
+    MessageReplayResult: {
+      /** Format: uuid */
+      messageId: null | string;
+      remoteId: null | string;
+      /** Format: uuid */
+      receiptId: null | string;
+      /** Format: uuid */
+      threadId: null | string;
+      deliveryState: null | string;
+      persistedEffect: null | string;
+      /** Format: int32 */
+      messageVersion: null | number | string;
+      needsReview: boolean;
+      known: boolean;
+      kept: null | boolean;
+      verified: null | boolean;
+      existingConversation: boolean;
+      choices: components["schemas"]["MessageReplayChoiceDto"][];
+      previousOutcomes: components["schemas"]["MessageOutcomeDto"][];
+      stages: components["schemas"]["MessageReplayStageDto"][];
+    };
+    MessageReplayStageDto: {
+      stage: string;
+      status: string;
+      reason: null | string;
+      actor: string;
+      /** Format: date-time */
+      startedUtc: string;
+      /** Format: date-time */
+      finishedUtc: string;
+      eligible: boolean;
+      validation: string;
+      modelCalled: boolean;
+      model: null | string;
+      reasoning: null | string;
+      promptVersion: null | string;
+      proposedEffect: null | string;
+      effect: null | string;
+      itemKind: null | string;
+      itemId: null | string;
+      currentVersion: null | string;
+      /** Format: uuid */
+      targetThreadId: null | string;
+      duplicateMatch: null | string;
+      performed: boolean;
     };
     MessageReplyRequestDto: {
       text: string;

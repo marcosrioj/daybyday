@@ -63,6 +63,7 @@ export const actions = new Map([
   ["messages_get", "Read message"],
   ["messages_send", "Send message"],
   ["messages_reply", "Reply to message"],
+  ["messages_reprocess", "Reprocess messages"],
   ["messages_link", "Link conversation"],
   ["messages_answer", "Receive message"],
   ["messages_confirm", "Confirm by message"],

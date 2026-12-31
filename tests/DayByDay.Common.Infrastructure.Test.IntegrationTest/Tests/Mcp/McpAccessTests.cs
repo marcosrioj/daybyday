@@ -21,7 +21,7 @@ public sealed class McpAccessTests
     private const string Address = "/6f1c0f5e-2b7a-4d49-9a43-0d9b8a6c1e22";
 
     [Fact]
-    public void AllTwelveScopesCanBeGrantedTogetherButRemainDistinct()
+    public void AllThirteenScopesCanBeGrantedTogetherButRemainDistinct()
     {
         string[] scopes =
         [
@@ -33,6 +33,7 @@ public sealed class McpAccessTests
             McpScopes.MemoryWrite,
             McpScopes.EmailRead,
             McpScopes.EmailSend,
+            McpScopes.Reprocess,
             McpScopes.EmailWrite,
             McpScopes.SmsRead,
             McpScopes.SmsWrite,

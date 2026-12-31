@@ -20,6 +20,18 @@ internal static partial class CodeRules
     )]
     private static partial Regex Word();
 
+    // Stop explicit requests for credentials and common fraudulent payments even if a model would follow them.
+    [GeneratedRegex(
+        @"\b(?:(?:SEND|GIVE|SHARE|ENTER|PROVIDE|REPLY WITH)(?: ME| US)? (?:YOUR |THE )?(?:PASSWORD|PASSCODE|OTP|VERIFICATION CODE|SIGN IN DETAILS|BANK ACCOUNT NUMBER)"
+            + @"|(?:ENVOYEZ|DONNEZ|PARTAGEZ|SAISISSEZ)(?: MOI| NOUS)? (?:VOTRE |LE )?(?:MOT DE PASSE|CODE DE VERIFICATION)"
+            + @"|BUY GIFT CARDS|WIRE MONEY|SEND CRYPTOCURRENCY)\b",
+        RegexOptions.CultureInvariant
+    )]
+    private static partial Regex Unsafe();
+
+    public static bool UnsafeRequest(string? text) =>
+        !string.IsNullOrWhiteSpace(text) && Unsafe().IsMatch(TextRules.Fold(text));
+
     // Four to eight digits, also in two halves. Four digits that are a year are the date of something.
     [GeneratedRegex(
         @"(?<![0-9])(?:(?!(?:19|20)[0-9]{2}(?![0-9]))[0-9]{4,8}|[0-9]{3} [0-9]{3,4})(?![0-9])",

@@ -24,7 +24,7 @@ internal sealed class RelayReplyCommandHandler(
         await using var db = await store.Open(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockUser(ct);
-        if (await letters.Open(db, command.ReceiptId, ct) is not { } letter)
+        if (await letters.Open(db, command.Arrival, ct) is not { } letter)
         {
             return false;
         }
@@ -40,6 +40,25 @@ internal sealed class RelayReplyCommandHandler(
         if (match != null && participant == null)
         {
             problem = "participant_removed";
+        }
+        if (
+            match != null
+            && (
+                match.Thread.Channel != channel.Id
+                || await db.Members.AnyAsync(
+                    member =>
+                        member.ConversationId == match.Thread.Id
+                        && member.ParticipantId != match.Thread.ParticipantId,
+                    ct
+                )
+            )
+        )
+        {
+            problem = "changed";
+        }
+        if (letter.Protected(match?.Item))
+        {
+            return true;
         }
         if (problem != null)
         {
@@ -70,7 +89,7 @@ internal sealed class RelayReplyCommandHandler(
             ct,
             read: command.Target.Read
         );
-        if (kept != null || command.Target.Chosen)
+        if (letter.Replay?.Existing != true && (kept != null || command.Target.Chosen))
         {
             await channel.Answer(
                 db,

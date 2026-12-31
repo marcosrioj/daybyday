@@ -194,8 +194,14 @@ internal static class ReadingRules
         {
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
+            var action = root.GetProperty("action").GetString() ?? throw Invalid();
+            // An out-of-schema action is uncertain. Never put arbitrary model text in a report.
+            if (action is not (Done or Snooze or Answer or Confirm or Message or None))
+            {
+                return new(None, null, null, null);
+            }
             return new(
-                root.GetProperty("action").GetString() ?? throw Invalid(),
+                action,
                 Number(root, "entry"),
                 Number(root, "minutes"),
                 root.TryGetProperty("words", out var words) ? words.GetString() : null

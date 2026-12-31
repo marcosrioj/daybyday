@@ -9,5 +9,6 @@ internal sealed record Found(
     bool Commands,
     PreferenceRules.Effective Allows,
     TimeZoneInfo Zone,
-    IReadOnlyList<MatterRules.Matter> Matters
+    IReadOnlyList<MatterRules.Matter> Matters,
+    bool Verified = true
 );

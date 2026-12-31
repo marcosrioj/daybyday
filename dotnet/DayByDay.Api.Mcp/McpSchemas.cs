@@ -256,6 +256,11 @@ internal static class McpSchemas
 
         Page("activity_list", 100);
 
+        Items("messages_reprocess", "messageIds", 1, MessageLimits.MaxReplay);
+        Items("messages_reprocess", "remoteIds", 1, MessageLimits.MaxReplay);
+        Text("messages_reprocess", "remoteIds[]", 1, 200);
+        Text("messages_reprocess", "pageToken", 1, 512);
+        Number("messages_reprocess", "limit", 1, MessageLimits.MaxReplay);
         Page("messages_threads", MessageLimits.MaxPage);
         Text("messages_threads", "itemId", 1, 256);
         Text("messages_search", "query", null, 500);

@@ -47,6 +47,18 @@ internal static partial class ReplyRules
         return new(Snooze, IsSnooze(minutes) ? minutes : 0);
     }
 
+    // Even an affirmative model answer cannot turn a question or an explicit condition into a commitment.
+    [GeneratedRegex(
+        @"\b(?:IF|UNLESS|PROVIDED THAT|AS LONG AS|MAYBE|SI|SAUF SI|A CONDITION|PEUT ETRE|DESDE QUE|SO SE|TALVEZ|A MENOS QUE)\b",
+        RegexOptions.CultureInvariant
+    )]
+    private static partial Regex Conditional();
+
+    public static bool Unconditional(string text) =>
+        !string.IsNullOrWhiteSpace(text)
+        && !text.Contains('?')
+        && !Conditional().IsMatch(TextRules.Fold(text));
+
     public static bool IsSnooze(int? minutes) =>
         minutes is >= MessageLimits.MinSnooze and <= MessageLimits.MaxSnooze;
 }

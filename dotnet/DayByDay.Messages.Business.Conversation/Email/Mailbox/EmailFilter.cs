@@ -6,5 +6,6 @@ internal sealed record EmailFilter(
     bool Unread = false,
     bool Inbox = false,
     DateTimeOffset? Since = null,
-    DateTimeOffset? Before = null
+    DateTimeOffset? Before = null,
+    bool Received = false
 );

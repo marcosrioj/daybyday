@@ -112,7 +112,18 @@ const sentences = new Map([
   ["restored", "It was waiting when this installation was restored from a copy."],
   ["retrying", "The provider was busy and took nothing, so DayByDay tries again."],
   ["changed", "Your choices or the message changed meanwhile, so nothing was done with it."],
-  ["interrupted", "DayByDay stopped while it waited for an answer. It does not ask twice."],
+  [
+    "interrupted",
+    "DayByDay stopped while it waited for an answer. It does not retry automatically.",
+  ],
+  ["in_progress", "DayByDay is still processing this arrival."],
+  ["already_performed", "This message has already had its effect."],
+  ["pending_review", "An offer or suggested change still needs your decision."],
+  ["reviewed", "Your earlier decision still stands."],
+  ["control", "A text that controls delivery cannot be run again."],
+  ["unsafe_request", "The message asks for sensitive information or a suspicious payment."],
+  ["no_words", "There are no new words to read."],
+  ["unverified", "The mailbox could not verify who wrote this reply."],
   // Why a message that arrived did nothing.
   ["unclear", "It is not certain what it answers."],
   [

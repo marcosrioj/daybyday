@@ -16,6 +16,16 @@ public sealed class MessagesController(IMessagesService service) : ControllerBas
     [ProducesResponseType<MessageStatusDto>(StatusCodes.Status200OK)]
     public Task<MessageStatusDto> Status(CancellationToken ct) => service.Status(ct);
 
+    [HttpPost("reprocess")]
+    [ProducesResponseType<MessageReplayReport>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
+    public Task<MessageReplayReport> Reprocess(
+        [FromBody] MessageReplayRequestDto request,
+        CancellationToken ct
+    ) => service.Reprocess(request, ct);
+
     // One message as a whole, with what was done with it.
     [HttpGet("{id:guid}")]
     [ProducesResponseType<ApiErrorResult>(StatusCodes.Status404NotFound, "application/json")]

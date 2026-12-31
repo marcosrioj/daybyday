@@ -35,7 +35,7 @@ internal sealed class ControlSmsCommandHandler(
         await using var db = await store.Open(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockUser(ct);
-        if (await letters.Open(db, command.ReceiptId, ct) is not { } letter)
+        if (await letters.Open(db, new(command.ReceiptId, null), ct) is not { } letter)
         {
             return false;
         }

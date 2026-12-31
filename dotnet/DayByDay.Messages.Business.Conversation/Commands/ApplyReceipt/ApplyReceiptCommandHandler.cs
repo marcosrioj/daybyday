@@ -53,8 +53,8 @@ internal sealed class ApplyReceiptCommandHandler(
     {
         await using var db = await store.Open(ct);
         if (
-            !await letters.Claim(db, command.ReceiptId, ct)
-            || await letters.Take(db, command.ReceiptId, ct) is not { } letter
+            (command.Replay == null && !await letters.Claim(db, command.ReceiptId, ct))
+            || await letters.Take(db, command.ReceiptId, ct, command.Replay) is not { } letter
         )
         {
             return false;
@@ -63,8 +63,10 @@ internal sealed class ApplyReceiptCommandHandler(
         {
             return await sender.Send(new ControlSmsCommand(command.ReceiptId), ct);
         }
+        command.Replay?.Reply.Start();
         var channel = channels.Of(letter);
         var found = await channel.Find(db, letter, ct);
+        command.Replay?.Configure(found.Allows);
         var decision = found.User ? await User(db, letter, found, ct) : await Person(db, letter, found, ct);
         if (
             decision is { Next: null, Problem: "unclear" or "nothing_waits" or "closed" }
@@ -73,22 +75,36 @@ internal sealed class ApplyReceiptCommandHandler(
             && ReplyRules.Read(letter.Text) == null
         )
         {
-            decision = new(new KeepNoteCommand(command.ReceiptId, decision.Asked), Sort: true);
+            decision = new(new KeepNoteCommand(letter.Arrival, decision.Asked), Sort: true);
+        }
+        if (command.Replay is { } run)
+        {
+            (string proposal, Guid? thread) = decision.Next switch
+            {
+                CompleteByReplyCommand complete => ("done", (Guid?)complete.Target.ThreadId),
+                SnoozeByReplyCommand snooze => ("snooze", snooze.Target.ThreadId),
+                RelayReplyCommand relay => ("relay", relay.Target.ThreadId),
+                FileReplyCommand file => (file.Confirms ? "confirm" : "file", file.Target?.ThreadId),
+                KeepNoteCommand => ("note", null),
+                _ => ("review", null),
+            };
+            run.Reply.Proposal ??= proposal;
+            run.Reply.ThreadId = thread;
         }
         var handled =
             decision.Next == null
-                ? await SetAside(db, command.ReceiptId, decision, ct)
+                ? await SetAside(db, letter.Arrival, decision, ct)
                 : await sender.Send(decision.Next, ct);
         if (handled && decision.Sort)
         {
-            await sender.Send(new SortMessageCommand(command.ReceiptId), ct);
+            await sender.Send(new SortMessageCommand(command.ReceiptId, command.Replay), ct);
         }
         return handled;
     }
 
     private async Task<Decision> User(MessagesDbContext db, Letter letter, Found found, CancellationToken ct)
     {
-        var id = letter.Receipt.Id;
+        var id = letter.Arrival;
         var text = letter.Text;
         if (letter.Files > 0)
         {
@@ -97,6 +113,10 @@ internal sealed class ApplyReceiptCommandHandler(
         if (!found.Commands)
         {
             return new(null, "commands_off");
+        }
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new(null, "no_words");
         }
         var command = ReplyRules.Read(text);
         if (
@@ -170,13 +190,25 @@ internal sealed class ApplyReceiptCommandHandler(
         CancellationToken ct
     )
     {
-        var id = letter.Receipt.Id;
+        var id = letter.Arrival;
         var text = letter.Text;
         if (found.Matters.FirstOrDefault(matter => !matter.Closed) is not { } last)
         {
             return new(new FileReplyCommand(id, null, false), Sort: true);
         }
-        if (ReplyRules.Read(text) is { Word: ReplyRules.Confirm } && MatterRules.Confirms(found.Matters))
+        if (CodeRules.UnsafeRequest(text))
+        {
+            return new(new FileReplyCommand(id, new(last.ThreadId), false, "unsafe_request"), Sort: true);
+        }
+        if (!found.Verified)
+        {
+            return new(new FileReplyCommand(id, new(last.ThreadId), false, "unverified"), Sort: true);
+        }
+        if (
+            ReplyRules.Read(text) is { Word: ReplyRules.Confirm }
+            && ReplyRules.Unconditional(text)
+            && MatterRules.Confirms(found.Matters)
+        )
         {
             return new(new FileReplyCommand(id, new(last.ThreadId), true));
         }
@@ -201,10 +233,15 @@ internal sealed class ApplyReceiptCommandHandler(
             var confirms =
                 reading.Action == ReadingRules.Confirm
                 && matter is { Open: true, Timed: true }
-                && found.Allows.Is(MessageOperations.Confirmations);
+                && found.Allows.Is(MessageOperations.Confirmations)
+                && ReplyRules.Unconditional(text);
             var other = matter != last;
             var target = new ReplyTarget(matter.ThreadId, confirms || other, other, last.ThreadId);
-            return new(new FileReplyCommand(id, target, confirms, Asked: true), Sort: !confirms);
+            var rejected = !confirms && reading.Action == ReadingRules.Confirm;
+            return new(
+                new FileReplyCommand(id, target, confirms, rejected ? "unclear" : null, Asked: true),
+                Sort: !confirms
+            );
         }
         return new(
             new FileReplyCommand(id, new(last.ThreadId), false, missed, Asked: reading != null),
@@ -247,23 +284,38 @@ internal sealed class ApplyReceiptCommandHandler(
         {
             return (null, "reading_limit");
         }
-        if (!await outcomes.Begin(db, letter.Message, MessageStages.Reply, prompt.SchemaName, ct))
+        if (
+            letter.Replay?.Existing != true
+            && !await outcomes.Begin(db, letter.Message, MessageStages.Reply, prompt.SchemaName, ct)
+        )
         {
             return (null, "interrupted");
         }
         try
         {
+            letter.Replay?.Reply.Ask(use == OpenAiUse.Sms ? status.Sms : status.Email, prompt.SchemaName);
             var answer = await openai.Respond(prompt, ct);
-            return (ReadingRules.Parse(answer), null);
+            var reading = ReadingRules.Parse(answer);
+            if (letter.Replay is { } replay)
+            {
+                replay.Reply.Proposal = reading.Action;
+            }
+            return (reading, null);
         }
         catch (ApiErrorException error)
         {
+            letter.Replay?.Reply.End(MessageResults.Failed, error.Message);
             logger.LogWarning("OpenAI did not read a message ({Reason}).", error.Message);
             return (null, error.Message);
         }
     }
 
-    private async Task<bool> SetAside(MessagesDbContext db, Guid id, Decision decision, CancellationToken ct)
+    private async Task<bool> SetAside(
+        MessagesDbContext db,
+        Arrival id,
+        Decision decision,
+        CancellationToken ct
+    )
     {
         db.ChangeTracker.Clear();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);

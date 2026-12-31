@@ -78,7 +78,7 @@ internal sealed class MessageViews(MessageStore store, PlannerItems items, Email
         ];
     }
 
-    private static MessageOutcomeDto Outcome(OutcomeEntry row) =>
+    internal static MessageOutcomeDto Outcome(OutcomeEntry row) =>
         new(
             row.Stage,
             row.Status,
@@ -89,7 +89,10 @@ internal sealed class MessageViews(MessageStore store, PlannerItems items, Email
             row.ItemId,
             row.StartedUtc,
             row.FinishedUtc
-        );
+        )
+        {
+            PromptVersion = row.Prompt,
+        };
 
     // The words of a message as this reader may see them. A notice repeats what a person wrote.
     public string Text(UserKey key, Guid id, string channel, string body, string direction, string kind)

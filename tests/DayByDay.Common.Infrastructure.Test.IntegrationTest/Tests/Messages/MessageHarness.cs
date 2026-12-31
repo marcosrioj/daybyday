@@ -313,6 +313,7 @@ internal sealed class MessageHarness : IAsyncDisposable
     // What an assistant may do when the user approved everything that is about messages.
     private static readonly string[] Everything =
     [
+        McpScopes.Reprocess,
         McpScopes.EmailRead,
         McpScopes.EmailWrite,
         McpScopes.EmailSend,

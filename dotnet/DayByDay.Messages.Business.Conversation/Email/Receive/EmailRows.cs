@@ -26,6 +26,27 @@ internal sealed class EmailRows(ILookupDigest digest, TimeProvider clock)
     public const string Sent = "SENT";
     public const string Draft = "DRAFT";
 
+    public static ReceiptEntry Receipt(
+        MailboxEntry mailbox,
+        string externalId,
+        DateTimeOffset now,
+        int index = 0
+    ) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = mailbox.UserId,
+            Channel = Models.Messages.Constants.MessageChannels.Email,
+            MailboxId = mailbox.Id,
+            Provider = mailbox.Provider,
+            Account = mailbox.Id.ToString("N"),
+            ExternalId = externalId,
+            Sender = "",
+            State = ReceiptEntry.Waiting,
+            NextAttemptUtc = now,
+            CreatedUtc = now.AddMicroseconds(index),
+        };
+
     public string? Header(string id) => id.Length == 0 ? null : MessageDigests.Header(digest, id);
 
     public string Address(string address) => MessageDigests.Address(digest, address);

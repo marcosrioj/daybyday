@@ -25,7 +25,7 @@ internal sealed class SnoozeByReplyCommandHandler(
         await using var db = await store.Open(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockUser(ct);
-        if (await letters.Open(db, command.ReceiptId, ct) is not { } letter)
+        if (await letters.Open(db, command.Arrival, ct) is not { } letter)
         {
             return false;
         }
@@ -63,6 +63,10 @@ internal sealed class SnoozeByReplyCommandHandler(
             reminder == null ? "reminder_off"
             : due == null ? "too_late"
             : null;
+        if (letter.Protected(match?.Item))
+        {
+            return true;
+        }
         if (problem != null)
         {
             await letters.Review(db, letter, problem, match?.Thread, ct);
@@ -87,7 +91,7 @@ internal sealed class SnoozeByReplyCommandHandler(
             ct,
             read: command.Target.Read
         );
-        if (command.Target.Chosen)
+        if (letter.Replay?.Existing != true && command.Target.Chosen)
         {
             await channel.Answer(
                 db,

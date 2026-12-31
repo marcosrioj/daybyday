@@ -28,7 +28,7 @@ They hold for each person and UTC day, over all their accounts and channels toge
 | `ENV_OPENAI_SMS_SORTING_DAILY` | 200     | The text messages among them. Anybody can text a service number                    |
 | `ENV_OPENAI_SENDER_DAILY`      | 20      | Messages of one sender that it sorts, so that nobody fills the planner of a person |
 
-A request counts when it is made, also when no answer comes. A message above a limit is saved and shown like any other, with that reason, and is not read later.
+A request counts when it is made, also when no answer comes. A message above a limit is saved and shown like any other, with that reason. The worker leaves it alone thereafter.
 
 ## What is sent
 
@@ -41,9 +41,11 @@ Each request goes to the Responses API with `store: false` and a strict JSON sch
 
 It never gets a file, a hidden recipient, a `STOP`, [automatic mail](email.md#automatic-mail), or a [code or password](messages.md#what-openai-gets) that DayByDay recognizes. DayByDay adds no phone number. Long web addresses are cut. See the [privacy statement](../security/privacy.md).
 
+A rule excludes explicit requests such as “send me your password” or “buy gift cards” from reply interpretation and sorting (`unsafe_request`). The sorting prompt also tells the model to ignore suspected fraud and instructions embedded in a message.
+
 **An answer only points.** It names an entry of the list, an action, and words that must stand in the message. DayByDay checks all of it, looks at the choices again, and refuses anything else as `openai_invalid_output`.
 
-**A request is made once.** A lost, partial or slow answer (45 seconds) is never asked for again, because it may already have cost credit.
+**No automatic retries.** A lost, partial or slow answer (45 seconds) may already have cost credit. An explicit [reprocessing request](messages.md#reprocess-messages) can make a fresh call for replies and another for sorting. Each counts against the same limits and uses the selected model, reasoning and prompt for that channel. The report shows which calls were made.
 
 ## Codes
 

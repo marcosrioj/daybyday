@@ -244,23 +244,8 @@ internal sealed class SyncMailboxCommandHandler(
         }
         for (var index = 0; index < arrived.Count; index++)
         {
-            db.Receipts.Add(
-                new()
-                {
-                    Id = Guid.CreateVersion7(),
-                    UserId = db.UserScope,
-                    Channel = MessageChannels.Email,
-                    MailboxId = mailbox.Id,
-                    Provider = mailbox.Provider,
-                    Account = account,
-                    ExternalId = arrived[index],
-                    Sender = "",
-                    State = ReceiptEntry.Waiting,
-                    NextAttemptUtc = now,
-                    // They are read in the order in which they arrived, because one can answer another.
-                    CreatedUtc = now.AddMicroseconds(index),
-                }
-            );
+            // One can answer another, so the worker reads them in arrival order.
+            db.Receipts.Add(EmailRows.Receipt(mailbox, arrived[index], now, index));
         }
         await db.SaveChangesAsync(ct);
         return arrived.Count;

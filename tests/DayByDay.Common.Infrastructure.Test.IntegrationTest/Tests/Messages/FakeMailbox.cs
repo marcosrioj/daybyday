@@ -324,6 +324,8 @@ internal sealed class FakeMailbox(string address, Func<DateTimeOffset> now)
                 ["before", var time] => found.Where(mail => mail.Time.ToUnixTimeSeconds() < Number(time)),
                 ["is", "unread"] => found.Where(mail => mail.Labels.Contains("UNREAD")),
                 ["is", "starred"] => found.Where(mail => mail.Labels.Contains("STARRED")),
+                ["-in", "sent"] => found.Where(mail => !mail.Labels.Contains("SENT")),
+                ["-in", "drafts"] => found.Where(mail => !mail.Labels.Contains("DRAFT")),
                 ["in", "inbox"] => found.Where(mail => mail.Labels.Contains("INBOX")),
                 ["from", var name] => found.Where(mail => Has(mail.From, name)),
                 [var plain] => found.Where(mail =>

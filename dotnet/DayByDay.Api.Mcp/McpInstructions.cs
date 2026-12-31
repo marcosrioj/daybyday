@@ -53,7 +53,7 @@ internal static class McpInstructions
         public bool Log { get; } = scopes.Contains(McpScopes.ActivityWrite);
         public bool Files => SendEmail || scopes.Contains(McpScopes.EmailWrite);
         public bool Save => Plan || SaveMemory;
-        public bool Write => Save || Send || Draft || Log;
+        public bool Write => Save || Send || Draft || Log || scopes.Contains(McpScopes.Reprocess);
     }
 
     // A section with none of its rules is left out.

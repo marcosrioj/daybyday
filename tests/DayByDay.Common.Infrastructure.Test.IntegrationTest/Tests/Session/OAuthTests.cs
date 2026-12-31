@@ -266,7 +266,8 @@ public sealed class OAuthTests(PlanningDatabase database)
         Assert.Equal("Test assistant", pending.ClientName);
         Assert.Equal("client.example.test", pending.RedirectHost);
         Assert.Equal(["planning:read", "messages:email:read"], pending.Requested);
-        Assert.Equal(12, pending.Available.Length);
+        Assert.Equal(13, pending.Available.Length);
+        Assert.Contains("messages:reprocess", pending.Available);
 
         // The user narrows the request to one scope.
         var redirect = await server.Service.Decide(

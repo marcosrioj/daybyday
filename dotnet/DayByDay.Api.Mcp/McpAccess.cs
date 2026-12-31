@@ -112,6 +112,7 @@ public static class McpAccess
         },
         ["messages_threads"] = new(McpScopes.EmailRead) { Any = ReadMessages },
         ["messages_search"] = new(McpScopes.EmailRead) { Any = ReadMessages },
+        ["messages_reprocess"] = new(McpScopes.Reprocess),
         ["messages_get"] = new(McpScopes.EmailRead) { Any = ReadMessages },
         ["messages_thread_get"] = new(McpScopes.EmailRead) { Any = ReadMessages },
         ["messages_attachment_get"] = new(McpScopes.EmailRead),
@@ -150,7 +151,7 @@ public static class McpAccess
     // get past the refusal, so it is left alone.
     private static bool NeedsMemory(Tool tool, McpPrincipal principal) =>
         principal.CentralMemory == true
-        && tool.Scope is McpScopes.PlanningWrite or McpScopes.MemoryWrite
+        && tool.Scope is McpScopes.PlanningWrite or McpScopes.MemoryWrite or McpScopes.Reprocess
         && Allows(principal.Scopes, McpInvocation.MemoryTool);
 
     internal static bool Allows(string[] scopes, string? name) =>
@@ -322,7 +323,8 @@ public static class McpAccess
         var detail = Text(args, "detail");
         // Sending acts as the user towards other people, so it needs a reason as every change does.
         var required =
-            tool.Scope.EndsWith(":write", StringComparison.Ordinal)
+            tool.Scope == McpScopes.Reprocess
+            || tool.Scope.EndsWith(":write", StringComparison.Ordinal)
             || tool.Scope.EndsWith(":send", StringComparison.Ordinal);
         // The tool answers with what is wrong instead of failing the request, so the assistant can correct it and retry.
         var rejected =

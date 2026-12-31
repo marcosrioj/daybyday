@@ -1,4 +1,7 @@
+using DayByDay.Messages.Business.Conversation.BusinessRules;
+using DayByDay.Messages.Business.Conversation.Items;
 using DayByDay.Messages.Common.Persistence.Entities;
+using DayByDay.Models.Messages.Constants;
 using DayByDay.Security.Common.Domain;
 
 namespace DayByDay.Messages.Business.Conversation.Inbound;
@@ -17,6 +20,21 @@ internal sealed record Letter(
     string? From
 )
 {
+    public ReplayRun? Replay { get; init; }
+    public Arrival Arrival => new(Receipt.Id, Replay);
+
+    // Called under the user lock, after rechecking the proposed target and before any external effect.
+    public bool Protected(PlannerItem? target, string? reason = null)
+    {
+        if (Replay?.Existing != true || (ReplayRules.Protected(Message) ?? reason) is not { } blocked)
+        {
+            return false;
+        }
+        Replay.Reply.Duplicate = blocked;
+        Replay.Reply.End(MessageResults.Skipped, blocked, target);
+        return true;
+    }
+
     // The provider already answered it, as Twilio does with STOP.
     public bool Answered { get; init; }
 }

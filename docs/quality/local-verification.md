@@ -36,6 +36,8 @@ npm --prefix apps/web test -- tests/openapi.test.ts
 
 **Native.** `tests/native.sh` starts a disposable PostgreSQL and the Release host with a synthetic Google, then checks migrations, grants, sign-in, integrations, OAuth, MCP, the central memory, simulated messages, backups and refusals over HTTPS. It needs a regular Linux user, OpenSSL 3, Python 3, port 17443 and the PostgreSQL 19 tools on PATH or in `.tools/postgres`.
 
+The native drill currently stops at the retired `GET /api/mail` in `tests/http_checks.py`. For the current email and SMS replay contract, run the Release integration tests with `--filter FullyQualifiedName~Reprocess`. These exercise the application over MCP with disposable accounts.
+
 **Compose.** These run the real images in disposable projects with random names and remove only their own volumes. They need `./daybyday build` first and ports 17443 and 18081. A simulated connector stands in for Cloudflare, and synthetic requests with a valid signature stand in for Twilio.
 
 ```sh

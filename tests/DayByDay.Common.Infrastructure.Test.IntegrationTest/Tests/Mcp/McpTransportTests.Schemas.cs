@@ -17,6 +17,7 @@ public sealed partial class McpTransportTests
             McpScopes.ActivityWrite,
             McpScopes.EmailRead,
             McpScopes.EmailSend,
+            McpScopes.Reprocess,
             McpScopes.EmailWrite,
             McpScopes.SmsRead,
             McpScopes.SmsWrite,
@@ -43,7 +44,7 @@ public sealed partial class McpTransportTests
     public async Task EveryToolDeclaresAnOutputSchemaAndReturnsMatchingStructuredContent()
     {
         var tools = await AllTools();
-        Assert.Equal(64, tools.Length);
+        Assert.Equal(65, tools.Length);
         foreach (var tool in tools)
         {
             var name = tool.GetProperty("name").GetString();
@@ -85,6 +86,9 @@ public sealed partial class McpTransportTests
         var tools = (await AllTools()).ToDictionary(tool => tool.GetProperty("name").GetString()!);
         JsonElement Input(string tool, string path) => At(tools[tool].GetProperty("inputSchema"), path);
 
+        Assert.Equal(20, Input("messages_reprocess", "limit").GetProperty("maximum").GetInt32());
+        Assert.Equal(20, Input("messages_reprocess", "messageIds").GetProperty("maxItems").GetInt32());
+        Assert.Equal(20, Input("messages_reprocess", "remoteIds").GetProperty("maxItems").GetInt32());
         foreach (var (name, tool) in tools)
         {
             var properties = tool.GetProperty("inputSchema").GetProperty("properties");

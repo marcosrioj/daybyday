@@ -274,6 +274,21 @@ public sealed class ReadingRulesTests
         Assert.Equal(("openai_invalid_output", 502), (error.Message, error.Status));
     }
 
+    [Fact]
+    public void AnUnexpectedActionCannotSelectAnythingOrAppearInTheReport() =>
+        Assert.Equal(
+            new ReadingRules.Reading(ReadingRules.None, null, null, null),
+            ReadingRules.Parse("""{"action":"erase","entry":1}""")
+        );
+
+    [Theory]
+    [InlineData("Only if I get out by six", false)]
+    [InlineData("Sure, unless it rains", false)]
+    [InlineData("See you there?", false)]
+    [InlineData("I will be there", true)]
+    public void AConfirmationHasNoConditions(string words, bool unconditional) =>
+        Assert.Equal(unconditional, ReplyRules.Unconditional(words));
+
     [Theory]
     [InlineData(null, false)]
     [InlineData(4, false)]

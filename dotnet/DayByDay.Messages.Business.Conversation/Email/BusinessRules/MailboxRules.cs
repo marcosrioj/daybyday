@@ -257,7 +257,7 @@ internal static partial class MailboxRules
         : value.Length <= MaxQuery && !value.Any(char.IsControl) ? value.Trim()
         : throw EmailRules.Invalid("query", $"Use at most {MaxQuery} characters on one line.");
 
-    private static string? Page(string? value) =>
+    internal static string? Page(string? value) =>
         value == null || PageToken().IsMatch(value)
             ? value
             : throw EmailRules.Invalid("pageToken", "Use the nextPageToken of the previous page.");

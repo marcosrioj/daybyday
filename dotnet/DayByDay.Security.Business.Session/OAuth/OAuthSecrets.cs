@@ -61,6 +61,7 @@ internal static class OAuthSecrets
         McpScopes.EmailRead,
         McpScopes.EmailSend,
         McpScopes.EmailWrite,
+        McpScopes.Reprocess,
         McpScopes.SmsRead,
         McpScopes.SmsWrite,
         McpScopes.SmsSend,

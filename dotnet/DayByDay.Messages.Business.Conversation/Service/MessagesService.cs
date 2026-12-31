@@ -11,6 +11,7 @@ using DayByDay.Messages.Business.Conversation.Commands.LinkThread;
 using DayByDay.Messages.Business.Conversation.Commands.MarkNotificationsRead;
 using DayByDay.Messages.Business.Conversation.Commands.RemoveParticipant;
 using DayByDay.Messages.Business.Conversation.Commands.ReplyMessage;
+using DayByDay.Messages.Business.Conversation.Commands.ReprocessMessages;
 using DayByDay.Messages.Business.Conversation.Commands.ReviewMessage;
 using DayByDay.Messages.Business.Conversation.Commands.RunMessages;
 using DayByDay.Messages.Business.Conversation.Commands.SendDraft;
@@ -44,6 +45,13 @@ namespace DayByDay.Messages.Business.Conversation.Service;
 
 public sealed class MessagesService(ISender sender) : IMessagesService
 {
+    public async Task<MessageReplayReport> Reprocess(MessageReplayRequestDto request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var activity = FeatureTelemetry.Start("Messages.Reprocess");
+        return await sender.Send(new ReprocessMessagesCommand(request), ct);
+    }
+
     public async Task<MessageStatusDto> Status(CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("Messages.Status");

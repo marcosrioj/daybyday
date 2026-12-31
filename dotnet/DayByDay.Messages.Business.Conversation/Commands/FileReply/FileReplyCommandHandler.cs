@@ -32,7 +32,7 @@ internal sealed class FileReplyCommandHandler(
         await using var db = await store.Open(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockUser(ct);
-        if (await letters.Open(db, command.ReceiptId, ct) is not { } letter)
+        if (await letters.Open(db, command.Arrival, ct) is not { } letter)
         {
             return false;
         }
@@ -56,6 +56,18 @@ internal sealed class FileReplyCommandHandler(
         }
         var thread = await Answered(db, target, participant, now, ct);
         var expected = await channel.Expected(db, letter, thread, ct);
+        var existing = letter.Replay?.Existing == true;
+        if (existing && thread == null)
+        {
+            if (letter.Replay!.Reply.Result == null)
+            {
+                letter.Replay.Reply.End(
+                    MessageResults.Filed,
+                    changed || confirming ? "changed" : command.Missed
+                );
+            }
+            return !confirming;
+        }
         if (thread == null)
         {
             (thread, participant, var problem) = await channel.Begin(db, letter, ct);
@@ -70,6 +82,10 @@ internal sealed class FileReplyCommandHandler(
         var item = await threads.About(db, thread, ct);
         // Nobody confirms a time that the last message did not tell them, or something else that the user linked.
         var confirms = confirming && participant != null && item != null && items.Facts(item) == thread.Facts;
+        if (confirming && letter.Protected(item, thread.ConfirmedUtc != null ? "already_performed" : null))
+        {
+            return true;
+        }
         var file = letter.Files > 0;
         await letters.Keep(
             db,
@@ -82,16 +98,23 @@ internal sealed class FileReplyCommandHandler(
             ct,
             file && channel.Id == MessageChannels.Sms ? "file" : null,
             target?.Read ?? false,
-            changed ? "changed" : command.Missed,
+            changed || confirming && !confirms ? "changed" : command.Missed,
             command.Asked && !changed
         );
+        if (existing && !confirms)
+        {
+            return !confirming;
+        }
         if (!confirming)
         {
             await outcomes.Wait(db, letter.Message, MessageStages.Sorting, ct);
         }
         MessageThreads.Extend(thread, now);
         var home = (await Letters.Home(db, letter, thread, ct))!;
-        home.Unread++;
+        if (letter.Replay == null)
+        {
+            home.Unread++;
+        }
         if (confirms && participant != null)
         {
             thread.ConfirmedUtc = now;
@@ -103,7 +126,7 @@ internal sealed class FileReplyCommandHandler(
         {
             home.NeedsReview |= expected || letter.Message.NeedsReview;
         }
-        if (expected && participant != null)
+        if (!existing && expected && participant != null)
         {
             await channel.Announce(db, letter, thread, participant, confirms, ct);
         }

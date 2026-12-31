@@ -571,10 +571,11 @@ def check_admin(compose, client):
     storage = client.browser("/api/admin/storage")
     areas = {area["name"]: area for area in storage["areas"]}
     cli.check(
-        set(areas) == {"attachments", "backups"}
+        set(areas) == {"attachments", "backups", "messages"}
         and areas["backups"]["objects"] >= 4
         and areas["backups"]["unreferenced"] == 0
-        and areas["attachments"]["objects"] == 0,
+        and areas["attachments"]["objects"] == 0
+        and areas["messages"]["objects"] == 0,
         "Unexpected Admin storage report.",
     )
     variables = {item["name"]: item for item in client.browser("/api/admin/variables")["items"]}
@@ -659,13 +660,17 @@ def check_push(client, web_host, token):
     headers = {"Authorization": "Bearer " + token}
     # Until an admin names the topic, the subscription and the sender, no push is accepted.
     client.request(path, push, connector=True, headers=headers, status=(401, 403))
-    for name, value in (
-        ("ENV_GMAIL_TOPIC", "projects/sample-project/topics/daybyday-mail"),
-        ("ENV_GMAIL_SUBSCRIPTION", subscription),
-        ("ENV_GMAIL_SERVICE_ACCOUNT", "daybyday-push@sample-project.iam.gserviceaccount.com"),
-    ):
+    settings = {
+        "ENV_GMAIL_TOPIC": "projects/sample-project/topics/daybyday-mail",
+        "ENV_GMAIL_SUBSCRIPTION": subscription,
+        "ENV_GMAIL_SERVICE_ACCOUNT": "daybyday-push@sample-project.iam.gserviceaccount.com",
+    }
+    for name, value in settings.items():
         client.browser("/api/admin/variables/" + name, {"value": value}, method="PUT")
-    cli.check(client.browser("/api/mail")["pushConfigured"], "Push settings did not apply.")
+    saved = {
+        item["name"]: item["value"] for item in client.browser("/api/admin/variables")["items"]
+    }
+    cli.check(settings.items() <= saved.items(), "Push settings did not apply.")
     notice = {"emailAddress": EMAIL, "historyId": 1}
     push = {
         "message": {"data": base64.b64encode(json.dumps(notice).encode()).decode()},
@@ -687,7 +692,7 @@ def check_push(client, web_host, token):
 
 def check_sms(client, web_host):
     print("Checking the routes for text messages.")
-    page = client.browser("/api/admin/sms")
+    page = client.browser("/api/admin/messages/sms")
     ready = {item["code"]: item["ready"] for item in page["checks"]}
     cli.check(
         page["mode"] == "disabled"
@@ -701,7 +706,7 @@ def check_sms(client, web_host):
     # Outside the numbers that are reserved for fiction, which the app refuses for a real line.
     number, service = "+16045550200", "MG" + "0" * 32
     client.browser(
-        "/api/admin/sms/lines",
+        "/api/admin/messages/sms/lines",
         {
             "provider": "twilio",
             "label": "Sample",
@@ -756,7 +761,7 @@ def check_sms(client, web_host):
     }
     target = "/api/sms/status/" + "a" * 32
     post(target, report, headers=signed(target, report))
-    (line,) = client.browser("/api/admin/sms")["lines"]
+    (line,) = client.browser("/api/admin/messages/sms")["lines"]
     cli.check(
         line["lastInboundUtc"] is not None
         and number[2:] not in json.dumps(line)
@@ -896,7 +901,7 @@ networks:
         # Nothing was set for text messages, so they follow the settings for email.
         usual = {"ready": True, "problem": None, "model": "sample-model", "effort": "low"}
         cli.check(
-            openai == {"mail": usual, "sms": usual} and "sk-synthetic" not in json.dumps(openai),
+            openai == {"email": usual, "sms": usual} and "sk-synthetic" not in json.dumps(openai),
             "The OpenAI settings from the environment were not reported.",
         )
         check_access(client)

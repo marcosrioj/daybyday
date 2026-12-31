@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Assistant.Business.OpenAi.Configuration;
@@ -17,7 +16,7 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.OpenAi;
 public sealed class OpenAiConnectionTests : IDisposable
 {
     private const string Key = "sk-proj-SYNTHETIC0000000000000000000wxyz";
-    private readonly Provider provider = new();
+    private readonly SyntheticResponses provider = new();
     private readonly List<ServiceProvider> built = [];
 
     public void Dispose()
@@ -212,59 +211,5 @@ public sealed class OpenAiConnectionTests : IDisposable
         }
         provider.Reject = null;
         Assert.Equal("""{"ok":true}""", await service.Respond(Prompt, default));
-    }
-
-    private sealed class Provider : HttpMessageHandler
-    {
-        public JsonNode? LastBody { get; private set; }
-        public string? LastAuthorization { get; private set; }
-        public string? LastUrl { get; private set; }
-        public int Calls { get; private set; }
-        public HttpStatusCode? Reject { get; set; }
-
-        protected override async Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request,
-            CancellationToken ct
-        )
-        {
-            Calls++;
-            LastUrl = request.RequestUri!.AbsoluteUri;
-            LastAuthorization = request.Headers.Authorization!.ToString();
-            LastBody = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct));
-            if (Reject is { } status)
-            {
-                return new HttpResponseMessage(status)
-                {
-                    Content = JsonContent.Create(new { error = new { message = "synthetic provider text" } }),
-                };
-            }
-            var completed = System.Text.Json.JsonSerializer.Serialize(
-                new
-                {
-                    type = "response.completed",
-                    response = new
-                    {
-                        status = "completed",
-                        output = new object[]
-                        {
-                            new
-                            {
-                                type = "message",
-                                role = "assistant",
-                                content = new[] { new { type = "output_text", text = """{"ok":true}""" } },
-                            },
-                        },
-                    },
-                }
-            );
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(
-                    $"data: {completed}\n\n",
-                    System.Text.Encoding.UTF8,
-                    "text/event-stream"
-                ),
-            };
-        }
     }
 }

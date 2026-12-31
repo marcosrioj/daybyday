@@ -23,7 +23,7 @@ internal sealed class CompleteByReplyCommandHandler(
         await using var db = await store.Open(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockUser(ct);
-        if (await letters.Open(db, command.ReceiptId, ct) is not { } letter)
+        if (await letters.Open(db, command.Arrival, ct) is not { } letter)
         {
             return false;
         }
@@ -34,6 +34,10 @@ internal sealed class CompleteByReplyCommandHandler(
             : !match!.Same ? "item_changed"
             : match.Item is not { Simple: true } ? "needs_sign_in"
             : null;
+        if (letter.Protected(match?.Item, match?.Item?.Completed == true ? "already_performed" : null))
+        {
+            return true;
+        }
         if (problem != null)
         {
             await letters.Review(db, letter, problem, match?.Thread, ct);
@@ -45,6 +49,10 @@ internal sealed class CompleteByReplyCommandHandler(
             if (!item.Completed)
             {
                 await tasks.SetCompletion(item.Id, new(item.Version, item.ListId!, item.Date, true), ct);
+                if (letter.Replay != null)
+                {
+                    item = item with { Version = (await tasks.Find(item.Id, ct)).Etag };
+                }
             }
             await letters.Keep(
                 db,
@@ -57,7 +65,7 @@ internal sealed class CompleteByReplyCommandHandler(
                 ct,
                 read: command.Target.Read
             );
-            if (command.Target.Chosen)
+            if (letter.Replay?.Existing != true && command.Target.Chosen)
             {
                 await channel.Answer(
                     db,

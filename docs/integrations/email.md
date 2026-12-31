@@ -16,9 +16,9 @@ Everything else is chosen under **Settings → Messages**, and nobody needs a ph
 
 ## How new email arrives
 
-DayByDay asks the mailbox what changed and reads nothing else. It looks every two minutes. Where an admin set up [notifications](../setup.md#7-hear-about-new-email-sooner-optional), Gmail tells it at once, and it looks every five minutes as well. The permission for that lasts seven days and is renewed by itself.
+The worker asks the mailbox what changed. An explicit [reprocessing request](messages.md#reprocess-messages) can also read selected messages without moving the worker's position. It looks every two minutes. Where an admin set up [notifications](../setup.md#7-hear-about-new-email-sooner-optional), Gmail tells it at once, and it looks every five minutes as well. The permission for that lasts seven days and is renewed by itself.
 
-It begins with what arrives after the first choice. While neither saving nor sorting is on, or sorting is paused and nothing is saved, the mailbox is not read at all. What arrives in that time stays out, and [a copy of earlier email](messages.md#copy-earlier-email) can bring it.
+It begins with what arrives after the first choice. While neither saving nor sorting is on, or sorting is paused and nothing is saved, the worker does not read the mailbox. What arrives in that time stays out, and [a copy of earlier email](messages.md#copy-earlier-email) can bring it.
 
 **Settings → Messages** shows the **Last look**: how many messages it looked at, left out by a filter, found nothing in, added to the planner and could not read. **Look for new email** does it now.
 

@@ -26,7 +26,16 @@ internal interface IMessageChannel
 
     // Saves the message of a receipt. Null when a rule of the channel ends it here, and then it finishes the receipt itself.
     // The caller holds the lock of the user and saves.
-    Task<Letter?> Take(MessagesDbContext db, ReceiptEntry receipt, UserKey key, CancellationToken ct);
+    Task<Letter?> Take(
+        MessagesDbContext db,
+        ReceiptEntry receipt,
+        UserKey key,
+        CancellationToken ct,
+        ReplayRun? replay
+    );
+
+    // Re-check the original route when opening a saved arrival, including after a model response.
+    Task<string?> ReplayProblem(MessagesDbContext db, ReplayRun run, CancellationToken ct);
 
     // The saved message again, for a step after the first one.
     Task<Letter> Open(

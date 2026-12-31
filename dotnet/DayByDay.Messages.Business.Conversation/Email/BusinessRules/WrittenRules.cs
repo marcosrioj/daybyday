@@ -9,7 +9,7 @@ internal static partial class WrittenRules
 {
     // Each one is a line that starts a part that somebody wrote earlier, in the languages of common mail programs.
     [GeneratedRegex(
-        @"\A(?:-{2,}|_{2,}|\*{2,})?\s*(?:Original Message|Original Appointment|Forwarded message|Message d'origine|Message original|Message transféré|Mensagem original|Mensagem encaminhada|Mensaje original|Mensaje reenviado|Ursprüngliche Nachricht|Weitergeleitete Nachricht|Messaggio originale|Messaggio inoltrato)\s*:?\s*(?:-{2,}|_{2,}|\*{2,})?\z",
+        @"\A(?:-{2,}|_{2,}|\*{2,})?\s*(?:Original Message|Original Appointment|Message d'origine|Message original|Mensagem original|Mensaje original|Ursprüngliche Nachricht|Messaggio originale|(?<forward>Forwarded message|Message transféré|Mensagem encaminhada|Mensaje reenviado|Weitergeleitete Nachricht|Messaggio inoltrato))\s*:?\s*(?:-{2,}|_{2,}|\*{2,})?\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex Separator();
@@ -47,7 +47,20 @@ internal static partial class WrittenRules
     private static partial Regex Device();
 
     // New is what the writer said now. Earlier is what somebody said before, with everything below it.
-    public sealed record Parts(string New, string Earlier);
+    public sealed record Parts(string New, string Earlier)
+    {
+        // A forwarded request can stand alone. A quoted answer or a signature cannot.
+        public bool CanSort
+        {
+            get
+            {
+                var first = Earlier.Split('\n', 2)[0].Trim();
+                return New.Length > 0
+                    || Begins().IsMatch(first)
+                    || Separator().Match(first).Groups["forward"].Success;
+            }
+        }
+    }
 
     // What a message says by itself. A text message quotes nothing.
     public static string Words(string channel, string text) =>
@@ -57,12 +70,18 @@ internal static partial class WrittenRules
     {
         var lines = text.ReplaceLineEndings("\n").Split('\n');
         var cut = Cut(lines);
-        var signature = Array.FindIndex(lines, 0, cut, line => line.TrimEnd() is "--" or "-- " or "—");
-        var own = lines[..(signature > 0 ? signature : cut)].Reverse().SkipWhile(IsTail).Reverse().ToArray();
-        if (own.All(string.IsNullOrWhiteSpace) && cut < lines.Length)
+        static bool Signature(string line) => line.TrimEnd() is "--" or "—";
+        var signature = Array.FindIndex(lines, 0, cut, Signature);
+        var own = lines[..(signature >= 0 ? signature : cut)].Reverse().SkipWhile(IsTail).Reverse().ToArray();
+        if (signature < 0 && own.All(string.IsNullOrWhiteSpace) && cut < lines.Length)
         {
             // Some people write their answers between or below the quoted lines.
-            own = [.. lines[cut..].Where(line => !IsQuoted(line) && !Attribution().IsMatch(line.Trim()))];
+            own =
+            [
+                .. lines[cut..]
+                    .TakeWhile(line => !Signature(line))
+                    .Where(line => !IsQuoted(line) && !Attribution().IsMatch(line.Trim())),
+            ];
             own = Cut(own) is var next && next < own.Length ? own[..next] : own;
         }
         return new(string.Join('\n', own).Trim(), string.Join('\n', lines[cut..]).Trim());

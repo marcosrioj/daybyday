@@ -65,6 +65,7 @@ internal static class PreferenceRules
 
     // What counts for the messages of one account now, with everything above already looked at.
     public sealed record Effective(
+        IReadOnlyDictionary<string, Choice> Choices,
         IReadOnlyDictionary<string, (string State, string? Reason)> States,
         string Creation,
         bool Notices,
@@ -170,6 +171,10 @@ internal static class PreferenceRules
             StringComparer.Ordinal
         );
         return new(
+            MessageOperations.All.ToDictionary(
+                operation => operation,
+                operation => Choose(scopes, operation)
+            ),
             states,
             states[MessageOperations.Creation].State == Enabled
                 ? Choose(scopes, MessageOperations.Creation).Value

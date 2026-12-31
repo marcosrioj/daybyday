@@ -7,6 +7,8 @@ namespace DayByDay.Messages.Business.Conversation.Abstractions;
 // reference names a message, a conversation or a draft that is saved here, or one that only its mailbox has.
 public interface IMessagesService
 {
+    Task<MessageReplayReport> Reprocess(MessageReplayRequestDto request, CancellationToken ct);
+
     Task<MessageStatusDto> Status(CancellationToken ct);
 
     Task<MessageThreadPageDto> Threads(MessageThreadQueryDto query, CancellationToken ct);

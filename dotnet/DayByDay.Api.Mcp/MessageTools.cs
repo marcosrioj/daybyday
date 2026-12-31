@@ -46,6 +46,45 @@ internal sealed class MessageTools
     }
 
     [McpServerTool(
+        Name = "messages_reprocess",
+        ReadOnly = false,
+        Destructive = true,
+        OpenWorld = true,
+        UseStructuredContent = true
+    )]
+    [Description(
+        "Reprocess selected arrivals or the latest 10 by default, with current settings, paid OpenAI calls, planner changes "
+            + "and delivery of the user's own words. Use a fresh key only on explicit request."
+    )]
+    public static async Task<MessageReplayReport> Reprocess(
+        IMessagesService service,
+        McpInvocation call,
+        [Description("The account.id in messages_status.")] Guid accountId,
+        [Description(
+            "email or sms. Requires read, write and send for this channel and planning read and write."
+        )]
+            string channel,
+        string detail,
+        string idempotencyKey,
+        CancellationToken ct,
+        [Description("1–20 saved message IDs. Leave out remoteIds, limit and pageToken.")]
+            Guid[]? messageIds = null,
+        [Description("1–20 mailbox message IDs from messages_search. Use alone for email.")]
+            string[]? remoteIds = null,
+        int? limit = null,
+        [Description("The nextPageToken from this account's last page.")] string? pageToken = null
+    )
+    {
+        var report = await service.Reprocess(
+            new(accountId, channel, messageIds, remoteIds, limit, pageToken),
+            ct
+        );
+        call.Outcome =
+            $"Reprocessed {report.Selected} messages. {report.ModelCalls} model calls, {report.Actions} actions, {report.Failed} failures.";
+        return report with { InteractionId = call.Id };
+    }
+
+    [McpServerTool(
         Name = "messages_threads",
         ReadOnly = true,
         Destructive = false,

@@ -111,6 +111,25 @@ public sealed partial class McpTransportTests
             return Task.FromResult(result);
         }
 
+        public Task<MessageReplayReport> Reprocess(MessageReplayRequestDto request, CancellationToken ct) =>
+            Task.FromResult(
+                new MessageReplayReport(
+                    request.AccountId,
+                    request.Channel,
+                    "sample",
+                    null,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    null,
+                    []
+                )
+            );
+
         public Task<MessageStatusDto> Status(CancellationToken ct) =>
             Record(
                 "status",

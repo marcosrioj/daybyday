@@ -13,4 +13,7 @@ public sealed record MessageOutcomeDto(
     string? ItemId,
     DateTimeOffset StartedUtc,
     DateTimeOffset? FinishedUtc
-);
+)
+{
+    public string? PromptVersion { get; init; }
+}

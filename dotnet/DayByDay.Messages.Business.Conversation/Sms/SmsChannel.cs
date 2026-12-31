@@ -51,14 +51,75 @@ internal sealed class SmsChannel(
     public Task Prepare(MessagesDbContext db, ReceiptEntry receipt, CancellationToken ct) =>
         Task.CompletedTask;
 
+    public async Task<string?> ReplayProblem(MessagesDbContext db, ReplayRun replay, CancellationToken ct)
+    {
+        var receipt = replay.Receipt!;
+        if (policy.Stopped)
+        {
+            return "stopped";
+        }
+        var phone = await store.Phone(db, ct);
+        var route = await store.Current(db, ct);
+        if (phone == null || phone.Id != replay.AccountId || phone.VerifiedUtc > receipt.CreatedUtc)
+        {
+            return "phone_changed";
+        }
+        if (
+            route == null
+            || route.Assignment.Id != receipt.AssignmentId
+            || route.Assignment.SuspendedUtc != null
+            || route.Line.Status != LineEntry.Active
+        )
+        {
+            return "number_changed";
+        }
+        if (receipt.Control != null || receipt.State != ReceiptEntry.Done)
+        {
+            return "control";
+        }
+        return null;
+    }
+
     // The words stay with the receipt as well until it is finished, sealed with the key of the installation.
     public async Task<Letter?> Take(
         MessagesDbContext db,
         ReceiptEntry receipt,
         UserKey key,
-        CancellationToken ct
+        CancellationToken ct,
+        ReplayRun? replay
     )
     {
+        if (replay != null)
+        {
+            if (await ReplayProblem(db, replay, ct) is { } problem)
+            {
+                return replay.Skip(problem);
+            }
+            var saved = await db.Messages.SingleOrDefaultAsync(
+                row => row.Id == replay.MessageId && row.ReceiptId == receipt.Id,
+                ct
+            );
+            if (saved == null)
+            {
+                return replay.Skip("missing");
+            }
+            var original = await Open(db, receipt, saved, key, ct);
+            replay.Kept = true;
+            replay.ExistingConversation = saved.ConversationId != null;
+            replay.Verified = original.Owner;
+            if (original.Participant?.BlockedUtc != null)
+            {
+                return replay.Skip("blocked");
+            }
+            if (
+                (saved.Leg == MessageEntry.Owner) != original.Owner
+                || saved.ParticipantId != original.Participant?.Id
+            )
+            {
+                return replay.Skip("changed");
+            }
+            return original;
+        }
         var payload = SmsPayload.Open(vault, receipt.Id, receipt.Payload!);
         var prices = policy.Prices;
         var id = Guid.NewGuid();
@@ -96,6 +157,19 @@ internal sealed class SmsChannel(
     )
     {
         var (owner, participant) = await Writer(db, receipt, ct);
+        if (receipt.Payload == null)
+        {
+            return new(
+                receipt,
+                message,
+                key,
+                key.OpenBody(message.Id, message.Body),
+                message.Reason == "file" ? 1 : 0,
+                owner,
+                participant,
+                null
+            );
+        }
         return Letter(
             receipt,
             SmsPayload.Open(vault, receipt.Id, receipt.Payload!),
@@ -142,7 +216,13 @@ internal sealed class SmsChannel(
     {
         var phone = await store.Phone(db, ct);
         var zone = LocalTime.Find(phone?.Zone) ?? TimeZoneInfo.Utc;
-        var sent = await Sent(db, letter.Receipt, letter.Owner ? clock.GetUtcNow() - AnswerTime : null, ct);
+        var sent = await Sent(
+            db,
+            letter.Receipt,
+            letter.Owner ? clock.GetUtcNow() - AnswerTime : null,
+            letter.Replay == null ? null : letter.Receipt.CreatedUtc,
+            ct
+        );
         return new(
             letter.Owner,
             phone?.Commands ?? false,
@@ -164,6 +244,7 @@ internal sealed class SmsChannel(
         MessagesDbContext db,
         ReceiptEntry receipt,
         DateTimeOffset? since,
+        DateTimeOffset? until,
         CancellationToken ct
     ) =>
         db
@@ -195,7 +276,7 @@ internal sealed class SmsChannel(
                         message.CreatedUtc,
                     }
             )
-            .Where(row => since == null || row.Utc >= since)
+            .Where(row => (since == null || row.Utc >= since) && (until == null || row.Utc <= until))
             .GroupBy(row => row.Thread)
             .Select(group => new
             {
@@ -411,6 +492,10 @@ internal sealed class SmsChannel(
         var person = await db
             .Participants.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == message.ParticipantId, ct);
+        if (person?.BlockedUtc != null || person?.RemovedUtc != null)
+        {
+            return (null, "blocked");
+        }
         var allows = await preferences.For(db, phone, ct);
         var origin = SmsViews.Origin(message)!;
         var job = new SortJob(

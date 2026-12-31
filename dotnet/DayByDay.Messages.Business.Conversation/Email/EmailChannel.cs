@@ -78,11 +78,33 @@ internal sealed class EmailChannel(
         }
     }
 
+    public async Task<string?> ReplayProblem(MessagesDbContext db, ReplayRun replay, CancellationToken ct)
+    {
+        var mailbox = await db
+            .Mailboxes.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.Id == replay.AccountId, ct);
+        if (mailbox == null || mailbox.DisconnectedUtc != null || mailboxes.Find(mailbox.Id) == null)
+        {
+            return "disconnected";
+        }
+        var allows = await preferences.For(db, mailbox, ct);
+        replay.Configure(allows);
+        if (mailbox.KeptUtc == null && !allows.Wants(MessageOperations.Sorting))
+        {
+            return allows.Problem(MessageOperations.Sorting) ?? "not_kept";
+        }
+        var from = fetched.GetValueOrDefault(replay.Receipt!.Id)?.Content.From;
+        return from != null && (await threads.Known(db, from, ct))?.BlockedUtc != null
+            ? EmailReasons.Blocked
+            : null;
+    }
+
     public async Task<Letter?> Take(
         MessagesDbContext db,
         ReceiptEntry receipt,
         UserKey key,
-        CancellationToken ct
+        CancellationToken ct,
+        ReplayRun? replay
     )
     {
         if (fetched.GetValueOrDefault(receipt.Id) is not var (item, content))
@@ -90,18 +112,87 @@ internal sealed class EmailChannel(
             return End(receipt, EmailReasons.Missing);
         }
         var mailbox = await db.Mailboxes.SingleAsync(row => row.Id == receipt.MailboxId, ct);
+        if (replay != null)
+        {
+            replay.Verified = content.Verified;
+            if (item.Id != receipt.ExternalId)
+            {
+                return replay.Skip("changed");
+            }
+            if (await ReplayProblem(db, replay, ct) is { } problem)
+            {
+                return replay.Skip(problem);
+            }
+        }
         if (IntakeRules.Left(content) is { } left)
         {
             return End(receipt, left);
         }
-        if (await Known(db, mailbox, item, content, ct) is { } known)
+        var known = await Known(db, mailbox, item, content, ct);
+        MessageEntry? saved = null;
+        if (known != null)
         {
-            return await Settle(db, receipt, key, known, item, content, ct);
+            if (replay == null)
+            {
+                return await Settle(db, receipt, key, known, item, content, ct);
+            }
+            replay.Kept = known.Kept;
+            replay.Intake.Duplicate = EmailReasons.Known;
+            saved = await db.Messages.SingleAsync(row => row.Id == known.Id, ct);
+            if (saved.Direction != MessageEntry.In)
+            {
+                return replay.Skip(
+                    saved.Source == EmailRows.Mailbox ? EmailReasons.Written : EmailReasons.SentCopy
+                );
+            }
+            if (!replay.Existing || saved.ReceiptId != receipt.Id || saved.Id != replay.MessageId)
+            {
+                return replay.Skip(saved.ReceiptId == null ? EmailReasons.Earlier : EmailReasons.Known);
+            }
+            if (
+                known.ExternalId != item.Id
+                || known.ThreadId != item.ThreadId
+                || known.HeaderDigest != rows.Header(content.Headers.Id)
+                || known.Nature != content.Nature
+                || known.Kept
+                    && known.SenderDigest != (content.From == null ? null : rows.Address(content.From))
+                || (saved.Leg == MessageEntry.Owner) != content.Has(EmailRows.Sent)
+            )
+            {
+                return replay.Skip("changed");
+            }
         }
         var thread = await EmailThreads.Find(db, mailbox.Id, item.ThreadId, ct);
+        if (replay != null)
+        {
+            replay.ExistingConversation = thread != null;
+            if (saved == null && replay.NewReceipt)
+            {
+                var since = mailbox.KeptUtc
+                    ?? (await MessagePreferences.Scopes(db, Id, mailbox.Id, ct)).Account?.AllowedUtc;
+                if (
+                    since == null
+                    || content.Utc == null
+                    || content.Utc.Value.ToUnixTimeMilliseconds() < since.Value.ToUnixTimeMilliseconds()
+                )
+                {
+                    return replay.Skip(EmailReasons.Earlier);
+                }
+            }
+        }
         if (content.Has(EmailRows.Sent))
         {
-            return await Own(db, receipt, key, mailbox, thread, item, content, ct);
+            if (saved != null)
+            {
+                return
+                    mailbox.KeptUtc != null
+                    && content.Nature == EmailEntry.Person
+                    && IntakeRules.IsToSelf(content.Headers, mailbox.Address)
+                    && (await Reminder(db, mailbox, content, ct))?.Id == saved.ConversationId
+                    ? await Open(db, receipt, saved, key, ct)
+                    : replay!.Skip("changed");
+            }
+            return await Own(db, receipt, key, mailbox, thread, item, content, ct, replay);
         }
         if (content.From == mailbox.Address)
         {
@@ -121,7 +212,28 @@ internal sealed class EmailChannel(
         {
             return End(receipt, EmailReasons.NotInbox);
         }
-        return await Arrived(db, receipt, key, mailbox, thread, item, content, ct);
+        if (replay != null)
+        {
+            if (saved != null)
+            {
+                if (content.Nature != EmailEntry.Person)
+                {
+                    return replay.Skip(content.Delayed ? EmailReasons.Delayed : content.Nature);
+                }
+                return
+                    saved.ConversationId == thread?.Id
+                    && (saved.ParticipantId == null || saved.ParticipantId == writer?.Id)
+                    ? await Open(db, receipt, saved, key, ct)
+                    : replay.Skip("changed");
+            }
+            // An old receipt without a saved message (including one the user removed) must never be imported again.
+            if (!replay.NewReceipt)
+            {
+                return replay.Skip(receipt.Outcome ?? EmailReasons.Known);
+            }
+            replay.Kept = mailbox.KeptUtc != null;
+        }
+        return await Arrived(db, receipt, key, mailbox, thread, item, content, replay, ct);
     }
 
     private Letter? End(ReceiptEntry receipt, string reason)
@@ -182,7 +294,8 @@ internal sealed class EmailChannel(
         ConversationEntry? thread,
         EmailItem item,
         EmailContent content,
-        CancellationToken ct
+        CancellationToken ct,
+        ReplayRun? replay
     )
     {
         var time = content.Utc ?? receipt.CreatedUtc;
@@ -190,6 +303,14 @@ internal sealed class EmailChannel(
         // What another person gets as well is meant for them, and a program that answers everything says nothing.
         var speaks = alone && content.Nature == EmailEntry.Person;
         var reminder = speaks ? await Reminder(db, mailbox, content, ct) : null;
+        if (replay != null)
+        {
+            if (!replay.NewReceipt || reminder == null || mailbox.KeptUtc == null)
+            {
+                return replay.Skip(EmailReasons.Written);
+            }
+            replay.Kept = true;
+        }
         if (reminder != null)
         {
             var written = Message(receipt, MessageEntry.In, MessageEntry.Owner, time);
@@ -275,6 +396,7 @@ internal sealed class EmailChannel(
         ConversationEntry? thread,
         EmailItem item,
         EmailContent content,
+        ReplayRun? replay,
         CancellationToken ct
     )
     {
@@ -319,7 +441,10 @@ internal sealed class EmailChannel(
             message.Reason = content.Delayed ? EmailReasons.Delayed : EmailEntry.Bounce;
             message.NeedsReview = !content.Delayed;
             thread.NeedsReview |= !content.Delayed;
-            thread.Unread++;
+            if (replay == null)
+            {
+                thread.Unread++;
+            }
         }
         await outcomes.Set(
             db,
@@ -441,7 +566,12 @@ internal sealed class EmailChannel(
                 zone,
                 ct,
                 reminded: letter.Owner ? letter.Message.ConversationId : null
-            )
+            ),
+            Verified: letter.Owner
+                || (
+                    letter.Replay?.Verified != false
+                    && await db.Emails.AnyAsync(row => row.Id == letter.Message.Id && row.Verified, ct)
+                )
         );
     }
 
@@ -499,6 +629,7 @@ internal sealed class EmailChannel(
         return await db
             .Messages.Where(message =>
                 message.Direction == MessageEntry.Out
+                && (letter.Replay == null || message.CreatedUtc <= letter.Receipt.CreatedUtc)
                 && (letter.Owner || message.Leg == MessageEntry.Participant)
                 && threads.Any(row => row.Id == message.ConversationId)
                 && (
@@ -642,6 +773,10 @@ internal sealed class EmailChannel(
         string Named(string address) =>
             names?.GetValueOrDefault(address) is { } name ? $"{name} <{address}>" : address;
         var parts = WrittenRules.Split(text);
+        if (!parts.CanSort)
+        {
+            return (null, "no_words");
+        }
         var allows = await preferences.For(db, mailbox, ct);
         var provider = mailboxes.Find(mailbox.Id)?.Provider;
         var link = provider?.WebLink(mailbox.Address, email.ThreadId!);

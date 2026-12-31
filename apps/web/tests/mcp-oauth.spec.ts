@@ -23,12 +23,13 @@ test("a user reviews an assistant's request, narrows its permissions and allows 
         id: "abc123",
         clientName: "Planner assistant",
         redirectHost: "assistant.example.invalid",
-        requested: ["planning:read", "messages:email:read"],
+        requested: ["planning:read", "messages:email:read", "messages:reprocess"],
         available: [
           "planning:read",
           "planning:write",
           "messages:email:read",
           "messages:email:send",
+          "messages:reprocess",
         ],
         expiresUtc: "2026-12-17T20:10:00Z",
       },
@@ -40,6 +41,9 @@ test("a user reviews an assistant's request, narrows its permissions and allows 
   const planning = page.getByRole("checkbox", { name: /Read tasks and events/ });
   const mail = page.getByRole("checkbox", { name: /Search and read messages/ });
   const send = page.getByRole("checkbox", { name: /Send email/ });
+  await expect(
+    page.getByRole("checkbox", { name: /Run message decisions again/ }),
+  ).not.toBeChecked();
   await expect(planning).toBeChecked();
   await expect(mail).toBeChecked();
   await expect(send).not.toBeChecked();

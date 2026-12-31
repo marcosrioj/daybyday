@@ -295,6 +295,10 @@ internal sealed partial class GmailProvider(HttpClient client, GmailPush push)
         {
             parts.Add("is:unread");
         }
+        if (filter.Received)
+        {
+            parts.Add("-in:sent -in:drafts");
+        }
         if (filter.Inbox)
         {
             parts.Add("in:inbox");

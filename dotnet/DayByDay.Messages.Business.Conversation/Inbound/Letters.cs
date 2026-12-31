@@ -45,11 +45,12 @@ internal sealed class Letters(
 
     // Saves the message before anybody looks at what it means, so it is never lost, whatever the next steps come to. Null
     // when a rule of its channel ended it here.
-    public async Task<Letter?> Take(MessagesDbContext db, Guid id, CancellationToken ct)
+    public async Task<Letter?> Take(MessagesDbContext db, Guid id, CancellationToken ct, ReplayRun? replay)
     {
-        var waits = await db
-            .Receipts.AsNoTracking()
-            .SingleOrDefaultAsync(row => row.Id == id && row.State == ReceiptEntry.Waiting, ct);
+        var waits = replay?.Receipt
+            ?? await db
+                .Receipts.AsNoTracking()
+                .SingleOrDefaultAsync(row => row.Id == id && row.State == ReceiptEntry.Waiting, ct);
         if (waits == null)
         {
             return null;
@@ -57,33 +58,104 @@ internal sealed class Letters(
         await channels.Of(waits.Channel).Prepare(db, waits, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockUser(ct);
-        var letter = await Open(db, id, ct);
+        if (replay != null)
+        {
+            if (await db.Installations.AnyAsync(row => row.HeldUtc != null, ct))
+            {
+                return replay.Skip("held");
+            }
+            if (
+                replay.NewReceipt
+                && await db.Receipts.AnyAsync(
+                    row =>
+                        row.MailboxId == waits.MailboxId
+                        && row.Provider == waits.Provider
+                        && row.ExternalId == waits.ExternalId,
+                    ct
+                )
+            )
+            {
+                return replay.Skip("in_progress");
+            }
+        }
+        var letter =
+            replay == null ? await Open(db, new(id, null), ct) : await Receive(db, waits, replay, ct);
+        if (replay != null)
+        {
+            var message = db.Messages.Local.FirstOrDefault(row => row.ReceiptId == waits.Id);
+            if (message != null && replay.NewReceipt)
+            {
+                if (waits.State == ReceiptEntry.Waiting)
+                {
+                    waits.NextAttemptUtc = clock.GetUtcNow() + RetryRules.Claim;
+                }
+                db.Receipts.Add(waits);
+                replay.MessageId = message.Id;
+            }
+            if (letter == null && replay.Intake.Result == null)
+            {
+                replay.Skip(message?.Reason ?? waits.Outcome ?? "changed");
+            }
+        }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return letter;
     }
 
     // Null when another worker finished it, or when a rule of its channel does.
-    public async Task<Letter?> Open(MessagesDbContext db, Guid id, CancellationToken ct)
+    public async Task<Letter?> Open(MessagesDbContext db, Arrival arrival, CancellationToken ct)
     {
-        var receipt = await db.Receipts.SingleOrDefaultAsync(
-            row => row.Id == id && row.State == ReceiptEntry.Waiting,
-            ct
-        );
+        var (id, replay) = arrival;
+        var state = replay?.Existing == true ? ReceiptEntry.Done : ReceiptEntry.Waiting;
+        var receipt = await db.Receipts.SingleOrDefaultAsync(row => row.Id == id && row.State == state, ct);
         if (receipt == null)
         {
             return null;
         }
         var channel = channels.Of(receipt.Channel);
-        var key = await store.Key(ct);
         var message = await db.Messages.SingleOrDefaultAsync(row => row.ReceiptId == id, ct);
         if (message != null)
         {
-            return await channel.Open(db, receipt, message, key, ct);
+            var letter = await channel.Open(db, receipt, message, await store.Key(ct), ct);
+            if (
+                replay != null
+                && (
+                    await db.Installations.AnyAsync(row => row.HeldUtc != null, ct)
+                    || await channel.ReplayProblem(db, replay, ct) != null
+                    || letter.Participant?.BlockedUtc != null
+                    || (letter.Owner != (message.Leg == MessageEntry.Owner))
+                    || message.ParticipantId != null && message.ParticipantId != letter.Participant?.Id
+                )
+            )
+            {
+                replay.Reply.End(MessageResults.Skipped, "changed");
+                return null;
+            }
+            return letter with { Replay = replay };
         }
-        var letter = await channel.Take(db, receipt, key, ct);
-        if (letter != null)
+        return replay == null ? await Receive(db, receipt, null, ct) : null;
+    }
+
+    private async Task<Letter?> Receive(
+        MessagesDbContext db,
+        ReceiptEntry receipt,
+        ReplayRun? replay,
+        CancellationToken ct
+    )
+    {
+        var letter = await channels.Of(receipt.Channel).Take(db, receipt, await store.Key(ct), ct, replay);
+        if (letter == null)
         {
+            return null;
+        }
+        if (replay?.Existing == true)
+        {
+            replay.Intake.Duplicate = "known";
+            replay.Intake.End("revalidated");
+        }
+        else
+        {
+            replay?.Intake.End(MessageResults.Saved);
             await outcomes.Set(
                 db,
                 letter.Message,
@@ -95,7 +167,7 @@ internal sealed class Letters(
                 ct
             );
         }
-        return letter;
+        return letter with { Replay = replay };
     }
 
     // Whether what OpenAI understood still counts. The user can change their choices while it reads, and then it does nothing.
@@ -168,6 +240,26 @@ internal sealed class Letters(
     {
         var now = clock.GetUtcNow();
         var message = letter.Message;
+        if (letter.Replay is { } replay && result != null)
+        {
+            var acted =
+                result is not (MessageResults.Filed or MessageResults.Noted or MessageResults.Unclear);
+            replay.Reply.ThreadId ??= thread?.Id;
+            if (replay.Reply.Result == null)
+            {
+                replay.Reply.End(result, review ?? note, item, acted);
+            }
+            if (replay.Existing)
+            {
+                if (acted)
+                {
+                    message.Kind = kind;
+                    message.UpdatedUtc = now;
+                    message.Version++;
+                }
+                return;
+            }
+        }
         message.Kind = kind;
         message.Leg = letter.Owner ? MessageEntry.Owner : MessageEntry.Participant;
         message.ParticipantId = participant;
@@ -222,6 +314,10 @@ internal sealed class Letters(
             review: reason,
             asked: asked
         );
+        if (letter.Replay?.Existing == true)
+        {
+            return;
+        }
         if (await Home(db, letter, thread, ct) is { } home)
         {
             home.NeedsReview = true;

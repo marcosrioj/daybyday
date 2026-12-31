@@ -24,6 +24,24 @@ internal sealed class MessageRights(ICurrentUser user)
         }
     }
 
+    public void RequireReplay(string channel)
+    {
+        RequireScope(McpScopes.Reprocess);
+        Channels(Read, channel);
+        Require(channel, Write);
+        Require(channel, Send);
+        RequireScope(McpScopes.PlanningRead);
+        RequireScope(McpScopes.PlanningWrite);
+    }
+
+    private void RequireScope(string scope)
+    {
+        if (!user.Allows(scope))
+        {
+            throw ApiErrorException.MissingScope(scope);
+        }
+    }
+
     // A text message can show the title of its task or event, which is a record of the planner.
     public void RequireTitle(bool shown)
     {

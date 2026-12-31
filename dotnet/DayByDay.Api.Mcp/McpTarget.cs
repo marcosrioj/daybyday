@@ -59,6 +59,7 @@ internal static class McpTarget
             "event_update" or "event_create" => $"primary event={Field("id", "event")}",
             "event_completion" or "event_delete" => $"primary event={Field("id")}",
             "activity_append" or "activity_list" => Field("interactionId"),
+            "messages_reprocess" => $"messages account={Field("accountId")}",
             "messages_send" => Record("email") ?? Named("draft", "draftId", "remoteDraftId"),
             "messages_draft_create" => Record("email") ?? Record("sms") ?? Messages,
             "messages_draft_get" or "messages_draft_update" or "messages_draft_delete" => Named(

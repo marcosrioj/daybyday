@@ -18,6 +18,10 @@ export const permissions = new Map([
     "messages:email:write",
     "Write email drafts, link records and manage labels, stars, archive and read status",
   ],
+  [
+    "messages:reprocess",
+    "Run message decisions again, including paid AI calls, planner changes and replies",
+  ],
   ["messages:sms:read", "Read your text messages and the names of the people you text"],
   ["messages:sms:write", "Write drafts of text messages, also to new numbers. A draft is not sent"],
   ["messages:sms:send", "Send text messages to other people, in your name and at your cost"],
@@ -27,6 +31,7 @@ export const permissions = new Map([
 // so only the user selects them. Each has the words that say what the assistant asked for.
 export const manual = new Map([
   ["messages:email:send", "send and delete email"],
+  ["messages:reprocess", "run message decisions again"],
   ["messages:sms:read", "read your text messages"],
   ["messages:sms:write", "write drafts of text messages"],
   ["messages:sms:send", "send text messages"],

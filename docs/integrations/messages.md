@@ -82,7 +82,7 @@ A message is data, never an order. Only these answers do something, and only whe
 
 - **You are known by the route, never by a name.** By text it is your proved phone. By email it is a message sent from your own mailbox, to your own address alone, that answers a reminder of DayByDay. An email that only claims to be from you does nothing, and neither does one of yours that other people get too.
 - **Only new words count.** What an email quotes, forwards or carries below a signature is context. A `DONE` in a quoted reminder is not said again.
-- **Nobody acts for somebody else.** Another person can confirm for themselves only. What they ask for stays a question, whatever it looks like.
+- **Nobody acts for somebody else.** Another person can confirm for themselves only. For email, the provider must verify their sender domain. A question or an explicit condition such as “only if” cannot confirm the appointment. What they ask for stays a question, whatever it looks like.
 - **In doubt nothing happens.** The message waits under **Messages** with the reason, and the person decides there.
 
 ## Let OpenAI help
@@ -123,7 +123,27 @@ The [limits of a day](openai.md#limits) hold for all accounts of a person togeth
 
 Each message lists its steps: **Arrival**, **What it answers**, **Tasks and events** and **Your decision**. A step has a result, a reason, a time, who did it (a rule, OpenAI, you or an assistant) and the record it changed. This says nothing about the [delivery](#states), which stands on its own.
 
-A message always shows, also when OpenAI is off, over its limit or without an answer. A request to OpenAI that failed or got lost is never made again. **Settings → Messages → Recent activity** counts the results of the last seven days and lists what went wrong, with a link to the message and to the choice that would change it.
+A message always shows, also when OpenAI is off, over its limit or without an answer. A failed or lost request to OpenAI is never retried automatically. **Settings → Messages → Recent activity** counts the results of the last seven days and lists what went wrong, with a link to the message and to the choice that would change it.
+
+### Reprocess messages
+
+Use [`messages_reprocess`](mcp.md#reprocess-messages) or `POST /api/messages/reprocess` to run the [arrival steps](#how-a-message-travels) again with today's choices. **This can spend OpenAI credit, change the planner and queue a reply.** Only request it when you want those effects. To see what happened before, open the saved message.
+
+Give one `accountId` and its `channel` (`email` or `sms`). Choose one way to select messages.
+
+| Selection    | What runs                                                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `messageIds` | 1–20 distinct saved message IDs from this account                                                                                 |
+| `remoteIds`  | 1–20 distinct message IDs in this mailbox, for email only                                                                         |
+| Neither      | The latest 10 received messages, or `limit` from 1 to 20. For another page use `nextPageToken` as `pageToken` on the same account |
+
+Email is read again through the connected provider. The [filters and saving rules](email.md#how-new-email-arrives) still apply. Received mail excludes sent mail and drafts. Text messages come from the saved receipts of the current phone and service number. A control word such as STOP cannot run again. A restore hold or a receipt still in progress prevents execution. A message that first arrives this way uses the same receipt as the worker. The mailbox position and read flags stay where they were.
+
+For each selection, `items` separates `previousOutcomes`, `deliveryState` and `persistedEffect` from the new `stages`. Read `intake`, `reply`, `sorting` and `review` in that order. Each gives the status, reason, actor, times, eligibility, checks, any model and prompt version, proposal, match, target and effect. A skipped stage gives the reason it could not run. `choices` shows each setting's value and source, effective state and any obstacle. The report leaves out bodies, prompts, answers and credentials.
+
+- `modelCalled` means a **fresh** request, including one that failed. The [same daily limits](openai.md#limits) apply. `performed` means the run carried out a reply or planner action, including saving an offer or a draft. A queued reply still has to pass the normal send checks.
+- An existing message can pass intake again as `revalidated`. The original outcomes and unread counts stay in place. An action already taken, an open offer or a person's decision cannot be replaced. `already_performed`, `pending_review` and `reviewed` distinguish these cases. Apply or dismiss an offer in the usual way.
+- The totals count selections, messages with failures, messages stopped at intake, model calls, actions, records created and messages awaiting review. One failed item leaves the rest of the batch running. The activity entry records the totals. Each new HTTP request asks for a fresh run. For recoverable retries use the [MCP key](mcp.md#reprocess-messages).
 
 ## States
 
