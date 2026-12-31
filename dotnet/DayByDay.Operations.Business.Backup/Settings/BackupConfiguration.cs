@@ -102,7 +102,8 @@ internal sealed class BackupConfiguration(IMessageSettingsService messages, IMcp
             row.Suggestions,
             row.Notices,
             row.TaskListId,
-            row.Zone
+            row.Zone,
+            row.UnlinkedKeepDays
         );
 
     private static MessageChoiceDto Of(BackupMessageChoice row) =>
@@ -122,6 +123,7 @@ internal sealed class BackupConfiguration(IMessageSettingsService messages, IMcp
             row.Suggestions,
             row.Notices,
             row.TaskListId,
-            row.Zone
+            row.Zone,
+            row.UnlinkedKeepDays
         );
 }

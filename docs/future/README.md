@@ -30,5 +30,6 @@ Only what is open. Cross an item off in the change that closes it. The [verifica
 - There is no limit on the total size of attachments and no automatic removal of unused files.
 - The [installation key](../security/encryption.md#keep-the-installation-key) cannot be changed in place. A new one needs a new installation and a restore by each person. A command would encrypt again the key of every person, the key of every saved backup and the access to connected accounts, and touch no question.
 - Tasks, events, tags and attachments are not [encrypted](../security/encryption.md#what-is-encrypted) for each person.
+- The [image scans](../verification.md#local-security-checks) reported high and critical vulnerabilities in the PostgreSQL and storage images. Review the affected packages and rebuild with updated dependencies.
 - MinIO gets no upstream fixes. Choose a maintained store before publishing an installation.
 - Admins have no audit page for each other's changes. Each one is recorded in the activity of the admin who made it.

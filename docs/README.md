@@ -2,17 +2,17 @@
 
 Start with [setup](setup.md) to run DayByDay. For repository work, [choose the scope](../AGENTS.md#choose-the-scope-first) and use this index to find individual topics.
 
-| Use DayByDay                                       | Contents                                                                                                                  |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| [Set up from zero](setup.md)                       | The only configuration guide: host, Google, OpenAI, tunnel, first admin, Twilio                                           |
-| [Daily use](business/README.md)                    | Tasks, events, questions, messages, activity and undo                                                                     |
-| [Integrations](integrations/README.md)             | Providers, two-way sync, conflicts, and how to add a provider                                                             |
-| [Messages](integrations/messages.md)               | Saved email and texts, replies, OpenAI, [reprocessing](integrations/messages.md#reprocess-messages), states and providers |
-| [Email](integrations/email.md)                     | What a mailbox adds: arrival, automatic mail, files, drafts, reminders and organizing                                     |
-| [Text messages](integrations/sms.md)               | What a phone adds: answers by text, texts from anybody, consent, costs and the rules                                      |
-| [MCP](integrations/mcp.md)                         | Connect an assistant, central memory, permissions, tools and OAuth                                                        |
-| [OpenAI](integrations/openai.md)                   | The one Platform key that understands messages, its limits and what it gets                                               |
-| [Privacy statement and terms](security/privacy.md) | What is kept, what leaves, how to delete it and the terms of service                                                      |
+| Use DayByDay                                       | Contents                                                                                                                                                                          |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Set up from zero](setup.md)                       | The only configuration guide: host, Google, OpenAI, tunnel, first admin, Twilio                                                                                                   |
+| [Daily use](business/README.md)                    | Tasks, events, questions, messages, activity and undo                                                                                                                             |
+| [Integrations](integrations/README.md)             | Providers, two-way sync, conflicts, and how to add a provider                                                                                                                     |
+| [Messages](integrations/messages.md)               | Saved email and texts, [unlinked messages](integrations/messages.md#unlinked-messages), OpenAI, [reprocessing](integrations/messages.md#reprocess-messages), states and providers |
+| [Email](integrations/email.md)                     | What a mailbox adds: arrival, automatic mail, files, drafts, reminders and organizing                                                                                             |
+| [Text messages](integrations/sms.md)               | What a phone adds: answers by text, texts from anybody, consent, costs and the rules                                                                                              |
+| [MCP](integrations/mcp.md)                         | Connect an assistant, central memory, permissions, tools and OAuth                                                                                                                |
+| [OpenAI](integrations/openai.md)                   | The one Platform key that understands messages, its limits and what it gets                                                                                                       |
+| [Privacy statement and terms](security/privacy.md) | What is kept, what leaves, how to delete it and the terms of service                                                                                                              |
 
 | Operate DayByDay                                       | Contents                                                                                |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------- |

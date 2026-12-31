@@ -13,12 +13,13 @@ import { useMessages } from "../messages/use-messages";
 import { SmsCard } from "../sms/sms-card";
 import { BlockedPeople } from "./blocked-people";
 import { MailboxImport } from "./mailbox-import";
+import { MessageRetention } from "./message-retention";
 import { stillReviewing } from "./settings-route";
 import { useIntegrations } from "./use-integrations";
 
 // The words of Keeping are what the user agrees to. Other words need another version here and in MessageNotices.Keeping on
 // the server, which refuses an answer to an earlier text.
-const noticeVersion = "2026-12-30";
+const noticeVersion = "2026-12-31";
 
 function Keeping({ days }: { days: number }) {
   return (
@@ -34,7 +35,9 @@ function Keeping({ days }: { days: number }) {
       </p>
       <p>
         <strong>How long.</strong> A conversation is deleted here {days} days after its last change,
-        or when you delete it. Your mailbox is not changed by any of this.
+        or when you delete it. Incoming email sorted by AI is deleted earlier if the conversation
+        has no task or event, after the period you choose in Message settings (7 days by default).
+        Your mailbox is not changed by any of this.
       </p>
     </div>
   );
@@ -322,6 +325,7 @@ export function MessageAccounts() {
               </RouteLink>
             </div>
           </section>
+          <MessageRetention status={status} />
           {mailboxes.map((mailbox) => (
             <Mailbox key={mailbox.account.id} mailbox={mailbox} status={status} />
           ))}

@@ -700,10 +700,9 @@ internal sealed class EmailChannel(
     // The program of the mailbox tells the user about new mail, and an answer of DayByDay would only be one more message.
     public Task Announce(
         MessagesDbContext db,
-        Letter letter,
+        UserKey key,
+        MessageEntry message,
         ConversationEntry thread,
-        ParticipantEntry participant,
-        bool confirmed,
         CancellationToken ct
     ) => Task.CompletedTask;
 

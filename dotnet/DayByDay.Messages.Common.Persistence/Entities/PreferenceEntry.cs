@@ -25,6 +25,9 @@ public sealed class PreferenceEntry
     public bool? Linking { get; set; }
     public bool? Suggestions { get; set; }
     public bool? Notices { get; set; }
+
+    // Only the personal scope sets how long an unlinked arrival stays after sorting.
+    public int? UnlinkedKeepDays { get; set; }
     public string? TaskListId { get; set; }
     public string? Zone { get; set; }
 

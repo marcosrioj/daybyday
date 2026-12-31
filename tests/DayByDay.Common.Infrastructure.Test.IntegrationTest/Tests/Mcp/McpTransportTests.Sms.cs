@@ -83,11 +83,15 @@ public sealed partial class McpTransportTests
                 participantId = MessageService.Guest,
                 unread = true,
                 needsReview = true,
+                linkedOnly = true,
                 offset = 5,
                 limit = 10,
             }
         );
-        Assert.Equal(new(null, true, true, MessageService.Guest, "event", "event1", 5, 10), messages.Query);
+        Assert.Equal(
+            new(null, true, true, MessageService.Guest, "event", "event1", 5, 10, LinkedOnly: true),
+            messages.Query
+        );
         Assert.Equal(
             "Private title",
             page.GetProperty("structuredContent").GetProperty("items")[0].GetProperty("title").GetString()

@@ -35,6 +35,7 @@ async function look(page: Page, address: string, subject: string) {
   await region(page, address).getByRole("button", { name: "Look for new email" }).click();
   await expect(region(page, address)).toContainText("Looked at1");
   await page.goto("/#/messages");
+  await page.getByRole("button", { name: "Linked only" }).click();
   await page.getByRole("link", { name: new RegExp("^" + subject) }).click();
   const conversation = region(page, "Conversation");
   await expect(conversation.getByRole("heading", { name: subject })).toBeVisible();
@@ -331,11 +332,11 @@ test("email is saved, copied, stopped and deleted here only after its owner read
   await expect(region(page, "demo@example.invalid")).toContainText("4 messages saved here");
   const route = "/api/messages/mailboxes/" + postbox;
   expect(writes).toEqual([
-    { method: "PUT", path: route + "/keep", body: { keep: true, noticeVersion: "2026-12-30" } },
+    { method: "PUT", path: route + "/keep", body: { keep: true, noticeVersion: "2026-12-31" } },
     {
       method: "POST",
       path: route + "/import",
-      body: { sinceUtc: "2026-06-01T00:00:00Z", noticeVersion: "2026-12-30" },
+      body: { sinceUtc: "2026-06-01T00:00:00Z", noticeVersion: "2026-12-31" },
     },
     { method: "DELETE", path: route + "/import", body: null },
     { method: "PUT", path: route + "/keep", body: { keep: false } },
@@ -512,4 +513,35 @@ test("without a mailbox the message settings lead to Integrations", async ({ pag
   await expect(empty).toContainText("No mailbox is connected.");
   await empty.getByRole("link", { name: "Open Integrations" }).click();
   await expect(page).toHaveURL(/#\/settings\/integrations$/);
+});
+
+test("unlinked retention defaults to seven days and shortening it takes confirmation", async ({
+  page,
+}) => {
+  const { writes } = await open(page, accounts);
+  const days = page.getByLabel("Days to keep unlinked messages", { exact: true });
+  const save = page.getByRole("button", { name: "Save retention" });
+  await expect(days).toHaveValue("7");
+  for (const invalid of ["0", "1.5", "181"]) {
+    await days.fill(invalid);
+    await expect(save).toBeDisabled();
+  }
+  await days.fill("3");
+  await save.click();
+  const dialog = page.getByRole("dialog", { name: "Shorten message retention" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(writes).toEqual([]);
+  await save.click();
+  await dialog.getByRole("button", { name: "Shorten retention" }).click();
+  await expect(days).toHaveValue("3");
+  await expect(save).toBeDisabled();
+  expect(writes).toEqual([
+    { method: "PUT", path: "/api/messages/settings/retention", body: { days: 3, previousDays: 7 } },
+  ]);
+  await page.reload();
+  await expect(days).toHaveValue("3");
+  await days.fill("14");
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect(days).toHaveValue("14");
 });

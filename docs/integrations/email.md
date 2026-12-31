@@ -11,7 +11,7 @@ Connect the account under **Settings → Integrations** and choose what DayByDay
 
 Everything else is chosen under **Settings → Messages**, and nobody needs a phone or an OpenAI key for it:
 
-- **Save new email** puts the conversations under **Messages**. The guide says [what is kept](messages.md#what-is-saved) and how to [copy earlier email](messages.md#copy-earlier-email).
+- **Save new email** puts the conversations under **Messages**. Turn off [Linked only](messages.md#unlinked-messages) to see saved email without a task or event. The guide says [what is kept](messages.md#what-is-saved) and how to [copy earlier email](messages.md#copy-earlier-email).
 - **AI for this mailbox** lets OpenAI sort the email and understand answers, each as a [choice of its own](messages.md#let-openai-help).
 
 ## How new email arrives

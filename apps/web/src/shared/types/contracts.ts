@@ -50,6 +50,7 @@ export type MessageEffect = Schema["MessageEffectDto"];
 export type SmsAdmin = Schema["SmsAdminDto"];
 export type SmsLine = Schema["SmsLineDto"];
 export type MessageThreadFilters = PageFilters & {
+  linkedOnly?: boolean;
   channel?: string;
   accountId?: string;
   state?: string;

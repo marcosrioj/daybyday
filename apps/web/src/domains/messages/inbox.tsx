@@ -116,6 +116,7 @@ function Nothing({ status }: { status: MessageStatus }) {
 }
 
 const noFilters = {
+  linkedOnly: false,
   channel: "",
   accountId: "",
   state: "",
@@ -129,7 +130,7 @@ export function Inbox({ status }: { status: MessageStatus }) {
   const nameOf = useAccountName();
   const { sms, accounts } = status;
   const mailboxes = mailboxesOf(accounts);
-  const [filters, setFilters] = useState(noFilters);
+  const [filters, setFilters] = useState({ ...noFilters, linkedOnly: true });
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const preference = usePageSize("messages");
@@ -243,10 +244,18 @@ export function Inbox({ status }: { status: MessageStatus }) {
           Nothing is connected now, so no message can come or go. You can still read what is saved.
         </p>
       )}
-      <Reviews />
+      {!filters.linkedOnly && <Reviews />}
       <section className="panel list-results" ref={results.target} tabIndex={-1}>
         <div className="overview-bar">
           <div className="kind-filters" role="group" aria-label="Show">
+            <button
+              type="button"
+              className="kind-chip"
+              aria-pressed={filters.linkedOnly}
+              onClick={() => change({ linkedOnly: !filters.linkedOnly })}
+            >
+              Linked only
+            </button>
             <button
               type="button"
               className="kind-chip"
@@ -299,7 +308,12 @@ export function Inbox({ status }: { status: MessageStatus }) {
                 <ThreadRow key={thread.id} thread={thread} />
               ))}
             </ul>
-          ) : count || typed ? (
+          ) : filters.linkedOnly && count === 1 && !typed && status.hasHistory ? (
+            <p role="status">
+              No conversations are linked to a task or event. Turn off <strong>Linked only</strong>{" "}
+              to see all messages.
+            </p>
+          ) : count > Number(filters.linkedOnly) || typed ? (
             <p role="status">No conversation matches these filters.</p>
           ) : (
             <Nothing status={status} />
@@ -317,9 +331,9 @@ export function Inbox({ status }: { status: MessageStatus }) {
           {mailboxes.length > 0 &&
             "Reading an email here changes nothing in your mailbox, and only saved email is here. "}
           {smsOn(sms) &&
-            `Every text to ${sms?.serviceNumber ? shownNumber(sms.serviceNumber.number) : "your service number"} is here, whoever sends it. `}
-          A conversation can be about several tasks and events or about none, and no message changes
-          a date or a time without your yes.
+            `Texts come to ${sms?.serviceNumber ? shownNumber(sms.serviceNumber.number) : "your service number"}. `}
+          Linked only shows conversations about a task or event. Turn it off to see other messages,
+          including suggestions waiting for your review.
         </ContextHint>
       </section>
     </ListLayout>

@@ -27,6 +27,7 @@ public sealed class MessageThreadsController(IMessagesService service) : Control
         [FromQuery] string? channel = null,
         [FromQuery] Guid? accountId = null,
         [FromQuery] string? state = null,
+        [FromQuery] bool linkedOnly = false,
         [FromHeader(Name = SearchHeader.Name)] string? search = null
     ) =>
         service.Threads(
@@ -42,7 +43,8 @@ public sealed class MessageThreadsController(IMessagesService service) : Control
                 kind,
                 channel,
                 accountId,
-                state
+                state,
+                linkedOnly
             ),
             ct
         );

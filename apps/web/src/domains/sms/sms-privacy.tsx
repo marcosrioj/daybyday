@@ -51,7 +51,7 @@ export function SmsPrivacy({ days }: { days: number }) {
     },
     {
       title: "How long",
-      detail: `A conversation is deleted ${days} days after its last change. A number leaves your list with its last conversation, unless that person agreed to your messages or you blocked them. The records of who agreed or refused, and of the responsibility that you took, stay while you have an account, because they show why a message was allowed.`,
+      detail: `A conversation is deleted ${days} days after its last change. If it has no task or event, incoming texts are deleted after AI sorts them, in 7 days by default. You can change that in Message settings. A number leaves your list with its last conversation, unless that person agreed to your messages or you blocked them. The records of who agreed or refused, and of the responsibility that you took, stay while you have an account, because they show why a message was allowed.`,
       icon: Timer,
     },
     {

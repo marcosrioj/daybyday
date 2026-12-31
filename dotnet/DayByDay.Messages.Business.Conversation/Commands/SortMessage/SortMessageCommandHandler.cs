@@ -96,7 +96,7 @@ internal sealed class SortMessageCommandHandler(
             replay.Sorting.End(MessageResults.Skipped, "changed");
             if (!replay.Existing)
             {
-                await Leave(db, wait, "changed", ct);
+                await Leave(db, wait, key, "changed", ct);
             }
             return false;
         }
@@ -118,7 +118,7 @@ internal sealed class SortMessageCommandHandler(
             replay?.Sorting.End(MessageResults.Skipped, problem);
             if (replay?.Existing != true)
             {
-                await Leave(db, wait, problem!, ct);
+                await Leave(db, wait, key, problem!, ct);
             }
             return false;
         }
@@ -214,13 +214,19 @@ internal sealed class SortMessageCommandHandler(
     }
 
     // A rule keeps it from OpenAI. The message stays where it is.
-    private async Task Leave(MessagesDbContext db, Wait wait, string reason, CancellationToken ct)
+    private async Task Leave(
+        MessagesDbContext db,
+        Wait wait,
+        UserKey key,
+        string reason,
+        CancellationToken ct
+    )
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockUser(ct);
         if (await db.Messages.SingleOrDefaultAsync(row => row.Id == wait.Message.Id, ct) is { } message)
         {
-            await outcomes.Set(
+            var announce = await outcomes.Set(
                 db,
                 message,
                 MessageStages.Sorting,
@@ -230,6 +236,15 @@ internal sealed class SortMessageCommandHandler(
                 null,
                 ct
             );
+            if (
+                announce
+                && reason is not ("blocked" or "changed")
+                && await db.Conversations.SingleOrDefaultAsync(row => row.Id == message.ConversationId, ct)
+                    is { } thread
+            )
+            {
+                await channels.Of(message).Announce(db, key, message, thread, ct);
+            }
             await db.SaveChangesAsync(ct);
         }
         await transaction.CommitAsync(ct);
@@ -542,9 +557,10 @@ internal sealed class SortMessageCommandHandler(
         }
         var outcome = stopped ?? await Decide(db, text, message, reading!, ct);
         var existing = text.Replay?.Existing == true;
+        var announce = false;
         if (!existing)
         {
-            await outcomes.Set(
+            announce = await outcomes.Set(
                 db,
                 message,
                 MessageStages.Sorting,
@@ -555,16 +571,31 @@ internal sealed class SortMessageCommandHandler(
                 ct
             );
         }
+        else if (
+            outcome.Status is MessageResults.Ignored or MessageResults.Offered or MessageResults.Suggested
+        )
+        {
+            message.ReprocessedSortUtc = clock.GetUtcNow();
+        }
         var own = !existing && message.Leg == MessageEntry.Owner;
+        // A failed or skipped sort leaves explicit forwarding and replies as they were.
+        var notify =
+            outcome.Link
+            || outcome.Status is MessageResults.Failed or MessageResults.Skipped
+            || await ConversationLinks.HasLink(db, thread, ct);
+        if (announce && notify)
+        {
+            await text.Channel.Announce(db, text.Key, message, thread, ct);
+        }
         if (outcome.Effect != null || own)
         {
             Mark(message, thread, text.Key, outcome, clock.GetUtcNow());
-            if (own)
+            if (own && notify)
             {
                 await Tell(db, text, message, thread, outcome, ct);
             }
         }
-        if (text.Job.Allows.Notices && outcome.Effect is not (null or MessageEntry.Linked))
+        if (notify && text.Job.Allows.Notices && outcome.Effect is not (null or MessageEntry.Linked))
         {
             Ring(db, message, outcome, clock.GetUtcNow());
         }

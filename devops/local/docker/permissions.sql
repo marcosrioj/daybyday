@@ -68,9 +68,9 @@ GRANT SELECT, INSERT, DELETE, UPDATE (kept_utc, kept_notice, watched_until_utc, 
     ON messages.mailboxes TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (since_utc, until_utc, state, phase, cursor, found, saved, known, skipped,
     missing, linked, failures, error, next_utc, version, updated_utc, finished_utc) ON messages.imports TO dayapp;
--- What OpenAI may do, in each scope.
+-- What OpenAI may do in each scope and how long unlinked arrivals stay.
 GRANT SELECT, INSERT, DELETE, UPDATE (replies, matching, confirmations, actions, relay, sorting, creation, linking,
-    suggestions, notices, task_list_id, zone, paused_utc, allowed_utc, allowed_notice, version, updated_utc)
+    suggestions, notices, unlinked_keep_days, task_list_id, zone, paused_utc, allowed_utc, allowed_notice, version, updated_utc)
     ON messages.preferences TO dayapp;
 GRANT SELECT, INSERT, DELETE, UPDATE (name, address, digest, language, removed_utc, blocked_utc, version, updated_utc)
     ON messages.participants TO dayapp;
@@ -85,7 +85,7 @@ GRANT SELECT, INSERT, DELETE ON messages.links TO dayapp;
 -- A message that arrives is saved first and finds its conversation next.
 GRANT SELECT, INSERT, DELETE, UPDATE (conversation_id, participant_id, leg, kind, body, include_title, state, reason,
     segments, currency, estimate_micros, price_micros, agent, needs_review, effect, item_kind, item_id, proposal,
-    version, created_utc, updated_utc, accepted_utc, delivered_utc) ON messages.messages TO dayapp;
+    version, created_utc, updated_utc, reprocessed_sort_utc, accepted_utc, delivered_utc) ON messages.messages TO dayapp;
 -- What an email has besides. A draft changes until it goes out, and its mailbox can move, mark and delete a message.
 GRANT SELECT, INSERT, DELETE, UPDATE (external_id, thread_id, draft_id, header_id, header_digest, reference_ids,
     subject, sender, sender_digest, reply_to, to_list, cc_list, bcc_list, nature, verified, kept, shortened, seen,

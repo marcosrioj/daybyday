@@ -33,7 +33,12 @@ test("somebody with only a mailbox reads, answers and organizes email without a 
   page,
 }) => {
   const { writes } = await open(page, "/#/today");
-  await page.getByRole("button", { name: "Messages, 2 waiting for you" }).click();
+  await page.getByRole("button", { name: "Messages, 1 waiting for you" }).click();
+  const linked = page.getByRole("button", { name: "Linked only" });
+  await expect(linked).toHaveAttribute("aria-pressed", "true");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toContainText("Waterfront walk");
+  await linked.click();
   await expect(rows(page)).toHaveCount(4);
   await expect(rows(page).first()).toContainText("Email · Google · demo@example.invalid");
   await expect(page.locator("main")).not.toContainText(/phone|service number/);
@@ -382,6 +387,12 @@ test("an email that nobody confirmed is never offered to be sent again", async (
 
 test("one inbox holds both channels, and the filters tell them apart", async ({ page }) => {
   await open(page, "/#/messages", { messages: true });
+  const linked = page.getByRole("button", { name: "Linked only" });
+  await expect(rows(page)).toHaveCount(4);
+  await expect(rows(page).filter({ hasText: "Parcel Co" })).toHaveCount(1);
+  await expect(region(page, "Messages to review")).toHaveCount(0);
+  await linked.click();
+  await expect(region(page, "Messages to review")).toBeVisible();
   await expect(rows(page)).toHaveCount(8);
   // The newest comes first, whatever way it came.
   const times = await rows(page)
@@ -410,6 +421,7 @@ test("one inbox holds both channels, and the filters tell them apart", async ({ 
 
   // The same words find a text and an email, and they never stand in the address.
   await page.reload();
+  await expect(linked).toHaveAttribute("aria-pressed", "true");
   const asked = page.waitForRequest((request) => !!request.headers()["daybyday-search"]);
   await page.getByLabel("Search messages").fill("instead?");
   expect((await asked).url()).not.toContain("instead");
@@ -437,6 +449,7 @@ test("a conversation is closed, opened again and deleted without touching the ma
   await expect(remove).toContainText("Your mailbox keeps the email");
   await remove.getByRole("button", { name: "Delete the copy" }).click();
   await expect(page).toHaveURL("/#/messages");
+  await page.getByRole("button", { name: "Linked only" }).click();
   await expect(rows(page)).toHaveCount(3);
   expect(writes.map(({ method, path }) => method + " " + path)).toEqual([
     "PATCH /api/messages/threads/" + news,
@@ -561,6 +574,14 @@ for (const [width, scheme] of [
       ["compose", "/#/messages/new", "Write an email"],
     ]) {
       await page.goto(address);
+      if (address === "/#/messages") {
+        await expect(page.getByRole("button", { name: "Linked only" })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+        await fits(name + "-linked");
+        await page.getByRole("button", { name: "Linked only" }).click();
+      }
       await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
       await fits(name);
     }

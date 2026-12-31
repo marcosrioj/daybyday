@@ -26,8 +26,15 @@ internal sealed class ListNotificationsQueryHandler(
     {
         var channels = rights.Channels(MessageRights.Read);
         await using var db = await store.Open(ct);
+        var linked = ConversationLinks.Linked(db, db.Conversations);
         var rows = await db
             .Notifications.AsNoTracking()
+            .Where(row =>
+                row.Kind == NotificationEntry.Record
+                || db.Messages.Any(message =>
+                    message.Id == row.MessageId && linked.Any(thread => thread.Id == message.ConversationId)
+                )
+            )
             .OrderByDescending(row => row.CreatedUtc)
             .ThenByDescending(row => row.Id)
             .Take(Most)

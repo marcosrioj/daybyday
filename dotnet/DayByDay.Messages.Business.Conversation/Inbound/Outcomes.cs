@@ -10,11 +10,21 @@ namespace DayByDay.Messages.Business.Conversation.Inbound;
 // not. It is also what keeps a step that costs something from happening twice.
 internal sealed class Outcomes(TimeProvider clock)
 {
+    // Saved until sorting finishes, so a restart cannot lose or duplicate a pending phone notice.
+    public const string PendingNotice = "pending_notice";
+
     // A step that happens next. It waits in the database, so it is not lost when the process stops. The caller saves.
-    public async Task Wait(MessagesDbContext db, MessageEntry message, string stage, CancellationToken ct)
+    public async Task Wait(
+        MessagesDbContext db,
+        MessageEntry message,
+        string stage,
+        CancellationToken ct,
+        bool announce = false
+    )
     {
         var row = await Row(db, message, stage, OutcomeEntry.Rule, ct);
         row.Status = MessageResults.Waiting;
+        row.Reason = announce ? PendingNotice : null;
         row.FinishedUtc = null;
     }
 
@@ -55,7 +65,7 @@ internal sealed class Outcomes(TimeProvider clock)
     }
 
     // The caller saves. The version of the instructions stays with the outcome of a step that OpenAI took part in.
-    public async Task Set(
+    public async Task<bool> Set(
         MessagesDbContext db,
         MessageEntry message,
         string stage,
@@ -67,6 +77,7 @@ internal sealed class Outcomes(TimeProvider clock)
     )
     {
         var row = await Row(db, message, stage, actor, ct);
+        var announce = row.Reason == PendingNotice;
         row.Status = status;
         row.Actor = actor;
         row.Agent = null;
@@ -74,6 +85,7 @@ internal sealed class Outcomes(TimeProvider clock)
         row.ItemKind = item?.Kind;
         row.ItemId = item?.Id;
         row.FinishedUtc = clock.GetUtcNow();
+        return announce;
     }
 
     private async Task<OutcomeEntry> Row(

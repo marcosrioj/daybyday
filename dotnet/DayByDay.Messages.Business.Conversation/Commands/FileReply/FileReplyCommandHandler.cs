@@ -105,9 +105,10 @@ internal sealed class FileReplyCommandHandler(
         {
             return !confirming;
         }
+        var announce = !existing && expected && participant != null;
         if (!confirming)
         {
-            await outcomes.Wait(db, letter.Message, MessageStages.Sorting, ct);
+            await outcomes.Wait(db, letter.Message, MessageStages.Sorting, ct, announce);
         }
         MessageThreads.Extend(thread, now);
         var home = (await Letters.Home(db, letter, thread, ct))!;
@@ -126,9 +127,9 @@ internal sealed class FileReplyCommandHandler(
         {
             home.NeedsReview |= expected || letter.Message.NeedsReview;
         }
-        if (!existing && expected && participant != null)
+        if (confirming && announce)
         {
-            await channel.Announce(db, letter, thread, participant, confirms, ct);
+            await channel.Announce(db, letter.Key, letter.Message, thread, ct);
         }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

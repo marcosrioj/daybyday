@@ -30,6 +30,24 @@ public sealed class MessageReplayTests(PlanningDatabase database)
 
     [PlanningTheory]
     [MemberData(nameof(MessageWorkflowTests.Ways), MemberType = typeof(MessageWorkflowTests))]
+    public async Task ReprocessStartsRetentionOnlyAfterASuccessfulSort(string name)
+    {
+        await using var way = await MessageRoute.Start(database, name);
+        await way.Hears("Kim", "Thanks for the directions.");
+        var original = await way.Last();
+        await way.App.Pass(TimeSpan.FromDays(8));
+        Assert.Single((await way.Owner.Threads()).Items);
+        await way.Owner.Sorts(way.Channel);
+        way.Decides();
+        Assert.Equal(MessageResults.Ignored, (await Again(way, original)).Stages[2].Status);
+        await way.App.Pass(TimeSpan.FromDays(6));
+        Assert.Equal(original.Outcomes, (await way.Last()).Outcomes);
+        await way.App.Pass(TimeSpan.FromDays(1));
+        Assert.Empty((await way.Owner.Threads()).Items);
+    }
+
+    [PlanningTheory]
+    [MemberData(nameof(MessageWorkflowTests.Ways), MemberType = typeof(MessageWorkflowTests))]
     public async Task ReprocessUsesCurrentSettingsAndKeepsTheFirstEffectAndHistory(string name)
     {
         await using var way = await MessageRoute.Start(database, name);

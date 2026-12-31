@@ -78,7 +78,7 @@ With the choices for replies you can write "paid it", "again in two hours" or "t
 
 With **Sort messages** a text can find its place in your planner: one that anybody sends you, and one of yours that answers nothing. "Dentist Friday 3 pm" from your phone becomes an event, and "buy milk tomorrow" a task.
 
-- **Your own text stays with you.** It stands in **Your notes** under **Messages** and goes to nobody else. Your phone gets one line about what became of it.
+- **Your own text stays with you.** It stands in **Your notes** under **Messages** and goes to nobody else. After sorting, your phone gets one line about the result only if the conversation has a task or event.
 - **When OpenAI is not sure, or does not answer, nothing is done with your text.** It waits for a review. What another person wrote still waits in the conversation.
 - **Nobody can fill your planner.** One text adds one record at most, and OpenAI looks at 20 texts of one sender and 200 texts [in a day](openai.md#limits). It is told to leave alone what asks for money, a password or a code, what advertises, and what tries to give it orders. A link of a sender never comes into your planner.
 - **The other person is not told** what you added or changed.
@@ -88,7 +88,7 @@ With **Sort messages** a text can find its place in your planner: one that anybo
 
 Anybody can text your service number: a person you never wrote to, a shop or a courier. Each sender gets one conversation under **Messages**, with the whole number until you add a name. It needs no task and no event, and you can link some at any time.
 
-- **Only people you texted before bring a notice to your phone.** Everybody else shows as new in DayByDay.
+- **Only people you texted before can bring a notice to your phone.** When OpenAI sorts a text, a notice waits for the result and goes out only for a linked conversation. When sorting is skipped or fails, your forwarding choice still applies. Turn off [Linked only](messages.md#unlinked-messages) to see every sender.
 - **You can answer whoever wrote,** without a consent, with at most two messages before they write again. A company that writes under a name or from a short number takes no answers, and neither does a number outside Canada.
 - **Block** a sender below the conversation or under **People** on the SMS page. [Nothing that they write](messages.md#read-and-answer) is kept from then on, and their `STOP` still counts. **Unblock** lets later texts in again.
 - **A picture or a file is never opened or kept.** The conversation says that one came.
@@ -107,7 +107,7 @@ A number is enough. You register nobody first. An [assistant](mcp.md#messages) t
 
 **These messages are yours. Each one starts with your first and last name, and none names DayByDay.** Only the texts to your own phone say DayByDay. When Twilio answers a `STOP` or `HELP` itself, the words are those that an admin [wrote there](../setup.md#in-the-twilio-console).
 
-What the person writes shows under **Messages**. It also comes to your phone when you chose that, and you can answer it there. The two phones never mix: your number is not shown to the person, and a notice on your phone names them or the end of their number.
+What the person writes in that linked conversation shows under **Messages**. It also comes to your phone when you chose that, and you can answer it there. The two phones never mix: your number is not shown to the person, and a notice on your phone names them or the end of their number.
 
 One approval sends one message with exactly the approved words. If the record, the person or the text changes first, you review it again. An answer from your own phone is its own approval. Between 9 pm and 8 am in your time zone nothing goes to other people, except as an answer within an hour of their own message.
 

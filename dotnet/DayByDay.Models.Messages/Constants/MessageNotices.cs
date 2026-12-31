@@ -4,7 +4,7 @@ namespace DayByDay.Models.Messages.Constants;
 // account. The date of an agreement is kept with its version, so a change to the words needs a new one here.
 public static class MessageNotices
 {
-    public const string Keeping = "2026-12-30";
+    public const string Keeping = "2026-12-31";
     public const string Reading = "2026-12-30";
 
     // What a user had agreed to before messages of all channels came together: OpenAI reading their texts, or sorting their

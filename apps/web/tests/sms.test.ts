@@ -282,14 +282,14 @@ describe("the demo of text messages", () => {
     expect((await off(request("/sms/phone", "DELETE"))).status).toBe(409);
   });
 
-  it("refuses an approval of other words and counts each waiting thing once", async () => {
+  it("refuses an approval of other words and counts only linked conversations awaiting attention", async () => {
     const demo = createDemo("2026-12-17", { messages: true });
     const status = await (await demo(request(""))).json();
     expect(status).toMatchObject({
       sms: { mode: "simulation" },
       unread: 3,
       needsReview: 3,
-      waiting: 4,
+      waiting: 2,
     });
     const { items } = await (await demo(request("/threads"))).json();
     const [thread] = items;

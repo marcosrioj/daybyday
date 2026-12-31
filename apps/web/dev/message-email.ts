@@ -15,7 +15,7 @@ import {
 } from "./message-data";
 import { desk, googleId, kim, letterOf, postboxId, robin, type Letter } from "./message-samples";
 
-const keepingNotice = "2026-12-30";
+const keepingNotice = "2026-12-31";
 const everything = [
   ...["send", "reply", "forward", "drafts", "attachments", "search"],
   ...["labels", "organize", "trash", "capture", "import", "reminders"],

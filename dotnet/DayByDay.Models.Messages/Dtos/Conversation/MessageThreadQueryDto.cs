@@ -15,5 +15,6 @@ public sealed record MessageThreadQueryDto(
     string? Kind = null,
     string? Channel = null,
     Guid? AccountId = null,
-    string? State = null
+    string? State = null,
+    bool LinkedOnly = false
 );

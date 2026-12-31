@@ -862,6 +862,8 @@ export function client(
     messageAi: (signal: AbortSignal) =>
       send<MessageAi>("messages/settings/ai", undefined, "GET", signal),
     saveMessageAi: (data: MessageAiRequest) => send<boolean>("messages/settings/ai", data, "PUT"),
+    saveMessageRetention: (data: Schema["MessageRetentionRequestDto"]) =>
+      send<boolean>("messages/settings/retention", data, "PUT"),
     messageActivity: (signal: AbortSignal) =>
       send<MessageActivity>("messages/settings/activity", undefined, "GET", signal),
     keepMailbox: (id: string, data: Schema["MailboxKeepRequestDto"]) =>

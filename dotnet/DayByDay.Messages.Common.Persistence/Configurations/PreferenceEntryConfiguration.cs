@@ -16,6 +16,10 @@ internal sealed class PreferenceEntryConfiguration : IEntityTypeConfiguration<Pr
             );
             table.HasCheckConstraint("preferences_creation", "creation IN ('off', 'review', 'automatic')");
             table.HasCheckConstraint("preferences_allowed", "allowed_utc IS NULL OR account_id IS NOT NULL");
+            table.HasCheckConstraint(
+                "preferences_unlinked_keep_days",
+                "unlinked_keep_days IS NULL OR (channel = '' AND unlinked_keep_days BETWEEN 1 AND 1095)"
+            );
         });
         builder.HasKey(row => row.Id).HasName("preferences_pkey");
         builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
@@ -32,6 +36,7 @@ internal sealed class PreferenceEntryConfiguration : IEntityTypeConfiguration<Pr
         builder.Property(row => row.Linking).HasColumnName("linking");
         builder.Property(row => row.Suggestions).HasColumnName("suggestions");
         builder.Property(row => row.Notices).HasColumnName("notices");
+        builder.Property(row => row.UnlinkedKeepDays).HasColumnName("unlinked_keep_days");
         builder.Property(row => row.TaskListId).HasColumnName("task_list_id").HasMaxLength(512);
         builder.Property(row => row.Zone).HasColumnName("zone").HasMaxLength(100);
         builder.Property(row => row.PausedUtc).HasColumnName("paused_utc");

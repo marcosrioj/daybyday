@@ -1,6 +1,7 @@
 using DayByDay.Common.Infrastructure.Telemetry;
 using DayByDay.Messages.Business.Conversation.Abstractions;
 using DayByDay.Messages.Business.Conversation.Commands.ChangeMessageAi;
+using DayByDay.Messages.Business.Conversation.Commands.ChangeMessageRetention;
 using DayByDay.Messages.Business.Conversation.Commands.RestoreMessageChoices;
 using DayByDay.Messages.Business.Conversation.Queries.GetMessageActivity;
 using DayByDay.Messages.Business.Conversation.Queries.GetMessageAi;
@@ -13,6 +14,13 @@ namespace DayByDay.Messages.Business.Conversation.Service;
 
 public sealed class MessageSettingsService(ISender sender) : IMessageSettingsService
 {
+    public async Task<bool> ChangeRetention(MessageRetentionRequestDto request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var activity = FeatureTelemetry.Start("MessageSettings.ChangeRetention");
+        return await sender.Send(new ChangeMessageRetentionCommand(request), ct);
+    }
+
     public async Task<MessageAiDto> Ai(CancellationToken ct)
     {
         using var activity = FeatureTelemetry.Start("MessageSettings.Ai");

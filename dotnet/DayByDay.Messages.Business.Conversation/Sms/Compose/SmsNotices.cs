@@ -1,5 +1,4 @@
 using DayByDay.Messages.Business.Conversation.BusinessRules;
-using DayByDay.Messages.Business.Conversation.Inbound;
 using DayByDay.Messages.Business.Conversation.Persistence;
 using DayByDay.Messages.Business.Conversation.Sms.Persistence;
 using DayByDay.Messages.Business.Conversation.Sms.Provider;
@@ -33,15 +32,14 @@ internal sealed class SmsNotices(
     // The owner reads the message in DayByDay in any case, so nothing is sent when they did not ask for it.
     public async Task Add(
         MessagesDbContext db,
-        Letter letter,
+        UserKey key,
+        MessageEntry arrival,
         SmsStore.Route route,
         ConversationEntry thread,
         ParticipantEntry participant,
-        bool confirmed,
         CancellationToken ct
     )
     {
-        var key = letter.Key;
         var phone = await store.Phone(db, ct);
         if (
             phone is not { Forwarding: true }
@@ -60,7 +58,7 @@ internal sealed class SmsNotices(
             route,
             thread,
             new(
-                $"{Prefix}{letter.Receipt.Id:N}",
+                $"{Prefix}{arrival.ReceiptId:N}",
                 MessageEntry.Notification,
                 MessageEntry.Owner,
                 key.OpenPhone(phone.Id, phone.Number),
@@ -72,8 +70,8 @@ internal sealed class SmsNotices(
             WordingRules.Notification(
                 When(thread, phone),
                 Name(key, participant),
-                letter.Text,
-                confirmed,
+                key.OpenBody(arrival.Id, arrival.Body),
+                arrival.Kind == MessageEntry.Confirm,
                 titles,
                 await Commands(db, route, phone, ct),
                 !await store.Introduced(db, route.Line, phone.Digest, ct)

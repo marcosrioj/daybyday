@@ -33,6 +33,7 @@ internal sealed class RestoreMessageChoicesCommandHandler(MessageStore store, Ti
                 row.AllowedNotice = null;
             }
             ChoiceRules.Set(row, choice, now);
+            row.UnlinkedKeepDays = choice.UnlinkedKeepDays;
         }
         await db.SaveChangesAsync(ct);
         await db.Mailboxes.ExecuteUpdateAsync(set => set.SetProperty(row => row.CheckUtc, now), ct);

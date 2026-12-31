@@ -56,6 +56,7 @@ internal sealed class MessageEntryConfiguration : IEntityTypeConfiguration<Messa
         builder.Property(row => row.Version).HasColumnName("version").IsConcurrencyToken();
         builder.Property(row => row.CreatedUtc).HasColumnName("created_utc");
         builder.Property(row => row.UpdatedUtc).HasColumnName("updated_utc");
+        builder.Property(row => row.ReprocessedSortUtc).HasColumnName("reprocessed_sort_utc");
         builder.Property(row => row.AcceptedUtc).HasColumnName("accepted_utc");
         builder.Property(row => row.DeliveredUtc).HasColumnName("delivered_utc");
         builder

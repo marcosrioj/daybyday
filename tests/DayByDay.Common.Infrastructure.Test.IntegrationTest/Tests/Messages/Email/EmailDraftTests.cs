@@ -69,6 +69,32 @@ public sealed class EmailDraftTests(PlanningDatabase database)
     }
 
     [PlanningFact]
+    public async Task ExpiringOneArrivalKeepsTheReplyDraftAndTheNewerEmail()
+    {
+        await using var way = (EmailRoute)await MessageRoute.Start(database, MessageRoute.Gmail);
+        var (app, ana) = (way.App, way.Owner);
+        await ana.Sorts(MessageChannels.Email, PreferenceEntry.Review);
+        way.Decides("task", title: "Call Lee");
+        await way.Hears("Lee", "Please call me.");
+        var first = await way.Last();
+        var thread = first.ThreadId!.Value;
+        await app.Pass(TimeSpan.FromDays(4));
+        way.Decides();
+        await way.Answers(thread, "Lee", "Thank you.");
+        var draft = await New(ana, new("Still writing.", ReplyToId: first.Id));
+        await app.Pass(TimeSpan.FromDays(3));
+        var kept = await ana.Thread(thread);
+        Assert.Equal((1, false), (kept.Thread.Unread, kept.Thread.NeedsReview));
+        Assert.DoesNotContain(kept.Messages, message => message.Id == first.Id);
+        Assert.Contains(kept.Messages, message => message.Text == "Thank you.");
+        Assert.Equal(draft.Id, (await Read(ana, draft.Id)).Id);
+        await app.Pass(TimeSpan.FromDays(4));
+        Assert.Equal(0, (await ana.Thread(thread)).Thread.Unread);
+        Assert.Equal(draft.Id, Assert.Single((await ana.Thread(thread)).Messages).Id);
+        Assert.Single(way.Mailbox.Waiting);
+    }
+
+    [PlanningFact]
     public async Task ADraftIsInTheMailboxTooAndIsSentFromThereOnce()
     {
         await using var app = await Start(database);

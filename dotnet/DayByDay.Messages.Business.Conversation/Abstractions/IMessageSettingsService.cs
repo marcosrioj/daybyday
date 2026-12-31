@@ -8,6 +8,7 @@ public interface IMessageSettingsService
 {
     Task<MessageAiDto> Ai(CancellationToken ct);
     Task<bool> ChangeAi(MessageAiRequestDto request, CancellationToken ct);
+    Task<bool> ChangeRetention(MessageRetentionRequestDto request, CancellationToken ct);
 
     // For a backup and its restore: the choices that can move to another installation.
     Task<MessageChoiceDto[]> Choices(CancellationToken ct);

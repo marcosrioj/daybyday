@@ -349,6 +349,7 @@ export function demoSms(room: Room, on: boolean, host: { mode: string; stopped: 
       note.reason = note.outcomes.at(-1)?.reason ?? null;
       note.needsReview = row.needsReview = true;
     }
+    if (!row.itemId && !row.links.length) return;
     const text = added
       ? "DayByDay: added: a task."
       : "DayByDay: your text changed nothing and went to nobody. Open DayByDay to see why.";

@@ -42,6 +42,10 @@ internal sealed class ListThreadsQueryHandler(
                 ? MessageAccounts.Threads(db, account)
                 : db.Conversations.AsNoTracking()
         ).Where(row => channels.Contains(row.Channel));
+        if (filter.LinkedOnly)
+        {
+            rows = ConversationLinks.Linked(db, rows);
+        }
         if (filter is { ItemKind: { } itemKind, ItemId: { } named })
         {
             // Those that are about it and those that the user linked to it. The ID of its source names a record too, and a

@@ -5115,6 +5115,90 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/messages/settings/retention": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["MessageRetentionRequestDto"];
+          "text/json": components["schemas"]["MessageRetentionRequestDto"];
+          "application/*+json": components["schemas"]["MessageRetentionRequestDto"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "text/plain": boolean;
+            "application/json": boolean;
+            "text/json": boolean;
+          };
+        };
+        /** @description Missing or invalid credentials or an expired session. */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Invalid origin, anti-forgery check or insufficient permissions. */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Unprocessable Entity */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+        /** @description Application error with a stable code and correlation ID. */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ApiErrorResult"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/messages/settings/ai": {
     parameters: {
       query?: never;
@@ -5333,6 +5417,7 @@ export interface paths {
           channel?: string;
           accountId?: string;
           state?: string;
+          linkedOnly?: boolean;
         };
         header?: {
           "DayByDay-Search"?: string;
@@ -12830,6 +12915,12 @@ export interface components {
       /** @default false */
       preview: boolean;
     };
+    MessageRetentionRequestDto: {
+      /** Format: int32 */
+      days: number | string;
+      /** Format: int32 */
+      previousDays: number | string;
+    };
     MessageReviewPageDto: {
       items: components["schemas"]["MessageDto"][];
       hasMore: boolean;
@@ -12861,6 +12952,8 @@ export interface components {
       drafts: number | string;
       /** Format: int32 */
       keepDays: number | string;
+      /** Format: int32 */
+      unlinkedKeepDays: number | string;
       keepingNotice: string;
       email: components["schemas"]["EmailBoundsDto"];
       sms: null | components["schemas"]["SmsStatusDto"];

@@ -49,7 +49,8 @@ internal static class ChoiceRules
             row.Suggestions,
             row.Notices,
             row.TaskListId,
-            row.Zone
+            row.Zone,
+            row.UnlinkedKeepDays
         );
 
     // Nothing chosen: every question goes to the wider scope.
@@ -75,6 +76,13 @@ internal static class ChoiceRules
 
     public static void Check(MessageChoiceDto choice)
     {
+        if (
+            choice.UnlinkedKeepDays != null
+            && (choice.Channel != "" || choice.UnlinkedKeepDays is < 1 or > 1095)
+        )
+        {
+            throw Rejected("unlinkedKeepDays", "Choose 1 to 1095 days for all messages.");
+        }
         if (choice.Channel != "" && !MessageChannels.All.Contains(choice.Channel))
         {
             throw Rejected("channel", "Use sms, email or an empty text for all messages.");

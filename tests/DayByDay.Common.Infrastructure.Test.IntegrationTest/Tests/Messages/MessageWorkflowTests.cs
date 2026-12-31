@@ -1,5 +1,6 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Planning;
+using DayByDay.Messages.Business.Conversation.Abstractions;
 using DayByDay.Messages.Common.Persistence.Entities;
 using DayByDay.Models.Messages.Constants;
 using DayByDay.Models.Messages.Dtos.Conversation;
@@ -31,6 +32,85 @@ public sealed class MessageWorkflowTests(PlanningDatabase database)
 
     private static (string Status, string Actor, string? Reason) Of(MessageOutcomeDto step) =>
         (step.Status, step.Actor, step.Reason);
+
+    [PlanningTheory]
+    [MemberData(nameof(Ways))]
+    public async Task UnlinkedArrivalsStayQuietAndExpireAfterSorting(string name)
+    {
+        await using var way = await MessageRoute.Start(database, name);
+        var (app, ana) = (way.App, way.Owner);
+        await ana.Sorts(way.Channel, PreferenceEntry.Review);
+        await ana.Allow(settings => settings with { Notices = true }, way.Channel);
+        way.Decides("task", title: "Send the form", date: "2027-01-04");
+        await way.Hears("Clinic", "Please send us the form by January 4.");
+        Assert.Equal(MessageResults.Offered, (await way.Step(MessageStages.Sorting)).Status);
+        Assert.Empty(await ana.Bell());
+        Assert.Equal(0, (await ana.Messages()).Waiting);
+        Assert.Empty((await ana.Threads(new(LinkedOnly: true))).Items);
+        await app.Pass(TimeSpan.FromDays(6));
+        var thread = Assert.Single((await ana.Threads()).Items);
+        Assert.True(thread.NeedsReview);
+        await app.Pass(TimeSpan.FromDays(1));
+        Assert.Empty((await ana.Threads()).Items);
+        Assert.Empty(await ana.Bell());
+        if (way is EmailRoute email)
+        {
+            Assert.Single(email.Mailbox.Mails);
+        }
+    }
+
+    [PlanningTheory]
+    [MemberData(nameof(Ways))]
+    public async Task AManualLinkProtectsTheArrivalAndFiltersBeforeSearchAndPaging(string name)
+    {
+        await using var way = await MessageRoute.Start(database, name);
+        var (app, ana) = (way.App, way.Owner);
+        await ana.Sorts(way.Channel);
+        way.Decides();
+        await way.Hears("Clinic", "Please keep this receipt.");
+        var first = (await way.Last()).ThreadId!.Value;
+        way.Decides();
+        await way.Hears("Shop", "Here is your receipt.");
+        Assert.Equal(2, (await ana.Threads(new(Search: "receipt"))).Total);
+        await app.Pass(TimeSpan.FromDays(6));
+        var visit = await ana.Event("Visit", app.Clock.Now.AddDays(3));
+        await ana.Link(first, Event, visit);
+        var page = await ana.Threads(new(Search: "receipt", Limit: 1, Unread: true, LinkedOnly: true));
+        Assert.Equal((1, false, first), (page.Total, page.HasMore, Assert.Single(page.Items).Id));
+        Assert.Equal(1, (await ana.Messages()).Waiting);
+        await app.Pass(TimeSpan.FromDays(2));
+        Assert.Equal(first, Assert.Single((await ana.Threads()).Items).Id);
+        Assert.Single((await ana.Thread(first)).Messages);
+    }
+
+    [PlanningTheory]
+    [MemberData(nameof(Ways))]
+    public async Task RetentionIsPersonalAndAlsoAppliesToExistingArrivals(string name)
+    {
+        await using var way = await MessageRoute.Start(database, name);
+        var (app, ana) = (way.App, way.Owner);
+        var ben = app.User();
+        Assert.Equal(7, (await ana.Messages()).UnlinkedKeepDays);
+        await ana.Sorts(way.Channel);
+        way.Decides();
+        await way.Hears("Shop", "Thanks for coming in.");
+        await app.Pass(TimeSpan.FromDays(2));
+        Assert.Single((await ana.Threads()).Items);
+        await MessageHarness.Refused("invalid_message", 422, () => Change(0));
+        var limit = (await ana.Messages()).KeepDays;
+        await MessageHarness.Refused("invalid_message", 422, () => Change(limit + 1));
+        Assert.True(await Change(3));
+        await MessageHarness.Refused("revision_conflict", 409, () => Change(1));
+        Assert.Equal(3, (await ana.Messages()).UnlinkedKeepDays);
+        Assert.Equal(7, (await ben.Messages()).UnlinkedKeepDays);
+        await app.Pass(TimeSpan.FromDays(1));
+        Assert.Empty((await ana.Threads()).Items);
+
+        Task<bool> Change(int days) =>
+            app.As<IMessageSettingsService, bool>(ana.Id, service =>
+                service.ChangeRetention(new(days, 7), default)
+            );
+    }
 
     // ---- the user answers in their own words ----
 

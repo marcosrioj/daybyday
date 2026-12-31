@@ -52,6 +52,8 @@ export function demoMessages(
     ? sampleEmails(today, clock, own, second)
     : { conversations: [], waiting: {} };
   const conversations = [...sampled.conversations, ...written.conversations];
+  const linked = (row: Conversation) => !!row.itemId || row.links.length > 0;
+  let unlinkedKeepDays = 7;
   const { reviews } = sampled;
   const ai = demoAi(now, () =>
     [...mail.accounts(), ...sms.accounts()].map(({ account, connected, keptUtc }) => ({
@@ -99,7 +101,7 @@ export function demoMessages(
     }),
   ];
   function tell(row: Conversation, item: Message, patch: Partial<MessageNotification>) {
-    if (ai.value(row.accountId, "notices") === "off") return;
+    if (!linked(row) || ai.value(row.accountId, "notices") === "off") return;
     notifications.unshift(
       notice({ messageId: item.id, threadId: row.id, channel: row.channel, ...patch }),
     );
@@ -223,10 +225,10 @@ export function demoMessages(
     channels: ["email", "sms"],
     unread: conversations.reduce((sum, row) => sum + row.unread, 0),
     needsReview: conversations.filter((row) => row.needsReview).length + reviews.length,
-    waiting:
-      conversations.filter((row) => row.needsReview || row.unread > 0).length + reviews.length,
+    waiting: conversations.filter((row) => linked(row) && (row.needsReview || row.unread > 0))
+      .length,
     drafts: all().filter(isDraft).length,
-    ...{ keepDays: 180, keepingNotice: "2026-12-30" },
+    ...{ keepDays: 180, unlinkedKeepDays, keepingNotice: "2026-12-31" },
     email: {
       ...{ recipients: 50, subjectCharacters: 250, bodyCharacters: 16_000 },
       ...{ files: 10, fileBytes: 10_485_760 },
@@ -263,6 +265,7 @@ export function demoMessages(
     const rows = conversations.filter(
       (row) =>
         (!item.itemId || isAbout(row, item)) &&
+        (wanted("linkedOnly") !== "true" || linked(row)) &&
         same("channel", row.channel) &&
         same("accountId", row.accountId) &&
         same("kind", row.kind) &&
@@ -566,6 +569,14 @@ export function demoMessages(
       case "reviews":
         return page(reviews, url);
       case "settings":
+        if (parts[0] === "retention" && request.method === "PUT") {
+          const { days, previousDays }: Schema["MessageRetentionRequestDto"] = await request.json();
+          if (Number(previousDays) !== unlinkedKeepDays) return refuse("revision_conflict", 409);
+          if (!Number.isInteger(days) || Number(days) < 1 || Number(days) > 180)
+            return refuse("invalid_message", 422);
+          unlinkedKeepDays = Number(days);
+          return Response.json(true);
+        }
         return parts[0] === "ai" ? ai.handle(request) : activity();
       case "mailboxes":
         return mail.handle(request, parts);
@@ -584,7 +595,14 @@ export function demoMessages(
           : refuse("invalid_message", 422);
       }
       case "notifications": {
-        if (request.method === "GET") return Response.json(notifications);
+        if (request.method === "GET")
+          return Response.json(
+            notifications.filter(
+              (item) =>
+                item.kind === "record" ||
+                conversations.some((row) => row.id === item.threadId && linked(row)),
+            ),
+          );
         const { ids }: Schema["MessageNotificationsReadRequestDto"] = await request.json();
         for (const item of notifications) if (ids.includes(item.id)) item.read = true;
         return Response.json(true);

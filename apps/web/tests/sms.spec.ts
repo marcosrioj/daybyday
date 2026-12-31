@@ -359,7 +359,7 @@ test("messages are found by words, person and state, and opening one changes not
   page,
 }) => {
   const { writes } = await open(page, "/#/messages");
-  await expect(page.getByRole("button", { name: "Messages, 4 waiting for you" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Messages, 2 waiting for you" })).toBeVisible();
   const guest = card(page, "Sam Guest");
   const own = card(page, "Your phone");
   await expect(guest).toContainText("Could we do 3 pm?");
@@ -694,12 +694,13 @@ test("the delivery tells each step and never that a message was read", async ({ 
 
 test("a message that belongs to no conversation waits for its owner", async ({ page }) => {
   await open(page, "/#/messages");
+  await page.getByRole("button", { name: "Linked only" }).click();
   const reviews = region(page, "Messages to review");
   await expect(reviews.getByRole("listitem")).toContainText("From your phone");
   await expect(reviews).toContainText("Nothing was left that it could answer.");
   await reviews.getByRole("button", { name: "Mark as reviewed" }).click();
   await expect(reviews).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Messages, 3 waiting for you" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Messages, 2 waiting for you" })).toBeVisible();
 });
 
 // Texts the service number from the simulation, as the user's own phone unless somebody new writes.
@@ -752,6 +753,7 @@ test("replies need no code, and OpenAI reads them only for whoever wants that", 
   await page.goto(settings);
   await simulate(page, "Is it raining?");
   await page.goto("/#/messages");
+  await page.getByRole("button", { name: "Linked only" }).click();
   const review = region(page, "Messages to review").getByRole("listitem").first();
   await expect(review).toContainText("Is it raining?");
   await expect(review).toContainText("From your phone");
@@ -770,6 +772,7 @@ test("replies need no code, and OpenAI reads them only for whoever wants that", 
 
 test("a text of anybody shows, and its writer gets a name and an answer", async ({ page }) => {
   const { writes } = await open(page, "/#/messages");
+  await page.getByRole("button", { name: "Linked only" }).click();
   const row = card(page, "\\+1 778-555-0163");
   await expect(row).toContainText("Hi, is this still the number of the drawing studio?");
   await expect(row).toContainText("1 new");
@@ -914,6 +917,7 @@ test("OpenAI makes a task of a text only for whoever allows it", async ({ page }
   await page.goto(settings);
   await simulate(page, "Pay the plumber", "604 555 0178");
   await page.goto("/#/messages");
+  await page.getByRole("button", { name: "Linked only" }).click();
   const shown = card(page, "\\+1 604-555-0178");
   await expect(shown).toContainText("Pay the plumber");
   await expect(shown.getByRole("list")).toHaveCount(0);
@@ -944,6 +948,7 @@ test("whoever is blocked reaches nobody until the user allows it again", async (
   await expect(person).toContainText("Blocked");
   await simulate(page, "Are you there?", "778 555 0163");
   await page.goto("/#/messages");
+  await page.getByRole("button", { name: "Linked only" }).click();
   await expect(card(page, "\\+1 778-555-0163")).toHaveCount(1);
   await expect(page.getByText("Are you there?")).toHaveCount(0);
   await page.goto(settings);
@@ -951,6 +956,7 @@ test("whoever is blocked reaches nobody until the user allows it again", async (
   await expect(person).not.toContainText("Blocked");
   await simulate(page, "Hello again", "778 555 0163");
   await page.goto("/#/messages");
+  await page.getByRole("button", { name: "Linked only" }).click();
   // The earlier conversation stays closed, and the new text starts another one.
   await expect(card(page, "\\+1 778-555-0163")).toHaveCount(2);
   await expect(card(page, "\\+1 778-555-0163").first()).toContainText("Hello again");
@@ -1083,6 +1089,14 @@ for (const [width, scheme] of [
       ["compose", "/#/calendar/view/sketch/messages/text", "Text a person"],
     ]) {
       await page.goto(address);
+      if (address === "/#/messages") {
+        await expect(page.getByRole("button", { name: "Linked only" })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+        await fits(name + "-linked");
+        await page.getByRole("button", { name: "Linked only" }).click();
+      }
       await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
       await fits(name);
     }

@@ -58,12 +58,15 @@ internal sealed class GetMessageStatusQueryHandler(
             readable,
             await threads.SumAsync(row => row.Unread, ct),
             await threads.CountAsync(row => row.NeedsReview, ct) + loose,
-            await threads.CountAsync(row => row.NeedsReview || row.Unread > 0, ct) + loose,
+            await ConversationLinks
+                .Linked(db, threads)
+                .CountAsync(row => row.NeedsReview || row.Unread > 0, ct),
             await db.Messages.CountAsync(
                 row => row.State == MessageStates.Draft && readable.Contains(row.Channel),
                 ct
             ),
             (int)policy.Keep.TotalDays,
+            await MessageRetention.Days(db, ct),
             MessageNotices.Keeping,
             new(
                 EmailRules.MaxRecipients,

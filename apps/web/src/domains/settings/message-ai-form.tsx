@@ -479,7 +479,7 @@ export function MessageAiForm({
           )}
           <ChoiceField
             label="Tell me in the bell"
-            description="The bell at the top shows each new task and event, and each suggestion that waits for you."
+            description="The bell shows new tasks and events, and suggestions in conversations linked to a task or event."
             value={word(draft.notices)}
             parent={`${like}: ${choiceText(parent?.notices.value ?? "on")}`}
             options={["on", "off"]}

@@ -137,7 +137,7 @@ The server sends the rules that every tool shares once, in its instructions. The
 
 [Text messages and email](messages.md) have one set of tools. The message, the draft or the account decides the channel, never the assistant. The person gives sending email and each permission for text messages by hand.
 
-1. **Look first.** `messages_status` lists the accounts with what each can do now in `can`, and what it cannot in `blocked` with a reason, the limits, and the people of text messages. `messages_threads`, `messages_search`, `messages_thread_get` and `messages_get` read what DayByDay saved.
+1. **Look first.** `messages_status` lists the accounts with what each can do now in `can`, and what it cannot in `blocked` with a reason, the limits, and the people of text messages. `messages_threads`, `messages_search`, `messages_thread_get` and `messages_get` read what DayByDay saved. Pass `linkedOnly: true` to `messages_threads` for the [default view in Messages](messages.md#unlinked-messages). Omit it to include unlinked conversations.
 2. **Show it.** `messages_draft_create`, or `preview` in `messages_send`, `messages_reply` and `messages_forward`, returns exactly what would go out: the account, the recipients, the text, the files, the cost of a text message and an `approval`. Nothing is sent.
 3. **Send it once.** After the person agrees, send the draft, or repeat the call with that `approval`. When the text, a recipient, a file or the record changed since, the call returns `APPROVAL_REQUIRED` and sends nothing.
 4. **See what became of it.** `messages_get` shows the [state](messages.md#states). `pending` waits to be sent, `accepted` was taken by the provider, and only `delivered` says that a text message arrived.

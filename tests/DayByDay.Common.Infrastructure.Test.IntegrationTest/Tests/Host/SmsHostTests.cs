@@ -491,6 +491,27 @@ public sealed class SmsHostTests(PlanningDatabase database)
         Assert.DoesNotContain(Line, overview.GetRawText());
     }
 
+    [PlanningFact]
+    public async Task MessageRetentionBelongsToTheSignedInUserEvenWithoutAPhone()
+    {
+        await using var host = await Start(SmsModes.Disabled);
+        var ana = await host.SignIn("ana");
+        var ben = await host.SignIn("ben");
+        const string path = "/api/messages/settings/retention";
+        await host.Json(ana, "PUT", path, new { days = 0, previousDays = 7 }, 422);
+        await host.Json(ana, "PUT", path, new { days = 10, previousDays = 7 });
+        await host.Json(ana, "PUT", path, new { days = 3, previousDays = 7 }, 409);
+        Assert.Equal(
+            10,
+            (await host.Json(ana, "GET", "/api/messages")).GetProperty("unlinkedKeepDays").GetInt32()
+        );
+        Assert.Equal(
+            7,
+            (await host.Json(ben, "GET", "/api/messages")).GetProperty("unlinkedKeepDays").GetInt32()
+        );
+        Assert.Empty(Threads(await host.Json(ana, "GET", "/api/messages/threads?linkedOnly=true")));
+    }
+
     // ---- one message from the first setting to an assistant ----
 
     // The whole path over HTTP in simulation: an admin sets the number up, a person connects a phone and records a consent,

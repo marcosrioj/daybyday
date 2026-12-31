@@ -108,6 +108,7 @@ internal sealed class MessageTools
         [Description("open or closed.")] string? state = null,
         bool unread = false,
         bool needsReview = false,
+        [Description("Only conversations linked to a task or event.")] bool linkedOnly = false,
         int offset = 0,
         int limit = 20,
         string? detail = null
@@ -125,7 +126,8 @@ internal sealed class MessageTools
                 limit,
                 Channel: channel,
                 AccountId: accountId,
-                State: state
+                State: state,
+                LinkedOnly: linkedOnly
             ),
             ct
         );

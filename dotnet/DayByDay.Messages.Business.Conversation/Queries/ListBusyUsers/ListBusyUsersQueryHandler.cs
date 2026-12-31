@@ -26,7 +26,12 @@ internal sealed class ListBusyUsersQueryHandler(
         var before = now - policy.Keep;
         await using var db = await factory.CreateDbContextAsync(ct);
         var due = Due(db, now, policy.Provider != null);
-        return await (query.Old ? due.Union(Old(db, before)) : due)
+        return await (
+            query.Old
+                ? due.Union(Old(db, before))
+                    .Union(MessageRetention.Expired(db, now).IgnoreQueryFilters().Select(row => row.UserId))
+                : due
+        )
             .OrderBy(user => user)
             .Take(Batch)
             .ToArrayAsync(ct);

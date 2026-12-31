@@ -11,7 +11,7 @@ export function PrivacyStatement() {
       <div>
         <h2 id="privacy-title">Privacy statement</h2>
         <p>
-          Last updated December 30, 2026. This is the privacy policy of the DayByDay application at
+          Last updated December 31, 2026. This is the privacy policy of the DayByDay application at
           this address. It says what information DayByDay accesses, including Google user data, how
           it uses, stores, protects and shares that information, and how you delete it.
         </p>
@@ -258,13 +258,15 @@ export function PrivacyStatement() {
         <li>
           A conversation in Messages is deleted a number of days after its last change, 180 unless
           an admin sets another one. The page where you agree to saving email shows it, and so do
-          the SMS settings. You can delete the saved email of a mailbox at any time under Settings,
-          Messages. Neither changes your mailbox. The number or address of a person is deleted with
-          their last conversation, unless they agreed to your messages or you blocked them. A phone
-          that you disconnect and a person that you remove are deleted after the same time. The
-          records of who agreed or refused, and of the responsibility that you took, stay as long as
-          your account, because they show why a message was allowed. They hold no name and no
-          number, except what you write in the note yourself.
+          the SMS settings. If a conversation has no linked task or event, incoming texts and email
+          are deleted here 7 days after AI sorts them, including suggestions awaiting review. You
+          can change that period and delete the saved email of a mailbox under Settings, Messages.
+          Neither changes your mailbox. The number or address of a person is deleted with their last
+          conversation, unless they agreed to your messages or you blocked them. A phone that you
+          disconnect and a person that you remove are deleted after the same time. The records of
+          who agreed or refused, and of the responsibility that you took, stay as long as your
+          account, because they show why a message was allowed. They hold no name and no number,
+          except what you write in the note yourself.
         </li>
         <li>
           <strong>Disconnect</strong> under Settings, Integrations deletes the saved access to your

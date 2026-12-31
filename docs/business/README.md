@@ -31,13 +31,14 @@ A question has 1–500 characters, an answer up to 8,000 and at most 12 tags. A 
 
 - **An account** under **Settings → Integrations** copies tasks and events both ways. [How sync works](../integrations/README.md#two-way-sync).
 - **Your mailbox** comes with that account when you allow mail. You can write, answer and forward from DayByDay, save new email here, and get reminders by email. [Email](../integrations/email.md).
-- **Your phone** can get reminders by SMS and answer them, and you can text somebody about a task or an event, when an admin offers it. Whatever anybody texts to your service number shows as well. Connect it under **Settings → Messages → SMS**. [Text messages](../integrations/sms.md).
+- **Your phone** can get reminders by SMS and answer them, and you can text somebody about a task or an event, when an admin offers it. Turn off **Linked only** in **Messages** to see texts without a task or event. Connect it under **Settings → Messages → SMS**. [Text messages](../integrations/sms.md).
 - **An assistant** connects at your own address under **Settings → MCP access**. There you say for each one whether DayByDay is your central memory, and write rules for all of them. After a no, DayByDay asks again in 30 days, or when you choose. A yes is not asked again. [MCP](../integrations/mcp.md).
 
 ## Follow your messages
 
 **Messages** holds the conversations of your mailbox and your phone, the last changed first. Each one names the tasks and events it is about, and you find it on their pages too. You can use one channel without the other. [Messages](../integrations/messages.md) explains all of it.
 
+- **Linked only** starts on. Turn it off to see [unlinked messages](../integrations/messages.md#unlinked-messages), including suggestions. When AI sorts a message without a link, it stays silent and its saved copy expires after 7 days by default. Link the conversation before then to keep the message for the usual time.
 - Open a conversation to read it, answer, link it to a task or an event, block the person or see how far a message came.
 - Under each message stands what DayByDay did with it and why, also when that is nothing.
 - When you allow it under **Settings → Messages → AI**, OpenAI understands answers in your own words, makes a task or an event of a message or links it to one, and suggests a change that you confirm with one tap. Each of these is a choice of its own, for everything or for one account.
@@ -46,19 +47,19 @@ A question has 1–500 characters, an answer up to 8,000 and at most 12 tags. A 
 ## Check what changed
 
 - **Activity** lists what you, your assistants and your messages did. It says that a message was sent and never what it said. A change by an assistant shows its name after the source, such as **MCP - Claude**. Filter it by source, action or status, or search for an assistant's name. **Changes only** shows what was created, edited or deleted, and an edit with its old and new text. You can add a note to an entry. The page of each task, event and question has the **Activity** of that record: every change to it, by you or an assistant, in a batch or alone. It includes checklist, files, undo and moves to another list. A date of a repeating event also shows changes to the whole series.
-- The **bell** lists what your messages added and what waits for your decision. Browser alerts are optional and never show the title.
+- The **bell** lists what your messages added and decisions in linked conversations. Browser alerts are optional and never show the title.
 - **Settings → Backups** saves and restores [your own records](../operations/recovery.md#backups-in-settings).
 
 ## Settings
 
-| Tab              | Contents                                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| **Integrations** | Connected accounts, permissions, import, sync and conflicts                                             |
-| **Messages**     | Mailboxes and what is saved, your phone, the choices for OpenAI, and the results of the last seven days |
-| **MCP access**   | Your address, connected assistants and your rules for them                                              |
-| **Encryption**   | Your key, what it protects and who can read it                                                          |
-| **Backups**      | Create, download, upload and restore                                                                    |
-| **Privacy**      | The [statement](../security/privacy.md) and account removal                                             |
-| **Preferences**  | Time zone and theme                                                                                     |
+| Tab              | Contents                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| **Integrations** | Connected accounts, permissions, import, sync and conflicts                                              |
+| **Messages**     | Mailboxes, your phone, how long to keep unlinked messages, OpenAI and the results of the last seven days |
+| **MCP access**   | Your address, connected assistants and your rules for them                                               |
+| **Encryption**   | Your key, what it protects and who can read it                                                           |
+| **Backups**      | Create, download, upload and restore                                                                     |
+| **Privacy**      | The [statement](../security/privacy.md) and account removal                                              |
+| **Preferences**  | Time zone and theme                                                                                      |
 
 Admins also see [Admin](../operations/admin.md).

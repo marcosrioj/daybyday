@@ -518,9 +518,13 @@ public sealed class SmsSortingTests(PlanningDatabase database)
         var free = await Only(ana);
         await ana.Answer(free.Id, "Who is this?");
         await app.Settle();
+        // Only a linked conversation can reach the user's phone after sorting. It stays answerable if unlinked later.
+        var repair = await ana.Todo("Repair the car", null);
+        await ana.Link(free.Id, Todo, repair);
         Decides(app, "none");
         await ana.Hears(Somebody, "Sam from the garage. When do you come?");
         await app.Settle();
+        await ana.Link(free.Id, Todo, repair, linked: false);
         var letters = (await ana.Letters()).Count(letter => letter.To == Somebody);
 
         app.OpenAi.Outputs.Enqueue("""{"action":"none","entry":null,"minutes":null,"words":null}""");
@@ -548,6 +552,31 @@ public sealed class SmsSortingTests(PlanningDatabase database)
         await ana.Says("buy bread");
         Assert.Equal("commands_off", (await ana.Reviews())[0].Reason);
         Assert.Equal(asked, app.OpenAi.Prompts.Count);
+    }
+
+    [PlanningFact]
+    public async Task AnUnlinkedReplyWaitsForSortingBeforeItCanReachThePhone()
+    {
+        await using var app = await MessageHarness.Start(database);
+        var ana = await Sorter(app, Ana);
+        Decides(app, "none");
+        await ana.Hears(Somebody, "Hello?");
+        var thread = await Only(ana);
+        await ana.Answer(thread.Id, "Who is this?");
+        await app.Settle();
+        Decides(app, "none");
+        await ana.Hears(Somebody, "Sam from the garage.");
+        await app.Settle();
+        Assert.DoesNotContain(await ana.Letters(), letter => letter.To == Ana);
+        Assert.Equal(0, (await ana.Messages()).Waiting);
+        Decides(app, "task", title: "Pick up the car");
+        await ana.Hears(Somebody, "Please pick up the car tomorrow.");
+        await app.Settle();
+        Assert.Contains(
+            "pick up the car tomorrow",
+            Assert.Single(await ana.Letters(), letter => letter.To == Ana).Text
+        );
+        Assert.Single((await ana.Threads(new(LinkedOnly: true))).Items);
     }
 
     // ---- when nothing comes of it ----

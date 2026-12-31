@@ -75,10 +75,9 @@ internal interface IMessageChannel
     // Tells the user on their phone that a person wrote, when they asked for that.
     Task Announce(
         MessagesDbContext db,
-        Letter letter,
+        UserKey key,
+        MessageEntry message,
         ConversationEntry thread,
-        ParticipantEntry participant,
-        bool confirmed,
         CancellationToken ct
     );
 

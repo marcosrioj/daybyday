@@ -103,13 +103,19 @@ public sealed class BackupSettingsTests(PlanningDatabase database)
         var before = await settings.Capture();
         Same(new(null, new("", 30), []), before);
 
-        var saved = new BackupSettings(null, Rules, [ForMail, ForMailbox]);
+        var saved = new BackupSettings(
+            null,
+            Rules,
+            [Choice("") with { UnlinkedKeepDays = 12 }, ForMail, ForMailbox]
+        );
         await settings.Apply(saved, before);
         Same(saved, await settings.Capture());
+        Assert.Equal(12, (await owner.Messages()).UnlinkedKeepDays);
 
         // A failure later in the restore puts everything back.
         Assert.True(await settings.Revert(before, saved));
         Same(before, await settings.Capture());
+        Assert.Equal(7, (await owner.Messages()).UnlinkedKeepDays);
 
         // A backup without choices takes the general ones away. What it does not know of, such as a mailbox, stays.
         await settings.Apply(saved, before);

@@ -18,5 +18,6 @@ public sealed record MessageChoiceDto(
     bool? Suggestions,
     bool? Notices,
     string? TaskListId,
-    string? Zone
+    string? Zone,
+    int? UnlinkedKeepDays = null
 );

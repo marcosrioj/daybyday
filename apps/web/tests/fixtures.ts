@@ -115,7 +115,8 @@ export async function fixtures(
         drafts: 0,
         hasHistory: false,
         keepDays: 180,
-        keepingNotice: "2026-12-30",
+        unlinkedKeepDays: 7,
+        keepingNotice: "2026-12-31",
         email: {
           recipients: 50,
           subjectCharacters: 250,

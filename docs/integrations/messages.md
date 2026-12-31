@@ -39,7 +39,7 @@ DayByDay keeps its own copy of a conversation in the database. The mailbox stays
 - **Saving email is a choice for each mailbox,** under **Settings → Messages**. It starts off, and the page first says what is kept and for how long. It lets OpenAI read nothing, and reading by OpenAI is a choice of its own.
 - **Left out** are spam, Trash, email under Promotions, Social and Forums, and email that a filter keeps out of the inbox. An answer in a conversation that is here is saved wherever a filter puts it.
 - **Everything that somebody wrote is [encrypted](../security/encryption.md)** with the key of the person, with the names, addresses and subjects. Without a key no message is saved, read or sent (`messages_key_required`).
-- **A conversation is deleted `ENV_SMS_KEEP_DAYS` after its last change,** 180 days by default, for both channels. An email stays in its mailbox.
+- **The general limit is `ENV_SMS_KEEP_DAYS` after the last change to a conversation**, 180 days by default for both channels. [Unlinked messages](#unlinked-messages) can expire sooner.
 
 ### Copy earlier email
 
@@ -49,9 +49,18 @@ It only reads. Nothing changes in the mailbox, OpenAI gets none of it, and no ta
 
 When the provider no longer knows what changed since the last look, for example after weeks without a connection, the account shows `history_expired` and a copy of that time starts by itself.
 
+## Unlinked messages
+
+**Linked only** is on when you open **Messages**. It includes a conversation if any task or event is linked, whether by you or by OpenAI. Turn it off to see all saved conversations and messages awaiting review. You can still search and use the other filters. Showing a message leaves its read status and expiry date alone.
+
+- **Notices.** Only linked conversations count towards the number beside **Messages**. When OpenAI sorts an incoming email or text without a link, DayByDay sends no alert to the bell, browser or phone. A suggestion waiting for your decision does not count as a link.
+- **Time to review.** DayByDay deletes each such message and its pending suggestion at the first cleanup after **7 days**. The time starts when OpenAI finishes sorting, including a successful [reprocessing](#reprocess-messages). A newer message in the same conversation has its own deadline. The mailbox keeps the original email.
+- **Keep a message.** [Link the conversation](#tasks-and-events-of-a-conversation) before cleanup. DayByDay checks again for links before deleting anything. The general limit still applies to linked conversations, sent messages, drafts and messages whose sorting was skipped or failed. Delivery receipts used to recognize duplicates follow that same limit.
+- **Change the time.** Under **Settings → Messages → Accounts → Unlinked messages**, choose **Days to keep unlinked messages** and **Save retention**. Choose a whole number from 1 up to the [general limit](../operations/admin.md#text-messages). It applies to both channels and to messages already saved. Confirm a shorter time before it takes effect.
+
 ## Read and answer
 
-**Messages** lists the conversations of every account, the last changed first. It filters by channel, account, state, unread and what needs a review, and finds a name, a title or a word. **Drafts** waits beside it.
+**Messages** lists [linked conversations](#unlinked-messages) from every account by default, the last changed first. It filters by channel, account, state, unread and what needs a review, and finds a name, a title or a word. **Drafts** waits beside it.
 
 - **Unread belongs to DayByDay.** The read status, star, archive, spam and Trash of a mailbox are separate buttons on each email. An assistant that reads a message leaves it unread.
 - **Write.** An email starts under **Messages** or on a task or an event. With two mailboxes the person chooses the sender. A text starts on a [task or an event](sms.md#text-another-person).
@@ -123,7 +132,7 @@ The [limits of a day](openai.md#limits) hold for all accounts of a person togeth
 
 Each message lists its steps: **Arrival**, **What it answers**, **Tasks and events** and **Your decision**. A step has a result, a reason, a time, who did it (a rule, OpenAI, you or an assistant) and the record it changed. This says nothing about the [delivery](#states), which stands on its own.
 
-A message always shows, also when OpenAI is off, over its limit or without an answer. A failed or lost request to OpenAI is never retried automatically. **Settings → Messages → Recent activity** counts the results of the last seven days and lists what went wrong, with a link to the message and to the choice that would change it.
+Turn off **Linked only** to see messages even when OpenAI is off, over its limit or without an answer. A failed or lost request to OpenAI is never retried automatically. **Settings → Messages → Recent activity** counts the results of the last seven days and lists what went wrong, with a link to the message and to the choice that would change it.
 
 ### Reprocess messages
 

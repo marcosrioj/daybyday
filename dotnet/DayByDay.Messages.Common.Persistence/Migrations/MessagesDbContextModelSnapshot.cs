@@ -16,7 +16,7 @@ partial class MessagesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230195540_MessagesModule";
+    public override string LastMigrationId => "20261231162121_UnlinkedRetention";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1396,6 +1396,10 @@ partial class MessagesDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("receipt_id");
 
+                b.Property<DateTimeOffset?>("ReprocessedSortUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("reprocessed_sort_utc");
+
                 b.Property<int>("Segments")
                     .HasColumnType("integer")
                     .HasColumnName("segments");
@@ -1872,6 +1876,10 @@ partial class MessagesDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(512)")
                     .HasColumnName("task_list_id");
 
+                b.Property<int?>("UnlinkedKeepDays")
+                    .HasColumnType("integer")
+                    .HasColumnName("unlinked_keep_days");
+
                 b.Property<DateTimeOffset>("UpdatedUtc")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("updated_utc");
@@ -1906,6 +1914,8 @@ partial class MessagesDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("preferences_creation", "creation IN ('off', 'review', 'automatic')");
 
                         t.HasCheckConstraint("preferences_scope", "channel IN ('', 'sms', 'email') AND (channel <> '' OR account_id IS NULL)");
+
+                        t.HasCheckConstraint("preferences_unlinked_keep_days", "unlinked_keep_days IS NULL OR (channel = '' AND unlinked_keep_days BETWEEN 1 AND 1095)");
                     });
             });
 

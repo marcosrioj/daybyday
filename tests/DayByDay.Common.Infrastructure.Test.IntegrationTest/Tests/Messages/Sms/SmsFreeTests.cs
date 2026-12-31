@@ -69,9 +69,9 @@ public sealed class SmsFreeTests(PlanningDatabase database)
             ("", "+1 514-555-0129", false, false, false),
             (person.Name, person.Label, person.Consented, person.Responsible, person.Blocked)
         );
-        // The page counts it, and the user's own phone gets nothing, because a stranger must not make it ring.
+        // It stays unread in the full list without raising the navigation badge or ringing the user's phone.
         var status = await ana.Messages();
-        Assert.Equal((1, 0, 1), (status.Unread, status.NeedsReview, status.Waiting));
+        Assert.Equal((1, 0, 0), (status.Unread, status.NeedsReview, status.Waiting));
         Assert.Empty(await ana.Letters());
         Assert.Empty(app.OpenAi.Prompts);
 

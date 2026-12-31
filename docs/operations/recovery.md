@@ -9,7 +9,7 @@ Keep the files private. A downloaded backup is not encrypted. In an export, the 
 
 ## Backups in Settings
 
-Open **Settings → Backups** and choose **Create backup**, then **Download**. The file holds questions, tasks, events, lists, checklists, attachments, their history, the activity log, the [choices for messages](../integrations/messages.md#choose-for-everything-a-channel-or-an-account) and the rules for assistants. It holds no password, token, connected account, assistant connection with its answer about the central memory, or variable. It also holds no message, conversation, person, phone, consent or permission for OpenAI. It carries no user ID and no key, so another person can restore it into their own account, on any installation. DayByDay encrypts the copy that it keeps, not the file that you download.
+Open **Settings → Backups** and choose **Create backup**, then **Download**. The file holds questions, tasks, events, lists, checklists, attachments, their history, the activity log, the [choices for messages](../integrations/messages.md#choose-for-everything-a-channel-or-an-account) including the [time for unlinked messages](../integrations/messages.md#unlinked-messages), and the rules for assistants. It holds no password, token, connected account, assistant connection with its answer about the central memory, or variable. It also holds no message, conversation, person, phone, consent or permission for OpenAI. It carries no user ID and no key, so another person can restore it into their own account, on any installation. DayByDay encrypts the copy that it keeps, not the file that you download.
 
 To restore:
 
@@ -20,7 +20,7 @@ To restore:
 
 - The records are replaced in one transaction. If it fails, nothing changes. The settings are written separately, so check **Settings → Messages** and **Settings → MCP access** after an error.
 - A backup from before the rules for assistants leaves the current rules as they are. One from before Messages has the choices for sorting email, and they come back as the choices of today.
-- A choice that comes back does nothing until you allow OpenAI for that account again, unless what you allowed there already covers it.
+- A restored retention period applies to messages already saved. A restored AI choice does nothing until you allow OpenAI for that account again, unless what you allowed there already covers it.
 - `backup_busy` means that your own requests, sync run or another restore are still finishing. Try again.
 - After a restore, sync reads the provider again before it sends anything, and connections stay as they were. Reminders by text and email are planned again from the restored records.
 - A file holds up to 32 MiB. Use the database export for more.

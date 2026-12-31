@@ -141,6 +141,7 @@ public sealed partial class McpTransportTests
                     1,
                     0,
                     180,
+                    7,
                     "v1",
                     new(50, 250, 16000, 10, 10485760),
                     null,

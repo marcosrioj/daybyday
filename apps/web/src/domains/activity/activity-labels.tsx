@@ -70,6 +70,7 @@ export const actions = new Map([
   ["messages_snooze", "Snooze reminder"],
   ["messages_reminder_update", "Change message reminder"],
   ["messages_ai_update", "Change AI choices"],
+  ["messages_retention_update", "Change message retention"],
   ["messages_settings_update", "Change message settings"],
   ["messages_import_cancel", "Cancel email import"],
   ["messages_import_done", "Finish email import"],

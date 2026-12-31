@@ -76,6 +76,9 @@ public sealed class MessageEntry
     // When it was written here or arrived. For an email from the mailbox it is the time that the mailbox says.
     public DateTimeOffset CreatedUtc { get; set; }
     public DateTimeOffset UpdatedUtc { get; set; }
+
+    // A successful replay can sort a previously skipped arrival. Its original outcomes stay unchanged.
+    public DateTimeOffset? ReprocessedSortUtc { get; set; }
     public DateTimeOffset? AcceptedUtc { get; set; }
     public DateTimeOffset? DeliveredUtc { get; set; }
 }

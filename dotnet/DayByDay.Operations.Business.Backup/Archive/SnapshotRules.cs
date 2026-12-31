@@ -323,6 +323,10 @@ internal static class SnapshotRules
             Require(choice.Provider == null == (choice.Address == null));
             Require(Line(choice.Provider, 16) && Line(choice.Address, 320));
             Require(choice.Creation is null or "off" or "review" or "automatic");
+            Require(
+                choice.UnlinkedKeepDays == null
+                    || choice is { Channel: "", UnlinkedKeepDays: >= 1 and <= 1095 }
+            );
             Require(Line(choice.TaskListId, 512) && Line(choice.Zone, 100));
         }
         Require(

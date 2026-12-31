@@ -399,16 +399,23 @@ internal sealed class SmsChannel(
 
     public async Task Announce(
         MessagesDbContext db,
-        Letter letter,
+        UserKey key,
+        MessageEntry message,
         ConversationEntry thread,
-        ParticipantEntry participant,
-        bool confirmed,
         CancellationToken ct
     )
     {
-        if (await store.Current(db, ct) is { } route)
+        if (
+            await store.Current(db, ct) is { } route
+            && route.Assignment.Id == thread.AssignmentId
+            && await db.Participants.SingleOrDefaultAsync(
+                row => row.Id == message.ParticipantId && row.RemovedUtc == null && row.BlockedUtc == null,
+                ct
+            )
+                is { } participant
+        )
         {
-            await notices.Add(db, letter, route, thread, participant, confirmed, ct);
+            await notices.Add(db, key, message, route, thread, participant, ct);
         }
     }
 

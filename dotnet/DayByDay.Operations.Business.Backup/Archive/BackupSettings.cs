@@ -41,5 +41,6 @@ public sealed record BackupMessageChoice(
     bool? Suggestions,
     bool? Notices,
     string? TaskListId,
-    string? Zone
+    string? Zone,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? UnlinkedKeepDays = null
 );

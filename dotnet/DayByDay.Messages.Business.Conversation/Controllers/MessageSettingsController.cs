@@ -11,6 +11,13 @@ namespace DayByDay.Messages.Business.Conversation.Controllers;
 [Route("api/messages/settings")]
 public sealed class MessageSettingsController(IMessageSettingsService service) : ControllerBase
 {
+    [HttpPut("retention")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status409Conflict, "application/json")]
+    [ProducesResponseType<ApiErrorResult>(StatusCodes.Status422UnprocessableEntity, "application/json")]
+    public Task<bool> ChangeRetention([FromBody] MessageRetentionRequestDto request, CancellationToken ct) =>
+        service.ChangeRetention(request, ct);
+
     [HttpGet("ai")]
     [ProducesResponseType<MessageAiDto>(StatusCodes.Status200OK)]
     public Task<MessageAiDto> Ai(CancellationToken ct) => service.Ai(ct);
