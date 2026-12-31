@@ -21,4 +21,4 @@ DayByDay is a self-hosted planner for tasks, events, questions and the assistant
 
 ## Develop
 
-Read [AGENTS.md](AGENTS.md) first, then the [documentation index](docs/README.md). Builds, tests and security checks run locally with synthetic data.
+Start with [AGENTS.md](AGENTS.md). Use the [documentation index](docs/README.md) to find a specific topic. Builds, tests and security checks run locally with synthetic data.

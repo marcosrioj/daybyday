@@ -4,22 +4,24 @@ Run builds, tests and scans on your own machine, from the repository root, with 
 
 ## Choose the checks
 
-| Change                      | Run                                                                                                                                                                                                                                       |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Documentation               | `python3 -B tests/docs.py`, `./format --check` and `git diff --check`                                                                                                                                                                     |
-| .NET code                   | The full .NET suite and `./ef migrations-check` for each module                                                                                                                                                                           |
-| Database, sign-in, MCP      | The .NET suite and the [native drill](#drills)                                                                                                                                                                                            |
-| Web app                     | Lint, types, Vitest, build and Playwright in Chromium, Firefox and WebKit                                                                                                                                                                 |
-| Installer, Compose, backups | `test_ops.py`, `test_setup.py` and the [Compose drills](#drills)                                                                                                                                                                          |
-| Messages                    | The .NET suite, Playwright and the drills. The shared scenarios run over every channel with the simulator, a synthetic Gmail and two made-up mail services. They use signed synthetic requests, and none reaches Twilio, Google or OpenAI |
-| Object store or its client  | The [object store contract](#object-store) against a real service                                                                                                                                                                         |
-| Providers                   | The .NET suite. It uses synthetic answers. A check with a real account is separate and needs a disposable account                                                                                                                         |
+| Change                                   | Run                                                                                                                                                                                                                                       |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Documentation                            | `python3 -B tests/docs.py`, `./format --check` and `git diff --check`                                                                                                                                                                     |
+| .NET code                                | The full .NET suite and `./ef migrations-check` for each module                                                                                                                                                                           |
+| Database, sign-in, MCP                   | The .NET suite and the [native drill](#drills)                                                                                                                                                                                            |
+| Web app                                  | Lint, types, Vitest, build and Playwright in Chromium, Firefox and WebKit                                                                                                                                                                 |
+| Docker, installer, backups or data files | `test_ops.py`, `test_setup.py` and the [native and Compose drills](#drills)                                                                                                                                                               |
+| Messages                                 | The .NET suite, Playwright and the drills. The shared scenarios run over every channel with the simulator, a synthetic Gmail and two made-up mail services. They use signed synthetic requests, and none reaches Twilio, Google or OpenAI |
+| Object store or its client               | The [object store contract](#object-store) against a real service                                                                                                                                                                         |
+| Providers                                | The .NET suite. It uses synthetic answers. A check with a real account is separate and needs a disposable account                                                                                                                         |
 
 The .NET suite starts a disposable PostgreSQL and connects with the [permissions](../../devops/local/docker/permissions.sql) of the installed app, so a write that an installation would refuse fails there too.
 
 Record what ran and what did not in the [verification record](../verification.md).
 
 ## Documentation and contracts
+
+Run the first two commands for every change. Include the .NET drift checks for affected API or MCP contracts and the web test for affected API or UI contracts.
 
 ```sh
 python3 -B tests/docs.py

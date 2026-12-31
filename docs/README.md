@@ -1,6 +1,6 @@
 # Documentation
 
-Start with [setup](setup.md) to run DayByDay and with [AGENTS.md](../AGENTS.md) to change it. Each subject has one guide.
+Start with [setup](setup.md) to run DayByDay. For repository work, [choose the scope](../AGENTS.md#choose-the-scope-first) and use this index to find individual topics.
 
 | Use DayByDay                                       | Contents                                                                                                                  |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -24,15 +24,15 @@ Start with [setup](setup.md) to run DayByDay and with [AGENTS.md](../AGENTS.md) 
 | [Security](security/README.md)                         | Accounts, roles, boundaries, threats and response                                       |
 | [Encryption](security/encryption.md)                   | The key of each person, and what it protects                                            |
 
-| Change DayByDay                                     | Contents                                                  |
-| --------------------------------------------------- | --------------------------------------------------------- |
-| [Execution guide](execution-guide.md)               | Which guide to read, how to work and local commands       |
-| [Architecture](architecture/README.md)              | Decisions, data ownership and the path to several servers |
-| [Backend](backend/README.md)                        | HTTP routes, response rules and background work           |
-| [Backend conventions](backend/patterns.md)          | Where logic lives, projects and how to add an operation   |
-| [Migrations](backend/tools/migration-tool.md)       | Schemas, the EF tool and grants                           |
-| [Object storage](backend/object-storage.md)         | Attachments, backups and waiting files in S3              |
-| [Web app](frontend/README.md)                       | Structure, interface rules, routes and contract updates   |
-| [Local verification](quality/local-verification.md) | Tests, drills, formatting and scans                       |
-| [Verification record](verification.md)              | What was checked, and what was not                        |
-| [Remaining work](future/README.md)                  | Open checks and known limits                              |
+| Change DayByDay                                                       | Contents                                                  |
+| --------------------------------------------------------------------- | --------------------------------------------------------- |
+| [Execution guide](execution-guide.md#choose-the-guides)               | Guides by task, documentation rules and local commands    |
+| [Architecture](architecture/README.md)                                | Decisions, data ownership and the path to several servers |
+| [Backend](backend/README.md)                                          | HTTP routes, response rules and background work           |
+| [Backend conventions](backend/patterns.md)                            | Projects, dependencies, handlers and contracts            |
+| [Migrations](backend/tools/migration-tool.md)                         | Schemas, the EF tool and grants                           |
+| [Object storage](backend/object-storage.md)                           | Attachments, backups and waiting files in S3              |
+| [Web app](frontend/README.md)                                         | Structure, interface rules, routes and contract updates   |
+| [Local verification](quality/local-verification.md#choose-the-checks) | Required checks by area, contracts, drills and scans      |
+| [Verification record](verification.md)                                | What was checked, and what was not                        |
+| [Remaining work](future/README.md)                                    | Open checks and known limits                              |

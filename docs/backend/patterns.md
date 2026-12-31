@@ -16,7 +16,7 @@ The [solution](../../DayByDay.slnx) groups projects by module. A project's direc
 | `Common`                      | Errors, telemetry, the shared context base, the [object store](object-storage.md) and the integration tests.                                                                                                                                                                                                                                                                                                     |
 | `Tools`                       | The [migration tool](tools/migration-tool.md) and a [read-only calendar check](../../dotnet/DayByDay.Tools.Integrations) for developers.                                                                                                                                                                                                                                                                         |
 
-The [architecture tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/ArchitectureTests.cs) enforce this layout.
+The [architecture tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/ArchitectureTests.cs) enforce this layout. Keep package versions in [Directory.Packages.props](../../Directory.Packages.props) and update lock files when dependencies change.
 
 ## Where logic lives
 
@@ -31,6 +31,8 @@ Every behaviour is one command or one query, and its handler holds the whole flo
 | `BusinessRules`                         | Functions that check or decide only from the values they receive                                                                         | The database, the clock or a call to another service              |
 | `Persistence` and provider adapters     | Lookups, mappings and steps that several handlers share                                                                                  | A whole behaviour, or a write that only one command makes         |
 
+HTTP handlers and notifications dispatch one service request per action. Limit helpers to pure rules or data access shared by several handlers.
+
 **Every command and query has an HTTP route**, also when the web app does not use it. Only three kinds have none: a step of another command, such as what one channel does with a reply, the work around a request, such as its activity, its idempotency key and the question about the [central memory](../integrations/mcp.md#central-memory), and opening the mailbox to search or organize it, which a browser session cannot do.
 
 The [handler tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationTest/HandlerArchitectureTests.cs) enforce this. They fail when a service decides something or sends two requests, a controller or tool makes two calls, a request has no route, code outside a command saves, or a rule reads something by itself. The two lists of exceptions there give a reason for each entry. When a test fails, move the code. Add to a list only when its reason already holds.
@@ -38,7 +40,7 @@ The [handler tests](../../tests/DayByDay.Common.Infrastructure.Test.IntegrationT
 ## Add an operation
 
 1. Put it in the feature that owns the data. A new feature is a new project, registered by its `Add…Business()` method.
-2. Define distinct contracts for create, update and read. Use UTC instants with a `Utc` suffix and `DateOnly` for plain dates.
+2. Keep contracts in the owning feature's module. Define separate contracts for create, update and read. Use bounded read projections, UTC instants with a `Utc` suffix and `DateOnly` for plain dates.
 3. Put the request and its handler in `Commands/<Action>` or `Queries/<Action>`, with the flow [in the handler](#where-logic-lives). Supporting code goes to `Persistence`, `Projections` or `BusinessRules`, outside those two folders.
 4. Add one service method that starts an activity and sends the request, and one route that calls it. Keep content and personal data out of traces. The host accepts 64 KiB in a request, so a route that takes a long text, a batch of them or a file names its own `RequestSizeLimit`.
 5. Throw `ApiErrorException` with a stable code for an error the caller can fix, and map the code to text in the [web client](../../apps/web/src/platform/api.ts). For a value that breaks a rule use `ApiErrorException.Rejected`, which names the field and says what the rule allows, without repeating what the caller sent. Assistants [receive both](../integrations/mcp.md#limits-and-errors).
