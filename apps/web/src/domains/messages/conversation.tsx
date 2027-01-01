@@ -31,6 +31,7 @@ import { SmsReply } from "../sms/sms-reply";
 import { useAccountName } from "./accounts";
 import { EmailComposer } from "./email-composer";
 import { MessageDelivery } from "./message-delivery";
+import { MessageReplay } from "./message-replay";
 import { MessageItem } from "./message-item";
 import { LinkItems } from "./message-linking";
 import { SettingsLink } from "./message-outcomes";
@@ -270,6 +271,15 @@ function Thread({
           busy={busy}
           close={close}
           block={() => confirm("block", () => api.blockMessagePerson(asked.id, true))}
+        />
+      )}
+      {step === "reprocess" && chosen?.direction === "in" && account && (
+        <MessageReplay
+          key={chosen.id}
+          accounts={[account]}
+          initialId={chosen.id}
+          messages={messages.filter((message) => message.direction === "in")}
+          close={close}
         />
       )}
       {step === "delivery" && chosen?.direction === "out" && (

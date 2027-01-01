@@ -121,7 +121,11 @@ internal sealed class CreateEventCommandHandler(
         }
         if (log != null)
         {
-            await log.Record("event_create", EventStore.LogTarget(row), SourceRows.Log(named));
+            await log.Record(
+                "event_create",
+                EventStore.LogTarget(row),
+                [.. SourceRows.Log(named), .. ops.Activity]
+            );
         }
         return row.Id.ToString("N");
     }

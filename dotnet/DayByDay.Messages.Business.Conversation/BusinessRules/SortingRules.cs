@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using DayByDay.Assistant.Business.OpenAi.Abstractions;
 using DayByDay.Common.Infrastructure.ApiErrorHandling.Exception;
 using DayByDay.Messages.Business.Conversation.Items;
+using DayByDay.Messages.Business.Conversation.Recording;
 using DayByDay.Planning.Business.TaskItem.BusinessRules;
 
 namespace DayByDay.Messages.Business.Conversation.BusinessRules;
@@ -114,7 +115,10 @@ internal static partial class SortingRules
         string? MeetingLink,
         string Provider,
         string ExternalId
-    );
+    )
+    {
+        public MessageProcessing? Processing { get; init; }
+    }
 
     // What a text would change. A field that stays as it is, is null. A date alone moves a task or an event for a whole day,
     // and Note is added to the description. The user sees it before anything happens.
@@ -126,6 +130,8 @@ internal static partial class SortingRules
         string? Note
     )
     {
+        public MessageProcessing? Processing { get; init; }
+
         // Whether the item already is as the text wants it, because the user changed it. Nobody can tell that for a note.
         public bool IsMet(PlannerItem item) =>
             Note == null

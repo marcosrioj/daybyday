@@ -7,10 +7,13 @@ using DayByDay.Messages.Business.Conversation.Email.BusinessRules;
 using DayByDay.Messages.Business.Conversation.Inbound;
 using DayByDay.Messages.Business.Conversation.Items;
 using DayByDay.Messages.Business.Conversation.Persistence;
+using DayByDay.Messages.Business.Conversation.Recording;
 using DayByDay.Messages.Common.Persistence.DbContext;
 using DayByDay.Messages.Common.Persistence.Encryption;
 using DayByDay.Messages.Common.Persistence.Entities;
+using DayByDay.Models.Assistant.Dtos.OpenAi;
 using DayByDay.Models.Messages.Constants;
+using DayByDay.Planning.Business.TaskItem.Persistence;
 using DayByDay.Security.Common.Domain;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +32,7 @@ namespace DayByDay.Messages.Business.Conversation.Commands.SortMessage;
 // review then.
 internal sealed class SortMessageCommandHandler(
     MessageStore store,
+    OperationContext operations,
     PlannerItems items,
     MessageChannelSet channels,
     Outcomes outcomes,
@@ -47,7 +51,8 @@ internal sealed class SortMessageCommandHandler(
         UserKey Key,
         IMessageChannel Channel,
         SortJob Job,
-        ReplayRun? Replay
+        ReplayRun? Replay,
+        OpenAiModelDto? ReplyModel
     );
 
     private sealed record Reading(
@@ -55,7 +60,9 @@ internal sealed class SortMessageCommandHandler(
         DateTimeOffset Now,
         List<PlannerItem> Own,
         List<PlannerItem> Near,
-        IReadOnlyList<PlannerItem> Entries
+        IReadOnlyList<PlannerItem> Entries,
+        OpenAiModelDto Model,
+        string Prompt
     );
 
     // Each message is sorted once.
@@ -122,7 +129,7 @@ internal sealed class SortMessageCommandHandler(
             }
             return false;
         }
-        var text = new Text(wait.Message, wait.Thread, key, channel, job, replay);
+        var text = new Text(wait.Message, wait.Thread, key, channel, job, replay, command.ReplyModel);
         replay?.Configure(job.Allows);
         if (wait.Lost)
         {
@@ -290,12 +297,10 @@ internal sealed class SortMessageCommandHandler(
         {
             return (new(MessageResults.Failed, "interrupted"), null);
         }
-        text.Replay?.Sorting.Ask(
-            message.Channel == MessageChannels.Sms ? status.Sms : status.Email,
-            prompt.SchemaName
-        );
+        var model = message.Channel == MessageChannels.Sms ? status.Sms : status.Email;
+        text.Replay?.Sorting.Ask(model, prompt.SchemaName);
         var answer = await openai.Respond(prompt, ct);
-        return (null, new(answer, now, own, near, entries));
+        return (null, new(answer, now, own, near, entries, model, prompt.SchemaName));
     }
 
     private async Task<Outcome> Decide(
@@ -306,7 +311,7 @@ internal sealed class SortMessageCommandHandler(
         CancellationToken ct
     )
     {
-        var (answer, now, own, near, entries) = reading;
+        var (answer, now, own, near, entries, _, _) = reading;
         var job = text.Job;
         // The choices can change while OpenAI thinks. What it says counts for what the user wants now.
         var (present, _) = await text.Channel.Sort(db, message, text.Key, ct);
@@ -350,9 +355,42 @@ internal sealed class SortMessageCommandHandler(
                 );
             }
         }
-        return decision.Kind switch
+        async Task<MessageProcessing> Processing(string status)
         {
-            SortingRules.Task or SortingRules.Event => await Create(text, allows, decision, own, near, ct),
+            var operation =
+                decision.Kind == SortingRules.Change
+                    ? MessageOperations.Suggestions
+                    : MessageOperations.Creation;
+            var choice = allows.Choices[operation];
+            var sort = new MessageProcessing.Sort(
+                status,
+                decision.Kind,
+                $"{operation} {choice.Value} ({choice.Origin})",
+                reading.Model,
+                reading.Prompt,
+                reading.Now
+            );
+            return await MessageProcessing.Capture(
+                db,
+                message,
+                text.Replay,
+                text.ReplyModel,
+                clock.GetUtcNow(),
+                ct,
+                sort
+            );
+        }
+        var outcome = decision.Kind switch
+        {
+            SortingRules.Task or SortingRules.Event => await Create(
+                text,
+                allows,
+                decision,
+                own,
+                near,
+                Processing,
+                ct
+            ),
             SortingRules.Link or SortingRules.Change => Match(
                 text,
                 allows,
@@ -361,8 +399,16 @@ internal sealed class SortMessageCommandHandler(
                 own,
                 job.Zone
             ),
-            _ => new(MessageResults.Ignored),
+            _ => new Outcome(MessageResults.Ignored),
         };
+        if (outcome.Change != null)
+        {
+            return outcome with
+            {
+                Change = outcome.Change with { Processing = await Processing(outcome.Status) },
+            };
+        }
+        return outcome;
     }
 
     private async Task<Outcome> Create(
@@ -371,6 +417,7 @@ internal sealed class SortMessageCommandHandler(
         SortingRules.Decision decision,
         List<PlannerItem> own,
         List<PlannerItem> near,
+        Func<string, Task<MessageProcessing>> processing,
         CancellationToken ct
     )
     {
@@ -406,8 +453,18 @@ internal sealed class SortMessageCommandHandler(
         );
         if (allows.Creation == PreferenceEntry.Review)
         {
-            return new(MessageResults.Offered, null, MessageEntry.Offered, Offer: offer);
+            return new(
+                MessageResults.Offered,
+                null,
+                MessageEntry.Offered,
+                Offer: offer with
+                {
+                    Processing = await processing(MessageResults.Offered),
+                }
+            );
         }
+        var trail = await processing(MessageResults.Created);
+        using var details = operations.Describe(trail.Fields(clock.GetUtcNow()));
         var (item, existing) = await items.Add(offer, ct);
         return existing
             ? Found(text, allows, item, own, "repeated")

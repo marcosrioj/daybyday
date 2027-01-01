@@ -1,4 +1,5 @@
 using DayByDay.Common.Infrastructure.ApiErrorHandling;
+using DayByDay.Common.Infrastructure.Telemetry;
 using Microsoft.AspNetCore.Http;
 
 namespace DayByDay.Planning.Business.TaskItem.Persistence;
@@ -11,6 +12,21 @@ public sealed class OperationContext(IHttpContextAccessor http)
 
     // Whether the last create answered a record that was already there. A batch reads it after each item.
     public bool Existing { get; private set; }
+
+    // Extra fields belong only to the immediate caller's write. A batch or worker can make unrelated writes next.
+    internal FieldChange[] Activity { get; private set; } = [];
+
+    public IDisposable Describe(FieldChange[] fields)
+    {
+        var previous = Activity;
+        Activity = fields;
+        return new Description(this, previous);
+    }
+
+    private sealed class Description(OperationContext owner, FieldChange[] previous) : IDisposable
+    {
+        public void Dispose() => owner.Activity = previous;
+    }
 
     public Guid Next() => Current ?? New();
 

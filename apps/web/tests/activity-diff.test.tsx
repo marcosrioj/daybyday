@@ -62,6 +62,30 @@ it("renders untrusted text literally, shows only changes and distinguishes delet
   expect(screen.getByText("Value changed [redacted]")).toBeTruthy();
 });
 
+it("keeps the four message decisions separate from the planner edits in the same activity", () => {
+  const steps = ["Arrival", "Reply", "Sorting", "Review"];
+  const { container } = render(
+    <ActivityDiff
+      changes={[
+        { field: "Title", before: "Old task", after: "Updated task" },
+        ...steps.map((step) => ({
+          field: "Message · " + step,
+          before: null,
+          after:
+            step === "Sorting"
+              ? "OpenAI · created\nModel · sample-model\nPrompt · synthetic_v1"
+              : "Rule · skipped",
+        })),
+      ]}
+    />,
+  );
+  const processing = screen.getByRole("region", { name: "Message processing" });
+  expect(Array.from(processing.querySelectorAll("strong"), (el) => el.textContent)).toEqual(steps);
+  expect(processing.textContent).toContain("Model · sample-model");
+  expect(container.querySelectorAll("ins, del")).toHaveLength(2);
+  expect(screen.getByText("Updated task").closest("ins")).toBeTruthy();
+});
+
 it("bounds the diff and the initial render for long text", () => {
   const body = "x\n".repeat(8000);
   expect(changeLines(body + "old", body + "new")).toEqual([

@@ -134,9 +134,24 @@ Each message lists its steps: **Arrival**, **What it answers**, **Tasks and even
 
 Turn off **Linked only** to see messages even when OpenAI is off, over its limit or without an answer. A failed or lost request to OpenAI is never retried automatically. **Settings → Messages → Recent activity** counts the results of the last seven days and lists what went wrong, with a link to the message and to the choice that would change it.
 
+### Message processing in Activity
+
+Open a task or event, find its **Activity** and select **View changes**. The same entry is available in **Activity** on the main menu. When an incoming message creates or updates a record, including completing a task, **Message processing** appears alongside the changed fields.
+
+- **Arrival** shows the channel, the saved message ID and whether this was the original arrival or a new run.
+- **Reply** shows how DayByDay handled the answer. A reply that completes a task ends the work before sorting.
+- **Sorting** shows what OpenAI proposed or created and the setting that allowed it. The entry includes the recorded times in UTC and, for an AI call, the available model, reasoning setting and prompt version.
+- **Review** shows whether you approved the change or the rules allowed it without approval. If you decide later, the entry uses the steps saved with the suggestion. An older suggestion can show only the information already recorded.
+
+The steps stay with the encrypted activity entry even after the message expires. They do not copy the message body, prompt or model response. Earlier activity entries stay as they were. When no task or event changes, look at the message or the reprocessing results.
+
 ### Reprocess messages
 
-Use [`messages_reprocess`](mcp.md#reprocess-messages) or `POST /api/messages/reprocess` to run the [arrival steps](#how-a-message-travels) again with today's choices. **This can spend OpenAI credit, change the planner and queue a reply.** Only request it when you want those effects. To see what happened before, open the saved message.
+In **Messages**, choose **Reprocess messages** and an account. **Latest received** starts with 10 messages across the account, even when the list is filtered. Choose 1 to 20, or enter saved message IDs or mailbox message IDs, one per line. In a conversation, choose **Reprocess** on a received message and tick any other received messages shown there that you want to include. A message under **Messages to review** opens with its saved ID.
+
+Choose **Reprocess now** to confirm. **Review next page** prepares another selection and waits for a new confirmation. Expand each result to see this run, **Settings used** and **Saved message and previous results**. Keep the dialog open for the report. After an interrupted request, check **Activity** before starting again.
+
+The web app uses the same operation as [`messages_reprocess`](mcp.md#reprocess-messages). Both use the handler behind `POST /api/messages/reprocess` to run the [arrival steps](#how-a-message-travels) again with today's choices. **This can spend OpenAI credit, change the planner and queue a reply.** Only request it when you want those effects. To see what happened before, open the saved message.
 
 Give one `accountId` and its `channel` (`email` or `sms`). Choose one way to select messages.
 

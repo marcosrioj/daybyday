@@ -1,10 +1,12 @@
 using DayByDay.Messages.Business.Conversation.BusinessRules;
 using DayByDay.Messages.Business.Conversation.Inbound;
 using DayByDay.Messages.Business.Conversation.Persistence;
+using DayByDay.Messages.Business.Conversation.Recording;
 using DayByDay.Messages.Common.Persistence.Encryption;
 using DayByDay.Messages.Common.Persistence.Entities;
 using DayByDay.Models.Messages.Constants;
 using DayByDay.Planning.Business.TaskItem.Abstractions;
+using DayByDay.Planning.Business.TaskItem.Persistence;
 using MediatR;
 
 namespace DayByDay.Messages.Business.Conversation.Commands.CompleteByReply;
@@ -13,8 +15,10 @@ namespace DayByDay.Messages.Business.Conversation.Commands.CompleteByReply;
 // task, one with open steps or one that belongs to another calendar is left for the owner to complete in DayByDay.
 internal sealed class CompleteByReplyCommandHandler(
     MessageStore store,
+    OperationContext operations,
     Letters letters,
     MessageChannelSet channels,
+    TimeProvider clock,
     ITasksService tasks
 ) : IRequestHandler<CompleteByReplyCommand, bool>
 {
@@ -48,6 +52,17 @@ internal sealed class CompleteByReplyCommandHandler(
             // It can be complete already, after an interruption or in DayByDay. Then there is nothing left to do.
             if (!item.Completed)
             {
+                var now = clock.GetUtcNow();
+                var processing = await MessageProcessing.Capture(
+                    db,
+                    letter.Message,
+                    letter.Replay,
+                    command.ReplyModel,
+                    now,
+                    ct,
+                    completion: true
+                );
+                using var details = operations.Describe(processing.Fields(now));
                 await tasks.SetCompletion(item.Id, new(item.Version, item.ListId!, item.Date, true), ct);
                 if (letter.Replay != null)
                 {

@@ -74,3 +74,54 @@ test("task activity names Mail, unknown and unrecognized sources without losing 
   const panel = page.getByRole("region", { name: "Activity", exact: true });
   await checkSources(panel, ["Mail", "Unknown", "Other import", "MCP", "MCP - " + "m".repeat(80)]);
 });
+
+test("a task shows its message processing and field changes in one activity entry", async ({
+  page,
+  context,
+}) => {
+  await fixtures(context);
+  const steps = ["Arrival", "Reply", "Sorting", "Review"];
+  await page.route("**/api/activity?*", async (route) => {
+    const detail = new URL(route.request().url()).searchParams.has("interactionId");
+    await route.fulfill({
+      json: pageOf([
+        {
+          id: "00000000-0000-4000-8000-000000000099",
+          source: "mail",
+          action: "task_create",
+          status: "succeeded",
+          target: "list=demo task=supplies",
+          startedUtc: "2026-12-17T15:00:00Z",
+          hasChanges: true,
+          changes: detail
+            ? [
+                { field: "Title", before: null, after: "Arrange delivery" },
+                ...steps.map((stage) => ({
+                  field: "Message · " + stage,
+                  before: null,
+                  after:
+                    stage === "Sorting"
+                      ? "OpenAI · created · task\nModel · sample-model · Reasoning · low\nPrompt · email_triage_v8"
+                      : "Rule · skipped",
+                })),
+              ]
+            : null,
+        },
+      ]),
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/#/today/task/view/demo/supplies");
+  await page
+    .getByRole("region", { name: "Activity", exact: true })
+    .getByText("View changes")
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Interaction details" });
+  const processing = dialog.getByRole("region", { name: "Message processing" });
+  await expect(processing.locator("strong")).toHaveText(steps);
+  await expect(processing).toContainText("Prompt · email_triage_v8");
+  await expect(dialog.getByRole("region", { name: "Changes" }).locator("ins code")).toHaveText(
+    "Arrange delivery",
+  );
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});

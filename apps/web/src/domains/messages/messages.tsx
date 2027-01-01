@@ -4,6 +4,7 @@ import { State } from "../../shared/ui/controls";
 import { Conversation } from "./conversation";
 import { Drafts } from "./drafts";
 import { EmailComposer } from "./email-composer";
+import { MessageReplay } from "./message-replay";
 import { Inbox } from "./inbox";
 import { useMessages } from "./use-messages";
 
@@ -11,7 +12,7 @@ import { useMessages } from "./use-messages";
 export function MessagesPage() {
   const { path, returnTo } = useRoute();
   const status = useMessages();
-  const [view, id] = path;
+  const [view, id, messageId] = path;
   const open = view === "view" ? id : undefined;
   return (
     <State
@@ -27,6 +28,18 @@ export function MessagesPage() {
           </PreservedView>
           {view === "drafts" && <Drafts />}
           {open && <Conversation key={open} id={open} status={status.data} />}
+          {view === "reprocess" && (
+            <MessageReplay
+              key={messageId}
+              accounts={
+                messageId
+                  ? status.data.accounts.filter(({ account }) => account.channel === id)
+                  : status.data.accounts
+              }
+              initialId={messageId}
+              close={() => returnTo([], true)}
+            />
+          )}
           {view === "new" && (
             <EmailComposer mode="new" status={status.data} close={() => returnTo([], true)} />
           )}

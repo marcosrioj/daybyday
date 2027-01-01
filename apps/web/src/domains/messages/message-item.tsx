@@ -1,4 +1,4 @@
-import { Forward, PencilLine, Reply, Truck } from "lucide-react";
+import { Forward, PencilLine, Reply, RotateCcw, Truck } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
 import type {
   Message,
@@ -7,7 +7,7 @@ import type {
 } from "../../shared/types/contracts";
 import { useMoney } from "../sms/use-sms";
 import { ProviderLink } from "../planning/editor-controls";
-import { can } from "./accounts";
+import { can, canReprocess } from "./accounts";
 import { EmailText, MailboxActions } from "./email-message";
 import { MessageEffect } from "./message-effect";
 import { MessageOutcomes } from "./message-outcomes";
@@ -43,7 +43,7 @@ export function MessageItem({
   account?: MessageAccountStatus;
   person: string;
   // Opens a dialog about this message.
-  open: (step: "draft" | "delivery" | "reply" | "forward") => void;
+  open: (step: "draft" | "delivery" | "reply" | "forward" | "reprocess") => void;
 }) {
   const { stamp } = useLocale();
   const money = useMoney();
@@ -87,6 +87,12 @@ export function MessageItem({
       </div>
       <MessageOutcomes message={message} thread={thread} />
       <div className="actions">
+        {arrived && account && canReprocess(account) && (
+          <button onClick={() => open("reprocess")}>
+            <RotateCcw aria-hidden />
+            Reprocess
+          </button>
+        )}
         {draft && (
           <button onClick={() => open("draft")}>
             <PencilLine aria-hidden />

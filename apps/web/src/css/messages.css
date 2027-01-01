@@ -442,6 +442,18 @@ dialog > .stack > .search-box {
   height: 14px;
   vertical-align: -2px;
 }
+.message-replay {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.message-replay :is(label, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.message-replay .message-choices {
+  max-height: 38vh;
+  overflow-y: auto;
+}
 .message-steps {
   margin-top: 8px;
   padding-inline-start: 14px;

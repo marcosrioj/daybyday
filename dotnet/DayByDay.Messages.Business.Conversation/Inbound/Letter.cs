@@ -1,6 +1,7 @@
 using DayByDay.Messages.Business.Conversation.BusinessRules;
 using DayByDay.Messages.Business.Conversation.Items;
 using DayByDay.Messages.Common.Persistence.Entities;
+using DayByDay.Models.Assistant.Dtos.OpenAi;
 using DayByDay.Models.Messages.Constants;
 using DayByDay.Security.Common.Domain;
 
@@ -21,6 +22,7 @@ internal sealed record Letter(
 )
 {
     public ReplayRun? Replay { get; init; }
+    public OpenAiModelDto? ReplyModel { get; set; }
     public Arrival Arrival => new(Receipt.Id, Replay);
 
     // Called under the user lock, after rechecking the proposed target and before any external effect.

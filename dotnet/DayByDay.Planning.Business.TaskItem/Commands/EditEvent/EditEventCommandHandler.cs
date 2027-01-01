@@ -65,7 +65,11 @@ internal sealed class EditEventCommandHandler(
         await PlanningWrites.Save(db, ct);
         if (log != null)
         {
-            await log.Record("event_update", EventStore.LogTarget(row), fields.Changes(EventFields.Of(row)));
+            await log.Record(
+                "event_update",
+                EventStore.LogTarget(row),
+                [.. fields.Changes(EventFields.Of(row)), .. ops.Activity]
+            );
         }
         return new(EventStore.IdOf(row), Etags.Of(row.Version));
     }

@@ -97,7 +97,10 @@ internal sealed class ApplyReceiptCommandHandler(
                 : await sender.Send(decision.Next, ct);
         if (handled && decision.Sort)
         {
-            await sender.Send(new SortMessageCommand(command.ReceiptId, command.Replay), ct);
+            await sender.Send(
+                new SortMessageCommand(command.ReceiptId, command.Replay, letter.ReplyModel),
+                ct
+            );
         }
         return handled;
     }
@@ -168,7 +171,7 @@ internal sealed class ApplyReceiptCommandHandler(
                 when allows.Problem(MessageOperations.Actions) is { } blocked => new(null, blocked),
             (ReadingRules.Done or ReadingRules.Snooze, true) when !allows.Is(MessageOperations.Actions) =>
                 new(null, "actions_not_chosen"),
-            (ReadingRules.Done, true) => new(new CompleteByReplyCommand(id, target)),
+            (ReadingRules.Done, true) => new(new CompleteByReplyCommand(id, target, letter.ReplyModel)),
             (ReadingRules.Snooze, true) when ReplyRules.IsSnooze(reading.Minutes) => new(
                 new SnoozeByReplyCommand(id, target, reading.Minutes!.Value)
             ),
@@ -293,7 +296,8 @@ internal sealed class ApplyReceiptCommandHandler(
         }
         try
         {
-            letter.Replay?.Reply.Ask(use == OpenAiUse.Sms ? status.Sms : status.Email, prompt.SchemaName);
+            letter.ReplyModel = use == OpenAiUse.Sms ? status.Sms : status.Email;
+            letter.Replay?.Reply.Ask(letter.ReplyModel, prompt.SchemaName);
             var answer = await openai.Respond(prompt, ct);
             var reading = ReadingRules.Parse(answer);
             if (letter.Replay is { } replay)

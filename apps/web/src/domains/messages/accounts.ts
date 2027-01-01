@@ -29,6 +29,9 @@ export function useAccountName() {
 export const can = (status: MessageAccountStatus | undefined, action: string) =>
   !!status?.connected && !status.problem && status.can.includes(action);
 
+export const canReprocess = (status: MessageAccountStatus) =>
+  can(status, "capture") && (status.account.channel === "sms" || can(status, "search"));
+
 // Why not, as a code that has words.
 export const blockedBy = (status: MessageAccountStatus | undefined, action: string) =>
   !status

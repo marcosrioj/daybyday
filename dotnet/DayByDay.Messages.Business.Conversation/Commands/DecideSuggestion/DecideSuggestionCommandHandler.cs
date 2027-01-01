@@ -4,10 +4,12 @@ using DayByDay.Messages.Business.Conversation.Inbound;
 using DayByDay.Messages.Business.Conversation.Items;
 using DayByDay.Messages.Business.Conversation.Persistence;
 using DayByDay.Messages.Business.Conversation.Projections;
+using DayByDay.Messages.Business.Conversation.Recording;
 using DayByDay.Messages.Business.Conversation.Rights;
 using DayByDay.Messages.Common.Persistence.Encryption;
 using DayByDay.Messages.Common.Persistence.Entities;
 using DayByDay.Models.Messages.Constants;
+using DayByDay.Planning.Business.TaskItem.Persistence;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -19,6 +21,7 @@ namespace DayByDay.Messages.Business.Conversation.Commands.DecideSuggestion;
 // happens and they look again.
 internal sealed class DecideSuggestionCommandHandler(
     MessageStore store,
+    OperationContext operations,
     PlannerItems items,
     MessageChannelSet channels,
     Outcomes outcomes,
@@ -43,6 +46,10 @@ internal sealed class DecideSuggestionCommandHandler(
             if (command.Apply)
             {
                 // One message makes one record, so another assistant that was faster is found here.
+                var now = clock.GetUtcNow();
+                var processing = offer.Processing
+                    ?? await MessageProcessing.Capture(db, message, null, null, now, ct);
+                using var details = operations.Describe(processing.Fields(now, reviewed: true));
                 (item, _) = await items.Add(offer, ct);
             }
         }
@@ -64,6 +71,10 @@ internal sealed class DecideSuggestionCommandHandler(
                 }
                 var (job, _) = await channels.Of(message).Sort(db, message, key, ct);
                 var zone = job?.Zone.Id ?? "UTC";
+                var now = clock.GetUtcNow();
+                var processing = change.Processing
+                    ?? await MessageProcessing.Capture(db, message, null, null, now, ct);
+                using var details = operations.Describe(processing.Fields(now, reviewed: true));
                 await items.Change(item, change, zone, ct);
             }
         }

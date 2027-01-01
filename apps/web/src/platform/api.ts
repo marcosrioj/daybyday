@@ -884,6 +884,13 @@ export function client(
         undefined,
         "DELETE",
       ),
+    reprocessMessages: (request: Schema["MessageReplayRequestDto"]) =>
+      send<Schema["MessageReplayReport"]>(
+        "messages/reprocess",
+        request,
+        "POST",
+        AbortSignal.timeout(300000),
+      ),
     messages: (signal: AbortSignal) =>
       send<MessageStatus>(
         "messages",

@@ -54,6 +54,8 @@ internal sealed class ReplayRun(TimeProvider clock, Guid accountId, Guid? localI
         private DateTimeOffset? started;
         private OpenAiModelDto? model;
         private string? prompt;
+        public string? Prompt => prompt;
+        public DateTimeOffset? Started => started;
         public string? Proposal { get; set; }
         public Guid? ThreadId { get; set; }
         public string? Duplicate { get; set; }

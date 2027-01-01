@@ -11,7 +11,7 @@ export function PrivacyStatement() {
       <div>
         <h2 id="privacy-title">Privacy statement</h2>
         <p>
-          Last updated December 31, 2026. This is the privacy policy of the DayByDay application at
+          Last updated January 1, 2027. This is the privacy policy of the DayByDay application at
           this address. It says what information DayByDay accesses, including Google user data, how
           it uses, stores, protects and shares that information, and how you delete it.
         </p>
@@ -36,7 +36,10 @@ export function PrivacyStatement() {
         </li>
         <li>
           Your activity log, and the assistant (MCP) connections you approve with the permissions
-          you gave them and whether DayByDay is your central memory for each one.
+          you gave them and whether DayByDay is your central memory for each one. When a message
+          creates or changes a task or event, the activity entry keeps the message ID, decisions,
+          times and any AI model and instruction version used. These details can remain after you
+          delete the message.
         </li>
         <li>The rules you write for your assistants under Settings, MCP access.</li>
         <li>

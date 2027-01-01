@@ -56,4 +56,6 @@ DayByDay runs as one process today. Everything durable is already in PostgreSQL 
 | Rate limits ([OAuthRateLimits](../../dotnet/DayByDay.Api.Host/Configuration/OAuthRateLimits.cs) and the host's limiter)                                       | Counters start at zero                                           | Count in a shared cache or at the edge                  |
 | Copies: access tokens ([ProviderTokens](../../dotnet/DayByDay.Security.Business.Session/Integrations/ProviderTokens.cs)), variables (5 seconds), signing keys | Read again                                                       | Safe on each server                                     |
 
+For a message that changes the planner, [OperationContext](../../dotnet/DayByDay.Planning.Business.TaskItem/Persistence/OperationContext.cs) carries the processing details only during that write. It restores the previous fields when the call ends, including on failure. A restart drops the in-progress context. Saved activity entries and pending proposals keep their own encrypted copies. The browser holds a reprocessing report only while its dialog is open.
+
 Question and planning writes and messages already use PostgreSQL locks. New work should do the same instead of adding to this table.

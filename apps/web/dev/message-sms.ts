@@ -385,7 +385,7 @@ export function demoSms(room: Room, on: boolean, host: { mode: string; stopped: 
               ...{ label: phone.maskedNumber, sender: serviceNumber },
             },
             ...{ connected: true, problem: null, blocked: [] },
-            can: ["send", "reply", "drafts", "reminders"],
+            can: ["send", "reply", "drafts", "reminders", "capture"],
             ...{ keptUtc: null, keptNoticeOld: false, watchedUntilUtc: null, checkedUtc: null },
             ...{ checked: 0, skipped: 0, ignored: 0, created: 0, failed: 0, error: null },
             messages: texts().reduce((sum, row) => sum + row.messages.length, 0),

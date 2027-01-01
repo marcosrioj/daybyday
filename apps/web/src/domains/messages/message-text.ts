@@ -363,6 +363,7 @@ const results = new Map<string, (outcome: Pick<Outcome, "itemKind">) => string>(
   ["waiting", () => "It waits for its turn"],
   ["started", () => "OpenAI was asked and has not answered"],
   ["saved", () => "Saved here"],
+  ["revalidated", () => "Checked again"],
   ["skipped", () => "Left as it is"],
   ["failed", () => "It could not be read"],
   ["filed", () => "Put in this conversation"],

@@ -96,7 +96,11 @@ internal sealed class CreateTaskCommandHandler(
         }
         if (log != null)
         {
-            await log.Record("task_create", TaskStore.LogTarget(row), SourceRows.Log(named));
+            await log.Record(
+                "task_create",
+                TaskStore.LogTarget(row),
+                [.. SourceRows.Log(named), .. ops.Activity]
+            );
         }
         return row.Id.ToString("D");
     }

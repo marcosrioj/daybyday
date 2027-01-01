@@ -60,7 +60,7 @@ internal sealed class EditTaskCommandHandler(
             await log.Record(
                 completion ? "task_completion" : "task_update",
                 TaskStore.LogTarget(row),
-                [.. fields.Changes(TaskFields.Of(row)), list]
+                [.. fields.Changes(TaskFields.Of(row)), list, .. ops.Activity]
             );
             await log.RecordMany("task_update", moved.Select(TaskStore.LogTarget), list);
             if (next != null)

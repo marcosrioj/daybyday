@@ -29,6 +29,169 @@ const final = (page: Page) => page.getByRole("figure", { name: "Final email" });
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
+test("latest arrivals need confirmation for each page and show the fresh decisions separately", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await open(page, "/#/messages", { messages: true });
+  const runs: unknown[] = [];
+  await page.route("**/api/messages/reprocess", async (route) => {
+    expect(route.request().method()).toBe("POST");
+    runs.push(route.request().postDataJSON());
+    const time = "2026-12-17T19:00:00Z";
+    const step = {
+      actor: "rule",
+      startedUtc: time,
+      finishedUtc: time,
+      eligible: true,
+      validation: "passed",
+      modelCalled: false,
+      performed: false,
+    };
+    await route.fulfill({
+      json: {
+        channel: "sms",
+        accountId: id("e0"),
+        selected: 1,
+        skipped: 0,
+        failed: 0,
+        modelCalls: 1,
+        actions: 1,
+        created: 1,
+        pendingReview: 0,
+        nextPageToken: runs.length === 1 ? "next" : null,
+        items: [
+          {
+            messageId: id("c1"),
+            threadId: id("b1"),
+            known: true,
+            deliveryState: "received",
+            persistedEffect: "created",
+            previousOutcomes: [{ stage: "intake", status: "saved", actor: "rule" }],
+            choices: [
+              { operation: "creation", value: "automatic", source: "account", state: "on" },
+            ],
+            stages: [
+              { ...step, stage: "intake", status: "revalidated" },
+              { ...step, stage: "reply", status: "skipped", reason: "nothing_waits" },
+              {
+                ...step,
+                stage: "sorting",
+                status: "created",
+                modelCalled: true,
+                actor: "ai",
+                model: "sample-model",
+                reasoning: "low",
+                promptVersion: "synthetic_v1",
+                itemKind: "task",
+                performed: true,
+              },
+              { ...step, stage: "review", status: "skipped", reason: "nothing_waits" },
+            ],
+          },
+        ],
+      },
+    });
+  });
+  await page.getByRole("link", { name: "Reprocess messages" }).click();
+  const dialog = page.getByRole("dialog");
+  const run = dialog.getByRole("button", { name: "Reprocess now" });
+  await expect(run).toBeDisabled();
+  await dialog.getByRole("combobox", { name: "Account", exact: true }).selectOption(id("e0"));
+  await expect(dialog).toContainText("spend OpenAI credit");
+  await expect(dialog.getByRole("option", { name: "Mailbox message IDs" })).toHaveCount(0);
+  const count = dialog.getByRole("spinbutton");
+  await expect(count).toHaveValue("10");
+  await count.fill("21");
+  await expect(run).toBeDisabled();
+  await count.fill("10");
+  expect(runs).toEqual([]);
+  await run.click();
+  await expect(dialog.getByRole("heading", { name: "Reprocessing results" })).toBeVisible();
+  const request = { accountId: id("e0"), channel: "sms", limit: 10 };
+  expect(runs).toEqual([request]);
+  await expect(dialog.locator("ol > li")).toHaveCount(4);
+  await expect(dialog).toContainText("New OpenAI call · sample-model · low · synthetic_v1");
+  await dialog.getByText("Settings used").click();
+  await expect(dialog.getByText(/automatic \(account\)/)).toBeVisible();
+  await dialog.getByText("Saved message and previous results").click();
+  await expect(dialog.getByText(/Saved here/)).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await dialog.getByRole("button", { name: "Review next page" }).click();
+  await expect(dialog).toContainText("Next 10 received");
+  expect(runs).toHaveLength(1);
+  await run.click();
+  await expect(dialog.getByRole("button", { name: "Done" })).toBeVisible();
+  expect(runs).toEqual([request, { ...request, pageToken: "next" }]);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("only incoming messages can be selected and an uncertain result never retries", async ({
+  page,
+}) => {
+  await open(page, conversations + visit);
+  const runs: unknown[] = [];
+  await page.route("**/api/messages/reprocess", async (route) => {
+    runs.push(route.request().postDataJSON());
+    await route.abort();
+  });
+  const reprocess = messages(page).getByRole("button", { name: "Reprocess", exact: true });
+  await expect(reprocess).toHaveCount(1);
+  await reprocess.click();
+  const dialog = page.getByRole("dialog");
+  const check = dialog.getByRole("checkbox", { name: /Waterfront walk/ });
+  await expect(check).toBeChecked();
+  const run = dialog.getByRole("button", { name: "Reprocess now" });
+  await check.uncheck();
+  await expect(run).toBeDisabled();
+  await check.check();
+  const messageId = page.url().split("/").at(-1);
+  expect(runs).toEqual([]);
+  await run.click();
+  await expect(dialog.getByRole("alert")).toContainText("Check Activity");
+  await expect(run).toHaveCount(0);
+  expect(runs).toEqual([{ channel: "email", accountId: id("e1"), messageIds: [messageId] }]);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(page).toHaveURL(new RegExp(visit + "$"));
+});
+
+test("mailbox IDs stay in the confirmed request and never enter the address", async ({ page }) => {
+  await open(page, "/#/messages/reprocess");
+  const dialog = page.getByRole("dialog");
+  const runs: unknown[] = [];
+  await page.route("**/api/messages/reprocess", async (route) => {
+    runs.push(route.request().postDataJSON());
+    await route.fulfill({
+      json: {
+        channel: "email",
+        selected: 0,
+        failed: 0,
+        skipped: 0,
+        actions: 0,
+        modelCalls: 0,
+        created: 0,
+        pendingReview: 0,
+        items: [],
+      },
+    });
+  });
+  await dialog.getByRole("combobox", { name: "Account", exact: true }).selectOption(id("e1"));
+  await dialog.getByRole("combobox", { name: "Choose messages" }).selectOption("mailbox");
+  const ids = dialog.getByRole("textbox");
+  const run = dialog.getByRole("button", { name: "Reprocess now" });
+  await ids.fill("example-one\nexample-one");
+  await expect(run).toBeDisabled();
+  await ids.fill("example-one\nexample-two");
+  expect(page.url()).not.toContain("example-one");
+  expect(runs).toEqual([]);
+  await run.click();
+  await expect(dialog).toContainText("0 selected");
+  expect(runs).toEqual([
+    { channel: "email", accountId: id("e1"), remoteIds: ["example-one", "example-two"] },
+  ]);
+});
+
 test("somebody with only a mailbox reads, answers and organizes email without a phone", async ({
   page,
 }) => {
@@ -392,7 +555,14 @@ test("one inbox holds both channels, and the filters tell them apart", async ({ 
   await expect(rows(page).filter({ hasText: "Parcel Co" })).toHaveCount(1);
   await expect(region(page, "Messages to review")).toHaveCount(0);
   await linked.click();
-  await expect(region(page, "Messages to review")).toBeVisible();
+  const reviews = region(page, "Messages to review");
+  await expect(reviews).toBeVisible();
+  await reviews.getByRole("link", { name: "Reprocess" }).click();
+  const replay = page.getByRole("dialog", { name: "Reprocess messages" });
+  await expect(replay.getByRole("combobox", { name: "Account" })).toHaveValue(id("e0"));
+  await expect(replay.getByRole("textbox")).toHaveValue(page.url().split("/").at(-1)!);
+  await replay.getByRole("button", { name: "Cancel" }).click();
+  await expect(reviews).toBeVisible();
   await expect(rows(page)).toHaveCount(8);
   // The newest comes first, whatever way it came.
   const times = await rows(page)

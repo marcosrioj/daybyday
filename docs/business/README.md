@@ -41,6 +41,7 @@ A question has 1–500 characters, an answer up to 8,000 and at most 12 tags. A 
 - **Linked only** starts on. Turn it off to see [unlinked messages](../integrations/messages.md#unlinked-messages), including suggestions. When AI sorts a message without a link, it stays silent and its saved copy expires after 7 days by default. Link the conversation before then to keep the message for the usual time.
 - Open a conversation to read it, answer, link it to a task or an event, block the person or see how far a message came.
 - Under each message stands what DayByDay did with it and why, also when that is nothing.
+- [Reprocess messages](../integrations/messages.md#reprocess-messages) runs the arrival steps again with your current choices. It can spend OpenAI credit, change a task, event or reminder and queue a reply. For a task or event that changed, open **Activity → View changes** on the record to see [how the message was processed](../integrations/messages.md#message-processing-in-activity).
 - When you allow it under **Settings → Messages → AI**, OpenAI understands answers in your own words, makes a task or an event of a message or links it to one, and suggests a change that you confirm with one tap. Each of these is a choice of its own, for everything or for one account.
 - **Needs review** shows what waits for you: a suggestion, an answer that was not clear, or a message that did not arrive.
 

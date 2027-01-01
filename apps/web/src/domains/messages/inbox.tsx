@@ -6,6 +6,7 @@ import {
   MailPlus,
   MailQuestion,
   RefreshCw,
+  RotateCcw,
   Settings2,
 } from "lucide-react";
 import { useLocale } from "../../providers/preferences";
@@ -19,7 +20,7 @@ import { ListPagination, lastPage, usePageSize, usePageTarget } from "../../shar
 import { RouteLink } from "../../shared/ui/route-link";
 import { EncryptionNote } from "../settings/encryption-notice";
 import { shownNumber } from "../sms/use-sms";
-import { can, mailboxesOf, useAccountName } from "./accounts";
+import { can, canReprocess, mailboxesOf, useAccountName } from "./accounts";
 import { reasonText } from "./message-text";
 import { ThreadRow } from "./thread-row";
 import { smsOn } from "./use-messages";
@@ -32,7 +33,7 @@ const writer = ({ channel, leg, email, participant }: Message) =>
       : "your phone";
 
 // Messages that belong to no conversation for certain. DayByDay did nothing with them and never guesses.
-function Reviews() {
+function Reviews({ accounts }: Pick<MessageStatus, "accounts">) {
   const { api, write, busy, error } = useWrite();
   const { stamp } = useLocale();
   const [page, setPage] = useState(0);
@@ -74,6 +75,19 @@ function Reviews() {
               {message.reason && <small>{reasonText(message.reason, message.channel, true)}</small>}
               <time dateTime={message.createdUtc}>{stamp(message.createdUtc)}</time>
             </div>
+            {message.direction === "in" &&
+              accounts.some(
+                (row) => row.account.channel === message.channel && canReprocess(row),
+              ) && (
+                <RouteLink
+                  page="messages"
+                  path={["reprocess", message.channel, message.id]}
+                  className="record-link"
+                >
+                  <RotateCcw aria-hidden />
+                  Reprocess
+                </RouteLink>
+              )}
             <button disabled={busy} onClick={() => void write(() => api.reviewMessage(message.id))}>
               <CheckCheck aria-hidden />
               Mark as reviewed
@@ -244,7 +258,7 @@ export function Inbox({ status }: { status: MessageStatus }) {
           Nothing is connected now, so no message can come or go. You can still read what is saved.
         </p>
       )}
-      {!filters.linkedOnly && <Reviews />}
+      {!filters.linkedOnly && <Reviews accounts={accounts} />}
       <section className="panel list-results" ref={results.target} tabIndex={-1}>
         <div className="overview-bar">
           <div className="kind-filters" role="group" aria-label="Show">
@@ -287,6 +301,12 @@ export function Inbox({ status }: { status: MessageStatus }) {
               <FilePenLine aria-hidden />
               Drafts{Number(status.drafts) > 0 && ` · ${Number(status.drafts)}`}
             </RouteLink>
+            {status.accounts.some(canReprocess) && (
+              <RouteLink page="messages" path={["reprocess"]} className="record-link">
+                <RotateCcw aria-hidden />
+                Reprocess messages
+              </RouteLink>
+            )}
             <EncryptionNote />
             <RouteLink page="settings" path={["messages"]} className="record-link">
               <Settings2 aria-hidden />

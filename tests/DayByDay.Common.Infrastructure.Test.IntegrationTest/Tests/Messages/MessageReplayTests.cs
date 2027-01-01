@@ -11,6 +11,74 @@ namespace DayByDay.Common.Infrastructure.Test.IntegrationTest.Tests.Messages;
 [Collection("planning")]
 public sealed class MessageReplayTests(PlanningDatabase database)
 {
+    private static async Task<Dictionary<string, string?>> Processing(MessageRoute way, string action)
+    {
+        var app = way.App;
+        var user = way.Owner.Id;
+        var entry = (await app.Activity(user)).Items.First(row => row.Action == action);
+        var changes = (await app.Changes(user, entry.Id))
+            .Where(change => change.Field.StartsWith("Message · ", StringComparison.Ordinal))
+            .ToDictionary(change => change.Field["Message · ".Length..], change => change.After);
+        Assert.Equal(["Arrival", "Reply", "Sorting", "Review"], changes.Keys);
+        Assert.Contains("UTC", changes["Arrival"]);
+        return changes;
+    }
+
+    [PlanningTheory]
+    [MemberData(nameof(MessageWorkflowTests.Ways), MemberType = typeof(MessageWorkflowTests))]
+    public async Task PlannerActivityCapturesTheMessageDecisionWithoutCopyingTheText(string name)
+    {
+        await using var way = await MessageRoute.Start(database, name);
+        await way.Owner.Sorts(way.Channel);
+        way.Decides("task", title: "Call Kim");
+        await way.Hears("Kim", "Please call Kim today about confidential plans.");
+        var steps = await Processing(way, "task_create");
+        Assert.Contains("saved", steps["Arrival"]);
+        Assert.Contains("filed", steps["Reply"]);
+        Assert.Contains("sample-model", steps["Sorting"]);
+        Assert.Contains("created", steps["Sorting"]);
+        Assert.Contains("automatic", steps["Sorting"]);
+        Assert.Contains("skipped", steps["Review"]);
+        Assert.DoesNotContain("confidential", string.Join(" ", steps.Values));
+        way.App.Clock.Advance(TimeSpan.FromSeconds(1));
+        await way.Owner.Todo("A separate task", due: null);
+        var latest = (await way.App.Activity(way.Owner.Id)).Items.First(row => row.Action == "task_create");
+        Assert.DoesNotContain(await way.App.Changes(way.Owner.Id, latest.Id), row =>
+            row.Field.StartsWith("Message · ", StringComparison.Ordinal)
+        );
+    }
+
+    [PlanningTheory]
+    [MemberData(nameof(MessageWorkflowTests.Ways), MemberType = typeof(MessageWorkflowTests))]
+    public async Task AcceptedTaskChangeKeepsTheOriginalProcessingTimeAndChoice(string name)
+    {
+        await using var way = await MessageRoute.Start(database, name);
+        var owner = way.Owner;
+        var task = await owner.Todo("Pay the rent", new(2026, 12, 28));
+        await owner.Sorts(way.Channel);
+        way.Decides("change", "Pay the rent", date: "2026-12-30");
+        await way.Hears("Kim", "You can pay the rent on Wednesday");
+        var message = await way.Last();
+        var change = message.Effect!.Change!;
+        var sorted = message.Outcomes.Single(row => row.Stage == MessageStages.Sorting);
+        Assert.DoesNotContain((await way.App.Activity(owner.Id)).Items, row => row.Action == "task_update");
+        way.App.Clock.Advance(TimeSpan.FromHours(2));
+        Assert.True(
+            await owner.Do(service =>
+                service.DecideSuggestion(message.Id, new(true, change.Version), default)
+            )
+        );
+        Assert.Equal(new DateOnly(2026, 12, 30), (await owner.Todo(task)).DueDate);
+        var steps = await Processing(way, "task_update");
+        Assert.Contains(message.Id.ToString(), steps["Arrival"]);
+        Assert.Contains("suggested", steps["Sorting"]);
+        Assert.Contains(MessageOperations.Suggestions, steps["Sorting"]);
+        Assert.Contains(sorted.PromptVersion!, steps["Sorting"]);
+        Assert.Contains($"{sorted.StartedUtc:HH:mm:ss}", steps["Sorting"]);
+        Assert.Contains($"{way.App.Clock.GetUtcNow():HH:mm:ss}", steps["Review"]);
+        Assert.DoesNotContain("Synthetic reason", string.Join(" ", steps.Values));
+    }
+
     private const string Sam = "Sam Guest <sam@example.test>";
 
     private static async Task<MessageReplayResult> Again(MessageRoute way, MessageDto original)
@@ -115,6 +183,10 @@ public sealed class MessageReplayTests(PlanningDatabase database)
         var completed = await way.Owner.Todo(rent);
         Assert.True(completed.Completed);
         Assert.Equal(completed.Etag, replay.Stages[1].CurrentVersion);
+        var trail = await Processing(way, "task_completion");
+        Assert.Contains("completed", trail["Reply"]);
+        Assert.Contains(replay.Stages[1].PromptVersion!, trail["Reply"]);
+        Assert.Contains("skipped", trail["Sorting"]);
         Assert.DoesNotContain((await Again(way, answer)).Stages, stage => stage.Performed);
         Assert.Single(way.App.OpenAi.Prompts);
     }
@@ -147,6 +219,10 @@ public sealed class MessageReplayTests(PlanningDatabase database)
             Assert.False(closed.NeedsReview);
         }
         Assert.Equal("Call Lee", Assert.Single(await way.Owner.Todos()).Title);
+        var trail = await Processing(way, "task_create");
+        Assert.Contains("Reprocessed", trail["Arrival"]);
+        Assert.Contains("offered", trail["Sorting"]);
+        Assert.Contains("applied", trail["Review"]);
     }
 
     [PlanningTheory]
@@ -253,6 +329,9 @@ public sealed class MessageReplayTests(PlanningDatabase database)
         var visit = Assert.Single(await way.Owner.Events("Dentist"));
         Assert.Equal(TimeSpan.FromHours(1), visit.EndUtc - visit.StartUtc);
         Assert.Equal(visit.Id, replay.Stages[2].ItemId);
+        var steps = await Processing(way, "event_create");
+        Assert.Contains("Reprocessed", steps["Arrival"]);
+        Assert.Contains("email_triage_v8", steps["Sorting"]);
         way.Decides("event", title: "Dentist", date: "2027-01-08", start: "15:00");
         Assert.False((await Again(way, original)).Stages[2].Performed);
         Assert.Single(await way.Owner.Events("Dentist"));
@@ -386,6 +465,10 @@ public sealed class MessageReplayTests(PlanningDatabase database)
             )
         );
         Assert.Equal(before.AddHours(1), Assert.Single(await owner.Events("Visit")).StartUtc);
+        var steps = await Processing(way, "event_update");
+        Assert.Contains("suggested", steps["Sorting"]);
+        Assert.Contains(suggestion.PromptVersion!, steps["Sorting"]);
+        Assert.Contains("applied", steps["Review"]);
     }
 
     [PlanningFact]
